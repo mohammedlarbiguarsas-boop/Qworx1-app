@@ -1,0 +1,1 @@
+- [Lovable Vite imports](lovable-vite-imports.md) — imported Lovable TanStack apps need an explicit Replit-compatible Vite host/port override outside Lovable's sandbox.

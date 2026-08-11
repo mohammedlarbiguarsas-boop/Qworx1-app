@@ -1,0 +1,403 @@
+import { useState } from "react";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import {
+  Bookmark,
+  BadgeCheck,
+  Briefcase,
+  ChevronLeft,
+  Clock,
+  FileText,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Send,
+  Share2,
+  Star,
+  Truck,
+  UserPlus,
+  Store,
+  X,
+} from "lucide-react";
+
+import { useI18n } from "@/lib/i18n";
+import {
+  detailActionKey,
+  detailActions,
+  getPost,
+  relatedPosts,
+  roleKey,
+  saveActions,
+  type DetailAction,
+  type FeedPost,
+} from "@/lib/feed";
+
+export const Route = createFileRoute("/posts/$postId")({
+  head: () => ({
+    meta: [
+      { title: "Post Details — Qworx Professional Feed" },
+      {
+        name: "description",
+        content:
+          "Full details of a furniture industry post: publisher profile, photos, description, professional actions, rating and professional comments.",
+      },
+      { property: "og:title", content: "Post Details — Qworx Professional Feed" },
+      {
+        property: "og:description",
+        content:
+          "Publisher profile, photos, description, professional actions and comments for a furniture industry post.",
+      },
+      { property: "og:type", content: "article" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  loader: ({ params }) => {
+    const post = getPost(params.postId);
+    if (!post) throw notFound();
+    return { post };
+  },
+  component: PostDetails,
+});
+
+const actionIcon: Record<DetailAction, typeof Phone> = {
+  contactSupplier: Phone,
+  requestQuote: FileText,
+  saveSupplier: Bookmark,
+  contactWorker: Phone,
+  viewPortfolio: Briefcase,
+  inviteToWork: UserPlus,
+  saveWorker: Bookmark,
+  contactDriver: Truck,
+  requestTransport: FileText,
+  saveTransporter: Bookmark,
+  contactWorkshop: Phone,
+  viewWorkshop: Store,
+  contactShowroom: Phone,
+  viewProducts: Store,
+  save: Bookmark,
+  share: Share2,
+};
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+}
+
+function PostDetails() {
+  const post = Route.useLoaderData().post as FeedPost;
+  const { t, dir } = useI18n();
+  const [index, setIndex] = useState(0);
+  const [zoom, setZoom] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [comment, setComment] = useState("");
+
+  const related = relatedPosts(post);
+
+  return (
+    <div dir={dir} className="min-h-screen bg-background">
+      <main className="mx-auto max-w-md px-5 pt-14 pb-16">
+        <Link
+          to="/"
+          aria-label={t("post.back")}
+          className="flex size-11 items-center justify-center rounded-full bg-card transition-transform active:scale-95"
+          style={{ boxShadow: "var(--shadow-soft)" }}
+        >
+          <ChevronLeft className="size-[18px] text-foreground rtl:rotate-180" />
+        </Link>
+
+        <header className="mt-5 flex items-center gap-3.5">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-surface text-[15px] font-bold text-secondary-foreground">
+            {initials(post.author)}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h1 className="truncate text-[18px] font-extrabold text-foreground">{post.author}</h1>
+              {post.verified && <BadgeCheck className="size-[17px] shrink-0 text-primary" />}
+            </div>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
+              <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-secondary-foreground">
+                {t(roleKey[post.role])}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="size-[13px]" />
+                {post.location}
+              </span>
+              <span>· {t(post.timeKey, { count: post.timeCount })}</span>
+            </p>
+          </div>
+        </header>
+
+        {/* Media */}
+        <section className="mt-6">
+          <div
+            className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              setIndex(Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1)));
+            }}
+          >
+            {post.images.map((src, i) => (
+              <button
+                key={src + i}
+                type="button"
+                onClick={() => {
+                  setIndex(i);
+                  setZoom(true);
+                }}
+                className="w-full shrink-0 snap-center"
+              >
+                <img
+                  src={src}
+                  alt={post.imageAlt}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  width={1024}
+                  height={768}
+                  className="aspect-[4/3] w-full rounded-3xl object-cover"
+                  style={{ boxShadow: "var(--shadow-soft)" }}
+                />
+              </button>
+            ))}
+          </div>
+          {post.images.length > 1 && (
+            <div className="mt-3 flex justify-center gap-1.5">
+              {post.images.map((src, i) => (
+                <span
+                  key={src + i}
+                  className={`h-1.5 rounded-full transition-all duration-200 ${
+                    i === index ? "w-5 bg-primary" : "w-1.5 bg-border"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-center text-[11.5px] text-muted-foreground">
+            {t("post.zoomHint")}
+          </p>
+        </section>
+
+        {/* Description */}
+        <section className="mt-6">
+          <p className="text-[14px] leading-relaxed text-secondary-foreground">
+            {t(post.descriptionKey)}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {post.hashtags.map((tag) => (
+              <span key={tag} className="text-[12.5px] font-semibold text-primary">
+                {tag}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        {/* Actions */}
+        <section className="mt-7 grid grid-cols-2 gap-2.5">
+          {detailActions[post.role].map((action, i) => {
+            const Icon = actionIcon[action];
+            const isSave = saveActions.includes(action);
+            const active = isSave && saved;
+            const primary = i === 0;
+            const isPhone = Icon === Phone || Icon === Truck;
+            const label = t(active ? "post.action.saved" : detailActionKey[action]);
+            const className = `flex items-center justify-center gap-2 rounded-2xl py-3.5 text-[13.5px] font-semibold transition-all duration-200 active:scale-[0.98] ${
+              primary
+                ? "bg-primary text-primary-foreground"
+                : active
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-card text-foreground"
+            }`;
+            const style = primary ? undefined : { boxShadow: "var(--shadow-soft)" };
+
+            if (primary && isPhone) {
+              return (
+                <a
+                  key={action}
+                  href={`tel:${post.phone.replace(/\s/g, "")}`}
+                  className={className}
+                  style={style}
+                >
+                  <Icon className="size-4" />
+                  {label}
+                </a>
+              );
+            }
+            return (
+              <button
+                key={action}
+                type="button"
+                onClick={isSave ? () => setSaved((s) => !s) : undefined}
+                className={className}
+                style={style}
+              >
+                <Icon className={`size-4 ${active ? "fill-current" : ""}`} />
+                {label}
+              </button>
+            );
+          })}
+        </section>
+
+        {/* Professional information */}
+        <section className="mt-10">
+          <h2 className="text-[17px] font-bold text-foreground">{t("post.info")}</h2>
+          <div
+            className="mt-4 rounded-2xl bg-card px-4 py-4"
+            style={{ boxShadow: "var(--shadow-soft)" }}
+          >
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
+              <div>
+                <dt className="text-[11px] font-medium text-muted-foreground">
+                  {t("post.rating")}
+                </dt>
+                <dd className="mt-1 flex items-center gap-1.5 text-[15px] font-bold text-foreground">
+                  <Star className="size-4 fill-current text-primary" />
+                  {post.rating.toFixed(1)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-medium text-muted-foreground">{t("post.jobs")}</dt>
+                <dd className="mt-1 flex items-center gap-1.5 text-[15px] font-bold text-foreground">
+                  <Briefcase className="size-4 text-secondary-foreground" />
+                  {post.jobs}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-medium text-muted-foreground">
+                  {t("post.responseTime")}
+                </dt>
+                <dd className="mt-1 flex items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
+                  <Clock className="size-4 text-secondary-foreground" />
+                  {t(post.responseKey)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-medium text-muted-foreground">
+                  {t("post.verified")}
+                </dt>
+                <dd
+                  className={`mt-1 flex items-center gap-1.5 text-[13.5px] font-semibold ${
+                    post.verified ? "text-foreground" : "text-muted-foreground"
+                  }`}
+                >
+                  <BadgeCheck
+                    className={`size-4 ${post.verified ? "text-primary" : "text-muted-foreground"}`}
+                  />
+                  {post.verified ? t("post.verified") : "—"}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        {/* Related posts */}
+        <section className="mt-10">
+          <h2 className="text-[17px] font-bold text-foreground">{t("post.related")}</h2>
+          <div className="mt-4 space-y-3">
+            {related.map((rp) => (
+              <Link
+                key={rp.id}
+                to="/posts/$postId"
+                params={{ postId: rp.id }}
+                className="flex items-center gap-3.5 rounded-2xl bg-card p-3 transition-transform active:scale-[0.99]"
+                style={{ boxShadow: "var(--shadow-soft)" }}
+              >
+                <img
+                  src={rp.image}
+                  alt={rp.imageAlt}
+                  loading="lazy"
+                  width={200}
+                  height={200}
+                  className="size-16 shrink-0 rounded-xl object-cover"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-[13.5px] font-bold text-foreground">{rp.author}</p>
+                  <p className="mt-0.5 text-[11.5px] font-medium text-muted-foreground">
+                    {t(roleKey[rp.role])} · {rp.location}
+                  </p>
+                  <p className="mt-1 line-clamp-1 text-[12px] text-secondary-foreground">
+                    {t(rp.captionKey)}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* Comments */}
+        <section className="mt-10">
+          <h2 className="text-[17px] font-bold text-foreground">{t("post.comments")}</h2>
+          <div className="mt-4 space-y-3">
+            {post.comments.map((c) => (
+              <div
+                key={c.id}
+                className="flex gap-3 rounded-2xl bg-card px-4 py-3.5"
+                style={{ boxShadow: "var(--shadow-soft)" }}
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface text-[12px] font-bold text-secondary-foreground">
+                  {initials(c.author)}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-bold text-foreground">
+                    {c.author}
+                    <span className="ms-1.5 text-[11.5px] font-medium text-muted-foreground">
+                      {t(roleKey[c.role])} · {t(c.timeKey, { count: c.timeCount })}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-secondary-foreground">
+                    {t(c.bodyKey)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setComment("");
+            }}
+            className="mt-4 flex items-center gap-2 rounded-2xl bg-card px-3 py-2"
+            style={{ boxShadow: "var(--shadow-soft)" }}
+          >
+            <MessageCircle className="size-4 shrink-0 text-muted-foreground" />
+            <input
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder={t("post.commentPlaceholder")}
+              className="min-w-0 flex-1 bg-transparent py-2 text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+            />
+            <button
+              type="submit"
+              aria-label={t("post.send")}
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95"
+            >
+              <Send className="size-4 rtl:rotate-180" />
+            </button>
+          </form>
+        </section>
+      </main>
+
+      {zoom && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/90 px-4"
+          onClick={() => setZoom(false)}
+        >
+          <button
+            type="button"
+            aria-label={t("post.close")}
+            onClick={() => setZoom(false)}
+            className="absolute end-5 top-12 flex size-10 items-center justify-center rounded-full bg-card/20 text-card"
+          >
+            <X className="size-5" />
+          </button>
+          <img
+            src={post.images[index] ?? post.image}
+            alt={post.imageAlt}
+            className="max-h-[80vh] w-full rounded-2xl object-contain"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
