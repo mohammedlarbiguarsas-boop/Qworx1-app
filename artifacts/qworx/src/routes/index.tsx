@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Bell, Search, Home, Heart, Hammer, User, ChevronRight, Flame, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
+import { readSpecialties } from "@/lib/artisan";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { searchSuggestions, useProfession } from "@/lib/profession";
 import { orders, stageColor, stageKey, type Order, type Urgency } from "@/lib/orders";
@@ -93,6 +94,9 @@ function HomeScreen() {
   // First launch after sign up: pick a profession before using the app.
   useEffect(() => {
     if (professionReady && !profession) navigate({ to: "/onboarding" });
+    if (professionReady && profession === "worker") {
+      navigate({ to: readSpecialties().length ? "/artisan" : "/artisan/specialty" });
+    }
   }, [professionReady, profession, navigate]);
 
   const quickSearch = profession ? searchSuggestions[profession] : defaultQuickSearch;

@@ -39,7 +39,11 @@ function OnboardingScreen() {
         </p>
 
         <div className="mt-8">
-          <ProfessionCards onSelect={() => navigate({ to: "/" })} />
+          <ProfessionCards
+            onSelect={(profession) =>
+              navigate({ to: profession === "worker" ? "/artisan/specialty" : "/" })
+            }
+          />
         </div>
       </main>
     </div>

@@ -1,5 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Settings, UserCog } from "lucide-react";
+import { useEffect } from "react";
 
 import { LanguageSelector, ScreenHeader } from "@/components/LanguageSelector";
 import { useI18n } from "@/lib/i18n";
@@ -29,7 +30,11 @@ export const Route = createFileRoute("/profile")({
 function ProfileScreen() {
   const { t } = useI18n();
   const { profession } = useProfession();
+  const navigate = useNavigate();
   const current = professions.find((p) => p.id === profession);
+  useEffect(() => {
+    if (profession === "worker") navigate({ to: "/artisan/profile" });
+  }, [navigate, profession]);
 
   return (
     <div className="min-h-screen bg-background pb-16">

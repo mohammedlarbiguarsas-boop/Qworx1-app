@@ -1,0 +1,506 @@
+import { Link, useNavigate } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  BriefcaseBusiness,
+  Check,
+  ChevronRight,
+  Clock3,
+  Edit3,
+  Heart,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Play,
+  Plus,
+  Sparkles,
+  UserRound,
+  UsersRound,
+  Wrench,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { ProfessionalFeed } from "@/components/ProfessionalFeed";
+import {
+  artisanAvatar,
+  defaultArtisanProfile,
+  opportunities,
+  portfolioItems,
+  readAppliedOpportunities,
+  readArtisanProfile,
+  readSpecialties,
+  saveAppliedOpportunities,
+  saveArtisanProfile,
+  saveSpecialties,
+  specialtyOptions,
+  type ArtisanProfile,
+  type ArtisanSpecialty,
+} from "@/lib/artisan";
+import { useI18n, type TranslationKey } from "@/lib/i18n";
+
+function Surface({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`rounded-3xl border border-border bg-card ${className}`} style={{ boxShadow: "var(--shadow-soft)" }}>
+      {children}
+    </div>
+  );
+}
+
+export function ArtisanHeader({
+  title,
+  backTo = "/artisan",
+  action,
+}: {
+  title: string;
+  backTo?: "/artisan" | "/artisan/profile" | "/artisan/opportunities" | "/artisan/connections";
+  action?: React.ReactNode;
+}) {
+  const { dir } = useI18n();
+  const BackIcon = dir === "rtl" ? ArrowRight : ArrowLeft;
+  return (
+    <header className="flex items-center justify-between px-5 pb-4 pt-7">
+      <Link
+        to={backTo}
+        aria-label={title}
+        data-testid="link-artisan-back"
+        className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-foreground"
+      >
+        <BackIcon className="size-[17px]" />
+      </Link>
+      <h1 className="text-[17px] font-extrabold tracking-tight text-foreground">{title}</h1>
+      <div className="flex size-10 items-center justify-center">{action}</div>
+    </header>
+  );
+}
+
+export function ArtisanNav({ active }: { active: "home" | "opportunities" | "connections" | "profile" }) {
+  const { t } = useI18n();
+  const items = [
+    { id: "home" as const, to: "/artisan", icon: Sparkles, label: t("artisan.nav.home") },
+    { id: "opportunities" as const, to: "/artisan/opportunities", icon: BriefcaseBusiness, label: t("artisan.nav.opportunities") },
+    { id: "connections" as const, to: "/artisan/connections", icon: UsersRound, label: t("artisan.nav.connections") },
+    { id: "profile" as const, to: "/artisan/profile", icon: UserRound, label: t("artisan.nav.profile") },
+  ];
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-md items-center justify-around px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+        {items.map(({ id, to, icon: Icon, label }) => (
+          <Link
+            key={id}
+            to={to}
+            data-testid={`link-artisan-nav-${id}`}
+            className={`flex min-w-[64px] flex-col items-center gap-1.5 ${active === id ? "text-foreground" : "text-muted-foreground"}`}
+          >
+            <span className={`flex size-9 items-center justify-center rounded-2xl ${active === id ? "bg-foreground text-background" : ""}`}>
+              <Icon className="size-[17px]" />
+            </span>
+            <span className="text-[10px] font-bold">{label}</span>
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function SpecialtyPill({ specialty }: { specialty: ArtisanSpecialty }) {
+  const { t } = useI18n();
+  const labelKey = specialtyOptions.find((option) => option.id === specialty)?.labelKey;
+  return labelKey ? <span className="rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground">{t(labelKey)}</span> : null;
+}
+
+export function ArtisanSpecialtyScreen() {
+  const { t, dir } = useI18n();
+  const navigate = useNavigate();
+  const [selected, setSelected] = useState<ArtisanSpecialty[]>(() => readSpecialties());
+
+  const toggle = (id: ArtisanSpecialty) => {
+    setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  };
+
+  return (
+    <div dir={dir} className="min-h-screen bg-background">
+      <main className="mx-auto max-w-md px-5 pb-10 pt-14">
+        <Link to="/onboarding" data-testid="link-specialty-back" className="inline-flex items-center gap-2 text-[13px] font-bold text-muted-foreground">
+          <ArrowLeft className="size-4 rtl:rotate-180" />
+          {t("artisan.back")}
+        </Link>
+        <div className="mt-10">
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-foreground text-background">
+            <Wrench className="size-6" />
+          </div>
+          <h1 className="mt-6 text-[30px] font-extrabold leading-[1.05] tracking-[-0.045em] text-foreground">{t("artisan.specialty.title")}</h1>
+          <p className="mt-3 max-w-[330px] text-[14px] leading-relaxed text-muted-foreground">{t("artisan.specialty.subtitle")}</p>
+        </div>
+
+        <div className="mt-9 grid grid-cols-2 gap-2.5">
+          {specialtyOptions.map(({ id, labelKey }) => {
+            const active = selected.includes(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => toggle(id)}
+                data-testid={`button-specialty-${id}`}
+                className={`relative min-h-[76px] rounded-2xl border px-3.5 py-3 text-start transition-transform duration-200 active:scale-[0.98] ${active ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground"}`}
+              >
+                <span className="pr-5 text-[13px] font-bold leading-snug">{t(labelKey)}</span>
+                <span className={`absolute end-3 top-3 flex size-4 items-center justify-center rounded-full border ${active ? "border-background bg-background text-foreground" : "border-border"}`}>
+                  {active ? <Check className="size-3" /> : null}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-5 flex items-center justify-between">
+          <p className="text-[12px] font-semibold text-muted-foreground">
+            {selected.length === 0 ? t("artisan.specialty.helper") : t("artisan.specialty.selected", { count: selected.length })}
+          </p>
+          <button
+            type="button"
+            disabled={selected.length === 0}
+            data-testid="button-specialty-continue"
+            onClick={() => {
+              if (!selected.length) return;
+              saveSpecialties(selected);
+              navigate({ to: "/artisan" });
+            }}
+            className="inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-3 text-[13px] font-bold text-background transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {t("artisan.specialty.continue")}
+            <ArrowRight className="size-4 rtl:rotate-180" />
+          </button>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function ArtisanProfileCard({ profile, compact = false }: { profile: ArtisanProfile; compact?: boolean }) {
+  const { t } = useI18n();
+  const specialties = profile.specialties.length ? profile.specialties : defaultArtisanProfile.specialties;
+  return (
+    <Surface className={compact ? "p-4" : "overflow-hidden"}>
+      <div className={`flex items-center gap-3 ${compact ? "" : "bg-foreground px-5 py-5 text-background"}`}>
+        <img src={artisanAvatar} alt={profile.name} className="size-14 rounded-2xl object-cover" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-[17px] font-extrabold">{profile.name}</p>
+            <BadgeCheck className={`size-4 shrink-0 ${compact ? "text-primary" : "text-background"}`} />
+          </div>
+          <p className={`mt-0.5 text-[12px] font-medium ${compact ? "text-muted-foreground" : "text-background/70"}`}>{t("artisan.profile.location")}</p>
+        </div>
+        {!compact ? <Link to="/artisan/profile" data-testid="link-edit-artisan-profile" className="flex size-9 items-center justify-center rounded-full bg-background/15"><Edit3 className="size-4" /></Link> : null}
+      </div>
+      <div className={`${compact ? "pt-3" : "px-5 pb-5 pt-4"}`}>
+        <div className="flex flex-wrap gap-1.5">
+          {specialties.slice(0, 3).map((specialty) => <SpecialtyPill key={specialty} specialty={specialty} />)}
+        </div>
+        {!compact ? <p className="mt-4 text-[13px] leading-relaxed text-secondary-foreground">{profile.description}</p> : null}
+      </div>
+    </Surface>
+  );
+}
+
+function WorkPreview() {
+  const { t } = useI18n();
+  return (
+    <section className="mt-8">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-[17px] font-extrabold text-foreground">{t("artisan.home.recentWork")}</h2>
+        <Link to="/artisan/profile" data-testid="link-artisan-see-work" className="text-[12px] font-bold text-muted-foreground">{t("artisan.home.seeAll")}</Link>
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {portfolioItems.map((item) => (
+          <Link key={item.id} to="/artisan/profile" data-testid={`link-artisan-work-${item.id}`} className="group relative overflow-hidden rounded-2xl bg-muted">
+            <img src={item.image} alt={t(item.titleKey)} className="aspect-square w-full object-cover transition-transform duration-300 group-active:scale-95" />
+            {item.media === "video" ? <span className="absolute bottom-2 end-2 flex size-6 items-center justify-center rounded-full bg-background/85"><Play className="size-3 fill-foreground" /></span> : null}
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function ArtisanHomeScreen() {
+  const { t, dir } = useI18n();
+  const [profile] = useState<ArtisanProfile>(() => readArtisanProfile());
+  const [specialties] = useState<ArtisanSpecialty[]>(() => readSpecialties());
+  const activeProfile = {
+    ...(specialties.length ? { ...profile, specialties } : profile),
+    description: profile.description === defaultArtisanProfile.description ? t("artisan.profile.bio") : profile.description,
+  };
+  return (
+    <div dir={dir} className="min-h-screen bg-background pb-28">
+      <main className="mx-auto max-w-md px-5 pb-10 pt-10">
+        <header className="flex items-start justify-between">
+          <div>
+            <p className="text-[10px] font-extrabold tracking-[0.18em] text-muted-foreground">{t("artisan.home.eyebrow")}</p>
+            <h1 className="mt-2 max-w-[290px] text-[29px] font-extrabold leading-[1.06] tracking-[-0.05em] text-foreground">{t("artisan.home.greeting")}</h1>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{t("artisan.home.subtitle")}</p>
+          </div>
+          <Link to="/artisan/profile" data-testid="link-artisan-avatar" className="rounded-full ring-4 ring-card">
+            <img src={artisanAvatar} alt={activeProfile.name} className="size-12 rounded-full object-cover" />
+          </Link>
+        </header>
+
+        <div className="mt-8">
+          <ArtisanProfileCard profile={activeProfile} />
+        </div>
+
+        <section className="mt-5 grid grid-cols-2 gap-2.5">
+          <Link to="/artisan/profile" data-testid="link-artisan-skills" className="rounded-2xl border border-border bg-surface p-4 transition-transform active:scale-[0.98]">
+            <Wrench className="size-5 text-foreground" />
+            <p className="mt-6 text-[13px] font-extrabold text-foreground">{t("artisan.home.skills")}</p>
+            <p className="mt-1 text-[11px] font-medium text-muted-foreground">{t("artisan.home.available")}</p>
+          </Link>
+          <Link to="/artisan/opportunities" data-testid="link-artisan-opportunities" className="rounded-2xl bg-foreground p-4 text-background transition-transform active:scale-[0.98]">
+            <BriefcaseBusiness className="size-5" />
+            <p className="mt-6 text-[13px] font-extrabold">{t("artisan.home.opportunities")}</p>
+            <p className="mt-1 text-[11px] font-medium text-background/65">{t("artisan.home.nearYou")}</p>
+          </Link>
+        </section>
+
+        <WorkPreview />
+
+        <Link to="/artisan/opportunities" data-testid="link-artisan-explore" className="mt-8 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-surface"><Sparkles className="size-[18px]" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-extrabold text-foreground">{t("artisan.home.complete")}</span>
+            <span className="mt-0.5 block text-[11.5px] leading-relaxed text-muted-foreground">{t("artisan.home.completeText")}</span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground rtl:rotate-180" />
+        </Link>
+
+        <section className="mt-9">
+          <div className="mb-4 flex items-baseline justify-between">
+            <h2 className="text-[17px] font-extrabold text-foreground">{t("artisan.home.feed")}</h2>
+            <Heart className="size-[17px] text-muted-foreground" />
+          </div>
+          <ProfessionalFeed />
+        </section>
+      </main>
+      <ArtisanNav active="home" />
+    </div>
+  );
+}
+
+export function ArtisanProfileScreen() {
+  const { t, dir } = useI18n();
+  const [profile, setProfile] = useState<ArtisanProfile>(() => readArtisanProfile());
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [specialties] = useState<ArtisanSpecialty[]>(() => readSpecialties());
+  const visibleProfile = {
+    ...(specialties.length ? { ...profile, specialties } : profile),
+    city: profile.city === defaultArtisanProfile.city ? t("artisan.profile.location") : profile.city,
+    description: profile.description === defaultArtisanProfile.description ? t("artisan.profile.bio") : profile.description,
+  };
+  const skillKeys = ["artisan.profile.skillOne", "artisan.profile.skillTwo", "artisan.profile.skillThree"] as TranslationKey[];
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+
+  const update = (field: keyof ArtisanProfile, value: string) => setProfile((current) => ({ ...current, [field]: value }));
+  return (
+    <div dir={dir} className="min-h-screen bg-background pb-28">
+      <main className="mx-auto max-w-md">
+        <ArtisanHeader title={t("artisan.profile.title")} action={<button type="button" onClick={() => setEditing((value) => !value)} data-testid="button-edit-artisan-profile" className="flex size-9 items-center justify-center rounded-full bg-surface"><Edit3 className="size-4" /></button>} />
+        <div className="space-y-6 px-5">
+          <ArtisanProfileCard profile={visibleProfile} compact />
+
+          <Surface className="p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[14px] font-extrabold text-foreground">{t("artisan.profile.name")}</h2>
+              <span className="rounded-full bg-surface px-2.5 py-1 text-[10px] font-bold text-muted-foreground">{editing ? t("artisan.profile.edit") : t("artisan.profile.availableNow")}</span>
+            </div>
+            <div className="mt-4 space-y-3">
+              <label className="block">
+                <span className="mb-1.5 block text-[11px] font-bold text-muted-foreground">{t("artisan.profile.name")}</span>
+                <input value={profile.name} onChange={(event) => update("name", event.target.value)} disabled={!editing} data-testid="input-artisan-name" className="w-full rounded-2xl border border-border bg-surface px-3.5 py-3 text-[13px] font-semibold text-foreground outline-none focus:border-foreground disabled:opacity-75" />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[11px] font-bold text-muted-foreground">{t("artisan.profile.city")}</span>
+                <span className="relative block"><MapPin className="absolute start-3.5 top-3.5 size-4 text-muted-foreground" /><input value={visibleProfile.city} onChange={(event) => update("city", event.target.value)} disabled={!editing} data-testid="input-artisan-city" className="w-full rounded-2xl border border-border bg-surface py-3 ps-10 pe-3.5 text-[13px] font-semibold text-foreground outline-none focus:border-foreground disabled:opacity-75" /></span>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[11px] font-bold text-muted-foreground">{t("artisan.profile.description")}</span>
+                <textarea value={visibleProfile.description} onChange={(event) => update("description", event.target.value)} disabled={!editing} data-testid="input-artisan-description" rows={3} className="w-full resize-none rounded-2xl border border-border bg-surface px-3.5 py-3 text-[13px] leading-relaxed text-foreground outline-none focus:border-foreground disabled:opacity-75" />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[11px] font-bold text-muted-foreground">{t("artisan.profile.experience")}</span>
+                <input value={profile.years} onChange={(event) => update("years", event.target.value)} disabled={!editing} data-testid="input-artisan-years" inputMode="numeric" className="w-full rounded-2xl border border-border bg-surface px-3.5 py-3 text-[13px] font-semibold text-foreground outline-none focus:border-foreground disabled:opacity-75" />
+              </label>
+              <div className="flex items-center justify-between rounded-2xl border border-border bg-surface px-3.5 py-3">
+                <div>
+                  <p className="text-[11px] font-bold text-muted-foreground">{t("artisan.profile.availability")}</p>
+                  <p className="mt-1 text-[13px] font-extrabold text-foreground">{profile.available ? t("artisan.profile.availableNow") : t("artisan.profile.busy")}</p>
+                </div>
+                <button type="button" disabled={!editing} onClick={() => setProfile((current) => ({ ...current, available: !current.available }))} data-testid="button-toggle-artisan-availability" className={`relative h-6 w-11 rounded-full transition-colors ${profile.available ? "bg-foreground" : "bg-border"} disabled:opacity-60`}>
+                  <span className={`absolute top-1 size-4 rounded-full bg-background transition-transform ${profile.available ? "end-1" : "start-1"}`} />
+                </button>
+              </div>
+            </div>
+            {editing ? <button type="button" onClick={() => { saveArtisanProfile({ ...profile, city: visibleProfile.city, description: visibleProfile.description, specialties: visibleProfile.specialties }); setEditing(false); setSaved(true); }} data-testid="button-save-artisan-profile" className="mt-4 w-full rounded-2xl bg-foreground px-4 py-3 text-[13px] font-bold text-background">{t("artisan.profile.save")}</button> : null}
+            {saved ? <p className="mt-3 text-center text-[12px] font-bold text-foreground">{t("artisan.profile.saved")}</p> : null}
+          </Surface>
+
+          <Surface className="p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[14px] font-extrabold text-foreground">{t("artisan.profile.specialties")}</h2>
+              <Link to="/artisan/specialty" data-testid="link-edit-artisan-specialties" className="text-[11px] font-bold text-muted-foreground">{t("artisan.profile.edit")}</Link>
+            </div>
+            <p className="mt-3 text-[11px] font-bold text-muted-foreground">{t("artisan.profile.mainSpecialty")}</p>
+            <div className="mt-2 flex flex-wrap gap-2">{visibleProfile.specialties.slice(0, 1).map((specialty) => <SpecialtyPill key={specialty} specialty={specialty} />)}</div>
+            <p className="mt-4 text-[11px] font-bold text-muted-foreground">{t("artisan.profile.additionalSpecialties")}</p>
+            <div className="mt-2 flex flex-wrap gap-2">{visibleProfile.specialties.slice(1).map((specialty) => <SpecialtyPill key={specialty} specialty={specialty} />)}</div>
+            <div className="mt-5 flex flex-wrap gap-2">{skillKeys.map((key) => <span key={key} className="rounded-full border border-border px-3 py-1.5 text-[11px] font-semibold text-secondary-foreground">{t(key)}</span>)}</div>
+          </Surface>
+
+          <section>
+            <div className="flex items-end justify-between">
+              <div>
+                <h2 className="text-[20px] font-extrabold tracking-tight text-foreground">{t("artisan.profile.portfolio")}</h2>
+                <p className="mt-1 text-[12px] text-muted-foreground">{t("artisan.profile.portfolioHint")}</p>
+              </div>
+              <button type="button" data-testid="button-add-artisan-work" className="flex size-9 items-center justify-center rounded-full bg-foreground text-background"><Plus className="size-4" /></button>
+            </div>
+            <div className="mt-4 space-y-3">
+              {portfolioItems.map((item) => (
+                <Surface key={item.id} className="flex gap-3 p-3">
+                  <div className="relative size-[88px] shrink-0 overflow-hidden rounded-2xl">
+                    <img src={item.image} alt={t(item.titleKey)} className="size-full object-cover" />
+                    <span className="absolute bottom-1.5 start-1.5 rounded-md bg-foreground/75 px-1.5 py-1 text-[8px] font-extrabold text-background">{t(item.media === "video" ? "artisan.profile.video" : "artisan.profile.photo")}</span>
+                  </div>
+                  <div className="min-w-0 py-1">
+                    <h3 className="text-[13px] font-extrabold text-foreground">{t(item.titleKey)}</h3>
+                    <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted-foreground">{t(item.descriptionKey)}</p>
+                  </div>
+                </Surface>
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+      <ArtisanNav active="profile" />
+    </div>
+  );
+}
+
+function OpportunityCard({ id, workshopKey, specialtyKey, locationKey, dateKey, descriptionKey, phone, applied, onApply }: {
+  id: string;
+  workshopKey: TranslationKey;
+  specialtyKey: TranslationKey;
+  locationKey: TranslationKey;
+  dateKey: TranslationKey;
+  descriptionKey: TranslationKey;
+  phone: string;
+  applied: boolean;
+  onApply: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Surface className="overflow-hidden">
+      <div className="flex items-start gap-3 px-4 pb-3 pt-4">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-foreground text-background"><BriefcaseBusiness className="size-[19px]" /></div>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[15px] font-extrabold text-foreground">{t(workshopKey)}</h2>
+          <p className="mt-1 flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground"><MapPin className="size-3.5" />{t(locationKey)}</p>
+        </div>
+        <span className="rounded-full bg-surface px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wide text-muted-foreground">{t("artisan.opportunities.open")}</span>
+      </div>
+      <div className="mx-4 flex flex-wrap gap-2 border-y border-border py-3">
+        <span className="rounded-full bg-foreground px-3 py-1.5 text-[11px] font-bold text-background">{t(specialtyKey)}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground"><Clock3 className="size-3.5" />{t(dateKey)}</span>
+      </div>
+      <div className="px-4 pb-4 pt-3">
+        <p className="text-[12.5px] leading-relaxed text-secondary-foreground">{t(descriptionKey)}</p>
+        <div className="mt-4 flex gap-2">
+          <button type="button" onClick={() => onApply(id)} data-testid={`button-apply-opportunity-${id}`} className={`flex-1 rounded-2xl px-3 py-3 text-[12px] font-extrabold transition-transform active:scale-[0.98] ${applied ? "bg-surface text-foreground" : "bg-foreground text-background"}`}>
+            {applied ? <span className="inline-flex items-center gap-1.5"><Check className="size-3.5" />{t("artisan.opportunities.applied")}</span> : t("artisan.opportunities.apply")}
+          </button>
+          <a href={`tel:${phone}`} data-testid={`link-contact-opportunity-${id}`} className="flex size-11 items-center justify-center rounded-2xl border border-border text-foreground" aria-label={t("artisan.opportunities.contact")}><Phone className="size-[17px]" /></a>
+        </div>
+      </div>
+    </Surface>
+  );
+}
+
+export function ArtisanOpportunitiesScreen() {
+  const { t, dir } = useI18n();
+  const [applied, setApplied] = useState<string[]>(() => readAppliedOpportunities());
+  const apply = (id: string) => setApplied((current) => {
+    const next = current.includes(id) ? current : [...current, id];
+    saveAppliedOpportunities(next);
+    return next;
+  });
+  return (
+    <div dir={dir} className="min-h-screen bg-background pb-28">
+      <main className="mx-auto max-w-md">
+        <ArtisanHeader title={t("artisan.opportunities.title")} />
+        <div className="px-5">
+          <div className="rounded-3xl bg-foreground px-5 py-5 text-background">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-background/60">{t("artisan.home.nearYou")}</p>
+            <p className="mt-2 text-[21px] font-extrabold tracking-tight">{t("artisan.opportunities.subtitle")}</p>
+          </div>
+          <div className="mt-5 space-y-3.5">
+            {opportunities.map((opportunity) => <OpportunityCard key={opportunity.id} {...opportunity} applied={applied.includes(opportunity.id)} onApply={apply} />)}
+          </div>
+        </div>
+      </main>
+      <ArtisanNav active="opportunities" />
+    </div>
+  );
+}
+
+const connectionRows = [
+  { id: "nour", name: "Atelier Nour", typeKey: "artisan.connections.workshop" as TranslationKey, image: "N" },
+  { id: "bahdja", name: "Bahdja Living", typeKey: "artisan.connections.workshop" as TranslationKey, image: "B" },
+  { id: "kaci", name: "Kaci Benali", typeKey: "artisan.connections.artisan" as TranslationKey, image: "K" },
+];
+
+export function ArtisanConnectionsScreen() {
+  const { t, dir } = useI18n();
+  const [connected, setConnected] = useState<string[]>(() => ["nour", "bahdja", "kaci"]);
+  return (
+    <div dir={dir} className="min-h-screen bg-background pb-28">
+      <main className="mx-auto max-w-md">
+        <ArtisanHeader title={t("artisan.connections.title")} />
+        <div className="px-5">
+          <p className="text-[13px] leading-relaxed text-muted-foreground">{t("artisan.connections.subtitle")}</p>
+          <div className="mt-5 space-y-2.5">
+            {connectionRows.map((connection) => {
+              const following = connected.includes(connection.id);
+              return (
+                <Surface key={connection.id} className="flex items-center gap-3 p-3.5">
+                  <span className="flex size-12 items-center justify-center rounded-2xl bg-surface text-[16px] font-extrabold text-foreground">{connection.image}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-extrabold text-foreground">{connection.name}</p>
+                    <p className="mt-1 text-[11px] font-medium text-muted-foreground">{t(connection.typeKey)}</p>
+                  </div>
+                  <button type="button" onClick={() => setConnected((current) => following ? current.filter((id) => id !== connection.id) : [...current, connection.id])} data-testid={`button-follow-connection-${connection.id}`} className={`rounded-full px-3 py-2 text-[11px] font-bold ${following ? "bg-surface text-foreground" : "bg-foreground text-background"}`}>
+                    {following ? t("artisan.connections.following") : t("artisan.connections.view")}
+                  </button>
+                </Surface>
+              );
+            })}
+          </div>
+          <Link to="/" data-testid="link-artisan-feed" className="mt-6 flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-4">
+            <span className="flex items-center gap-3"><MessageCircle className="size-[18px] text-foreground" /><span className="text-[13px] font-bold text-foreground">{t("artisan.connections.feedLink")}</span></span>
+            <ChevronRight className="size-4 text-muted-foreground rtl:rotate-180" />
+          </Link>
+        </div>
+      </main>
+      <ArtisanNav active="connections" />
+    </div>
+  );
+}
