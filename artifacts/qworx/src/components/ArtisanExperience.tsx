@@ -94,13 +94,10 @@ export function ArtisanNav({ active }: { active: "home" | "opportunities" | "con
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl">
       <div className="mx-auto flex max-w-md items-center justify-around px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
         {items.map(({ id, to, icon: Icon, label }) => (
-          <Link
+          <button
             key={id}
-            to={to}
-            onClick={(event) => {
-              event.preventDefault();
-              void navigate({ to });
-            }}
+            type="button"
+            onClick={() => void navigate({ to })}
             data-testid={`link-artisan-nav-${id}`}
             className={`flex min-w-[64px] flex-col items-center gap-1.5 ${active === id ? "text-foreground" : "text-muted-foreground"}`}
           >
@@ -108,7 +105,7 @@ export function ArtisanNav({ active }: { active: "home" | "opportunities" | "con
               <Icon className="size-[17px]" />
             </span>
             <span className="text-[10px] font-bold">{label}</span>
-          </Link>
+          </button>
         ))}
       </div>
     </nav>
