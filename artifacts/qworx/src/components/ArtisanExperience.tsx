@@ -397,12 +397,13 @@ export function ArtisanProfileScreen() {
   );
 }
 
-function OpportunityCard({ id, workshopKey, specialtyKey, locationKey, dateKey, workTypeKey, scheduleKey, descriptionKey, phone, applied, detailsOpen, onApply, onToggleDetails }: {
+function OpportunityCard({ id, workshopKey, specialtyKey, locationKey, dateKey, postedKey, workTypeKey, scheduleKey, descriptionKey, phone, applied, detailsOpen, onApply, onToggleDetails }: {
   id: string;
   workshopKey: TranslationKey;
   specialtyKey: TranslationKey;
   locationKey: TranslationKey;
   dateKey: TranslationKey;
+  postedKey: TranslationKey;
   workTypeKey: TranslationKey;
   scheduleKey: TranslationKey;
   descriptionKey: TranslationKey;
@@ -427,13 +428,17 @@ function OpportunityCard({ id, workshopKey, specialtyKey, locationKey, dateKey, 
         <span className="rounded-full bg-foreground px-3 py-1.5 text-[11px] font-bold text-background">{t(specialtyKey)}</span>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground"><Clock3 className="size-3.5" />{t(dateKey)}</span>
         <span className="rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground">{t(workTypeKey)}</span>
+        <span className="rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground">{t("artisan.opportunities.datePosted")}: {t(postedKey)}</span>
       </div>
       <div className="px-4 pb-4 pt-3">
         <p className="text-[12.5px] leading-relaxed text-secondary-foreground">{t(descriptionKey)}</p>
         {detailsOpen && (
-          <div className="mt-3 rounded-2xl bg-surface px-3.5 py-3 text-[11.5px] text-secondary-foreground">
-            <p className="font-extrabold text-foreground">{t("artisan.opportunities.schedule")}</p>
-            <p className="mt-1">{t(scheduleKey)}</p>
+          <div className="mt-3 space-y-2 rounded-2xl bg-surface px-3.5 py-3 text-[11.5px] text-secondary-foreground">
+            <p className="font-extrabold text-foreground">{t("artisan.opportunities.workshopInformation")}</p>
+            <p><span className="font-bold text-foreground">{t("artisan.opportunities.requiredSpecialty")}:</span> {t(specialtyKey)}</p>
+            <p><span className="font-bold text-foreground">{t("artisan.opportunities.location")}:</span> {t(locationKey)}</p>
+            <p><span className="font-bold text-foreground">{t("artisan.opportunities.schedule")}:</span> {t(scheduleKey)}</p>
+            <p><span className="font-bold text-foreground">{t("artisan.opportunities.datePosted")}:</span> {t(postedKey)}</p>
           </div>
         )}
         <button type="button" onClick={() => onToggleDetails(id)} data-testid={`button-details-opportunity-${id}`} className="mt-3 inline-flex items-center gap-1.5 text-[11.5px] font-extrabold text-foreground">
