@@ -83,6 +83,7 @@ export function ArtisanHeader({
 
 export function ArtisanNav({ active }: { active: "home" | "opportunities" | "connections" | "profile" }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const items = [
     { id: "home" as const, to: "/artisan", icon: Sparkles, label: t("artisan.nav.home") },
     { id: "opportunities" as const, to: "/artisan/opportunities", icon: BriefcaseBusiness, label: t("artisan.nav.opportunities") },
@@ -96,6 +97,10 @@ export function ArtisanNav({ active }: { active: "home" | "opportunities" | "con
           <Link
             key={id}
             to={to}
+            onClick={(event) => {
+              event.preventDefault();
+              void navigate({ to });
+            }}
             data-testid={`link-artisan-nav-${id}`}
             className={`flex min-w-[64px] flex-col items-center gap-1.5 ${active === id ? "text-foreground" : "text-muted-foreground"}`}
           >
