@@ -21,6 +21,7 @@ import { Route as ArtisanSpecialtyRouteImport } from './routes/artisan.specialty
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
 import { Route as SuppliersSupplierIdRouteImport } from './routes/suppliers.$supplierId'
+import { Route as ArtisanOpportunitiesOpportunityIdRouteImport } from './routes/artisan.opportunities.$opportunityId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +83,12 @@ const SuppliersSupplierIdRoute = SuppliersSupplierIdRouteImport.update({
   path: '/suppliers/$supplierId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ArtisanOpportunitiesOpportunityIdRoute =
+  ArtisanOpportunitiesOpportunityIdRouteImport.update({
+    id: '/$opportunityId',
+    path: '/$opportunityId',
+    getParentRoute: () => ArtisanOpportunitiesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -90,12 +97,13 @@ export interface FileRoutesByFullPath {
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
-  '/artisan/opportunities': typeof ArtisanOpportunitiesRoute
+  '/artisan/opportunities': typeof ArtisanOpportunitiesRouteWithChildren
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
+  '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -104,12 +112,13 @@ export interface FileRoutesByTo {
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
-  '/artisan/opportunities': typeof ArtisanOpportunitiesRoute
+  '/artisan/opportunities': typeof ArtisanOpportunitiesRouteWithChildren
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
+  '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -119,12 +128,13 @@ export interface FileRoutesById {
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
-  '/artisan/opportunities': typeof ArtisanOpportunitiesRoute
+  '/artisan/opportunities': typeof ArtisanOpportunitiesRouteWithChildren
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
+  '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -141,6 +151,7 @@ export interface FileRouteTypes {
     | '/orders/$orderId'
     | '/posts/$postId'
     | '/suppliers/$supplierId'
+    | '/artisan/opportunities/$opportunityId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/orders/$orderId'
     | '/posts/$postId'
     | '/suppliers/$supplierId'
+    | '/artisan/opportunities/$opportunityId'
   id:
     | '__root__'
     | '/'
@@ -169,6 +181,7 @@ export interface FileRouteTypes {
     | '/orders/$orderId'
     | '/posts/$postId'
     | '/suppliers/$supplierId'
+    | '/artisan/opportunities/$opportunityId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -268,19 +281,38 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuppliersSupplierIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/artisan/opportunities/$opportunityId': {
+      id: '/artisan/opportunities/$opportunityId'
+      path: '/$opportunityId'
+      fullPath: '/artisan/opportunities/$opportunityId'
+      preLoaderRoute: typeof ArtisanOpportunitiesOpportunityIdRouteImport
+      parentRoute: typeof ArtisanOpportunitiesRoute
+    }
   }
 }
 
+interface ArtisanOpportunitiesRouteChildren {
+  ArtisanOpportunitiesOpportunityIdRoute: typeof ArtisanOpportunitiesOpportunityIdRoute
+}
+
+const ArtisanOpportunitiesRouteChildren: ArtisanOpportunitiesRouteChildren = {
+  ArtisanOpportunitiesOpportunityIdRoute:
+    ArtisanOpportunitiesOpportunityIdRoute,
+}
+
+const ArtisanOpportunitiesRouteWithChildren =
+  ArtisanOpportunitiesRoute._addFileChildren(ArtisanOpportunitiesRouteChildren)
+
 interface ArtisanRouteChildren {
   ArtisanConnectionsRoute: typeof ArtisanConnectionsRoute
-  ArtisanOpportunitiesRoute: typeof ArtisanOpportunitiesRoute
+  ArtisanOpportunitiesRoute: typeof ArtisanOpportunitiesRouteWithChildren
   ArtisanProfileRoute: typeof ArtisanProfileRoute
   ArtisanSpecialtyRoute: typeof ArtisanSpecialtyRoute
 }
 
 const ArtisanRouteChildren: ArtisanRouteChildren = {
   ArtisanConnectionsRoute: ArtisanConnectionsRoute,
-  ArtisanOpportunitiesRoute: ArtisanOpportunitiesRoute,
+  ArtisanOpportunitiesRoute: ArtisanOpportunitiesRouteWithChildren,
   ArtisanProfileRoute: ArtisanProfileRoute,
   ArtisanSpecialtyRoute: ArtisanSpecialtyRoute,
 }
