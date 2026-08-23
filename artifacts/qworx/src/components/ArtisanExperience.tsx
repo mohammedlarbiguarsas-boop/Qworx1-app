@@ -97,7 +97,13 @@ export function ArtisanNav({ active }: { active: "home" | "opportunities" | "con
           <button
             key={id}
             type="button"
-            onClick={() => void navigate({ to })}
+            onClick={() => {
+              if (id === "opportunities") {
+                void navigate({ to: "/artisan/opportunities" });
+                return;
+              }
+              void navigate({ to });
+            }}
             data-testid={`link-artisan-nav-${id}`}
             className={`flex min-w-[64px] flex-col items-center gap-1.5 ${active === id ? "text-foreground" : "text-muted-foreground"}`}
           >
