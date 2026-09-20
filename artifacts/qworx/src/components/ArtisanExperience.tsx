@@ -60,7 +60,7 @@ export function ArtisanHeader({
   action,
 }: {
   title: string;
-  backTo?: "/artisan" | "/artisan/profile" | "/artisan/opportunities" | "/artisan/connections";
+  backTo?: "/artisan" | "/artisan/profile" | "/artisan/work" | "/artisan/opportunities" | "/artisan/connections";
   action?: React.ReactNode;
 }) {
   const { dir } = useI18n();
@@ -81,14 +81,15 @@ export function ArtisanHeader({
   );
 }
 
-export function ArtisanNav({ active }: { active: "home" | "opportunities" | "connections" | "profile" }) {
+export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "opportunities" | "connections" }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const items = [
     { id: "home" as const, to: "/artisan", icon: Sparkles, label: t("artisan.nav.home") },
+    { id: "profile" as const, to: "/artisan/profile", icon: UserRound, label: t("artisan.nav.profile") },
+    { id: "work" as const, to: "/artisan/work", icon: BriefcaseBusiness, label: t("artisan.nav.work") },
     { id: "opportunities" as const, to: "/artisan/opportunities", icon: BriefcaseBusiness, label: t("artisan.nav.opportunities") },
     { id: "connections" as const, to: "/artisan/connections", icon: UsersRound, label: t("artisan.nav.connections") },
-    { id: "profile" as const, to: "/artisan/profile", icon: UserRound, label: t("artisan.nav.profile") },
   ];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl">
@@ -98,10 +99,6 @@ export function ArtisanNav({ active }: { active: "home" | "opportunities" | "con
             key={id}
             type="button"
             onClick={() => {
-              if (id === "opportunities") {
-                void navigate({ to: "/artisan/opportunities" });
-                return;
-              }
               void navigate({ to });
             }}
             data-testid={`link-artisan-nav-${id}`}
@@ -401,6 +398,38 @@ export function ArtisanProfileScreen() {
         </div>
       </main>
       <ArtisanNav active="profile" />
+    </div>
+  );
+}
+
+export function ArtisanWorkScreen() {
+  const { t, dir } = useI18n();
+  return (
+    <div dir={dir} className="min-h-screen bg-background pb-28">
+      <main className="mx-auto max-w-md">
+        <ArtisanHeader title={t("artisan.nav.work")} />
+        <div className="space-y-6 px-5">
+          <section>
+            <h1 className="text-[26px] font-extrabold tracking-tight text-foreground">{t("artisan.profile.portfolio")}</h1>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{t("artisan.profile.portfolioHint")}</p>
+          </section>
+          <div className="space-y-3">
+            {portfolioItems.map((item) => (
+              <Surface key={item.id} className="flex gap-3 p-3">
+                <div className="relative size-[96px] shrink-0 overflow-hidden rounded-2xl">
+                  <img src={item.image} alt={t(item.titleKey)} className="size-full object-cover" />
+                  <span className="absolute bottom-1.5 start-1.5 rounded-md bg-foreground/75 px-1.5 py-1 text-[8px] font-extrabold text-background">{t(item.media === "video" ? "artisan.profile.video" : "artisan.profile.photo")}</span>
+                </div>
+                <div className="min-w-0 py-1">
+                  <h2 className="text-[13px] font-extrabold text-foreground">{t(item.titleKey)}</h2>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted-foreground">{t(item.descriptionKey)}</p>
+                </div>
+              </Surface>
+            ))}
+          </div>
+        </div>
+      </main>
+      <ArtisanNav active="work" />
     </div>
   );
 }
