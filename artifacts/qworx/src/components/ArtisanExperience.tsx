@@ -25,6 +25,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
 import {
   artisanAvatar,
+  artisanConnections,
   defaultArtisanProfile,
   opportunities,
   portfolioItems,
@@ -611,15 +612,10 @@ export function ArtisanOpportunityDetailsScreen({ opportunityId }: { opportunity
   );
 }
 
-const connectionRows = [
-  { id: "nour", name: "Atelier Nour", typeKey: "artisan.connections.workshop" as TranslationKey, image: "N" },
-  { id: "bahdja", name: "Bahdja Living", typeKey: "artisan.connections.workshop" as TranslationKey, image: "B" },
-  { id: "kaci", name: "Kaci Benali", typeKey: "artisan.connections.artisan" as TranslationKey, image: "K" },
-];
-
 export function ArtisanConnectionsScreen() {
   const { t, dir } = useI18n();
-  const [connected, setConnected] = useState<string[]>(() => ["nour", "bahdja", "kaci"]);
+  const [messageReadyFor, setMessageReadyFor] = useState<string | null>(null);
+  const [profileOpenFor, setProfileOpenFor] = useState<string | null>(null);
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
       <main className="mx-auto max-w-md">
@@ -627,18 +623,33 @@ export function ArtisanConnectionsScreen() {
         <div className="px-5">
           <p className="text-[13px] leading-relaxed text-muted-foreground">{t("artisan.connections.subtitle")}</p>
           <div className="mt-5 space-y-2.5">
-            {connectionRows.map((connection) => {
-              const following = connected.includes(connection.id);
+            {artisanConnections.map((connection) => {
+              const profileOpen = profileOpenFor === connection.id;
+              const messageReady = messageReadyFor === connection.id;
               return (
-                <Surface key={connection.id} className="flex items-center gap-3 p-3.5">
-                  <span className="flex size-12 items-center justify-center rounded-2xl bg-surface text-[16px] font-extrabold text-foreground">{connection.image}</span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-extrabold text-foreground">{connection.name}</p>
-                    <p className="mt-1 text-[11px] font-medium text-muted-foreground">{t(connection.typeKey)}</p>
+                <Surface key={connection.id} className="overflow-hidden p-4">
+                  <div className="flex items-start gap-3">
+                    <img src={connection.image} alt="" className="size-14 shrink-0 rounded-2xl object-cover" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h2 className="text-[13px] font-extrabold text-foreground">{t(connection.nameKey)}</h2>
+                        <span className="rounded-full bg-surface px-2 py-1 text-[9px] font-bold text-muted-foreground">{t(connection.kindKey)}</span>
+                      </div>
+                      <p className="mt-1.5 text-[11.5px] font-semibold text-secondary-foreground">{t(connection.professionKey)} · {t(connection.specialtyKey)}</p>
+                      <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground"><MapPin className="size-3" />{t(connection.cityKey)}</p>
+                      <span className="mt-2 inline-flex rounded-full border border-border px-2.5 py-1 text-[9.5px] font-semibold text-muted-foreground">{t(connection.relationshipKey)}</span>
+                    </div>
                   </div>
-                  <button type="button" onClick={() => setConnected((current) => following ? current.filter((id) => id !== connection.id) : [...current, connection.id])} data-testid={`button-follow-connection-${connection.id}`} className={`rounded-full px-3 py-2 text-[11px] font-bold ${following ? "bg-surface text-foreground" : "bg-foreground text-background"}`}>
-                    {following ? t("artisan.connections.following") : t("artisan.connections.view")}
-                  </button>
+                  {profileOpen && <p className="mt-3 rounded-2xl bg-surface px-3.5 py-3 text-[11.5px] leading-relaxed text-secondary-foreground">{t(connection.descriptionKey)}</p>}
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => setMessageReadyFor(messageReady ? null : connection.id)} data-testid={`button-message-connection-${connection.id}`} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-foreground px-3 py-2.5 text-[11px] font-bold text-background">
+                      <MessageCircle className="size-3.5" />{t("artisan.connections.message")}
+                    </button>
+                    <button type="button" onClick={() => setProfileOpenFor(profileOpen ? null : connection.id)} data-testid={`button-view-connection-${connection.id}`} aria-expanded={profileOpen} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-[11px] font-bold text-foreground">
+                      <UserRound className="size-3.5" />{t(profileOpen ? "artisan.connections.hideProfile" : "artisan.connections.view")}
+                    </button>
+                  </div>
+                  {messageReady && <p role="status" className="mt-2.5 text-center text-[11px] font-semibold text-muted-foreground">{t("artisan.connections.messageReady", { name: t(connection.nameKey) })}</p>}
                 </Surface>
               );
             })}

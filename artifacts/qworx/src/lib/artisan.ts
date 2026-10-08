@@ -4,6 +4,10 @@ import avatarSamir from "@/assets/avatar-samir.jpg";
 import feedWorker from "@/assets/feed-worker-sofa.jpg";
 import feedBoucle from "@/assets/feed-boucle.jpg";
 import matLegs from "@/assets/mat-legs.jpg";
+import avatarNour from "@/assets/avatar-nour.jpg";
+import avatarBahdja from "@/assets/avatar-bahdja.jpg";
+import avatarKaci from "@/assets/avatar-kaci.jpg";
+import avatarMessaoud from "@/assets/avatar-messaoud.jpg";
 
 export type ArtisanSpecialty =
   | "sewing"
@@ -75,6 +79,53 @@ export const portfolioItems = [
 ];
 
 export const artisanAvatar = avatarSamir;
+
+export const artisanConnections = [
+  {
+    id: "atelier-nour",
+    image: avatarNour,
+    nameKey: "artisan.connections.person.nour" as TranslationKey,
+    professionKey: "artisan.connections.profession.workshopOwner" as TranslationKey,
+    specialtyKey: "artisan.specialty.upholstery" as TranslationKey,
+    cityKey: "artisan.opportunity.locationSetif" as TranslationKey,
+    relationshipKey: "artisan.connections.relationship.workedTogether" as TranslationKey,
+    descriptionKey: "artisan.connections.description.nour" as TranslationKey,
+    kindKey: "artisan.connections.workshop" as TranslationKey,
+  },
+  {
+    id: "bahdja-living",
+    image: avatarBahdja,
+    nameKey: "artisan.connections.person.bahdja" as TranslationKey,
+    professionKey: "artisan.connections.profession.workshopOwner" as TranslationKey,
+    specialtyKey: "artisan.specialty.finishing" as TranslationKey,
+    cityKey: "artisan.opportunity.locationConstantine" as TranslationKey,
+    relationshipKey: "artisan.connections.relationship.connected" as TranslationKey,
+    descriptionKey: "artisan.connections.description.bahdja" as TranslationKey,
+    kindKey: "artisan.connections.workshop" as TranslationKey,
+  },
+  {
+    id: "kaci-benali",
+    image: avatarKaci,
+    nameKey: "artisan.connections.person.kaci" as TranslationKey,
+    professionKey: "artisan.connections.profession.artisan" as TranslationKey,
+    specialtyKey: "artisan.specialty.upholstery" as TranslationKey,
+    cityKey: "artisan.opportunity.locationBatna" as TranslationKey,
+    relationshipKey: "artisan.connections.relationship.workedTogether" as TranslationKey,
+    descriptionKey: "artisan.connections.description.kaci" as TranslationKey,
+    kindKey: "artisan.connections.artisan" as TranslationKey,
+  },
+  {
+    id: "messaoud-rahmani",
+    image: avatarMessaoud,
+    nameKey: "artisan.connections.person.messaoud" as TranslationKey,
+    professionKey: "artisan.connections.profession.artisan" as TranslationKey,
+    specialtyKey: "artisan.specialty.sewing" as TranslationKey,
+    cityKey: "artisan.opportunity.locationBba" as TranslationKey,
+    relationshipKey: "artisan.connections.relationship.connected" as TranslationKey,
+    descriptionKey: "artisan.connections.description.messaoud" as TranslationKey,
+    kindKey: "artisan.connections.artisan" as TranslationKey,
+  },
+];
 
 export const opportunities = [
   {
