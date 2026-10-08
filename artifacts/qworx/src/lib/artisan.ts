@@ -8,6 +8,9 @@ import avatarNour from "@/assets/avatar-nour.jpg";
 import avatarBahdja from "@/assets/avatar-bahdja.jpg";
 import avatarKaci from "@/assets/avatar-kaci.jpg";
 import avatarMessaoud from "@/assets/avatar-messaoud.jpg";
+import workshopSofa from "@/assets/feed-workshop-sofa.jpg";
+import metalHardware from "@/assets/mat-hardware.jpg";
+import woodwork from "@/assets/mat-wood.jpg";
 
 export type ArtisanSpecialty =
   | "sewing"
@@ -130,13 +133,15 @@ export const artisanConnections = [
 export const opportunities = [
   {
     id: "mohamed-upholstery",
+    image: workshopSofa,
     workshopKey: "artisan.opportunity.atelierMohamed" as TranslationKey,
     specialtyKey: "artisan.specialty.upholstery" as TranslationKey,
     specialty: "upholstery" as ArtisanSpecialty,
-    locationKey: "artisan.opportunity.locationSetif" as TranslationKey,
-    city: "setif" as const,
+    locationKey: "artisan.opportunity.locationBba" as TranslationKey,
+    city: "bba" as const,
     dateKey: "artisan.opportunity.dateTomorrow" as TranslationKey,
     postedKey: "artisan.opportunity.postedToday" as TranslationKey,
+    durationKey: "artisan.opportunity.durationFourWeeks" as TranslationKey,
     workTypeKey: "artisan.opportunity.workTypePiece" as TranslationKey,
     scheduleKey: "artisan.opportunity.scheduleMorning" as TranslationKey,
     workType: "piece" as const,
@@ -145,13 +150,15 @@ export const opportunities = [
   },
   {
     id: "nour-sewing",
+    image: avatarNour,
     workshopKey: "artisan.opportunity.atelierNour" as TranslationKey,
     specialtyKey: "artisan.specialty.sewing" as TranslationKey,
     specialty: "sewing" as ArtisanSpecialty,
-    locationKey: "artisan.opportunity.locationBba" as TranslationKey,
-    city: "bba" as const,
+    locationKey: "artisan.opportunity.locationSetif" as TranslationKey,
+    city: "setif" as const,
     dateKey: "artisan.opportunity.dateFriday" as TranslationKey,
     postedKey: "artisan.opportunity.postedTwoDays" as TranslationKey,
+    durationKey: "artisan.opportunity.durationTwoWeeks" as TranslationKey,
     workTypeKey: "artisan.opportunity.workTypeProject" as TranslationKey,
     scheduleKey: "artisan.opportunity.scheduleFlexible" as TranslationKey,
     workType: "project" as const,
@@ -160,13 +167,15 @@ export const opportunities = [
   },
   {
     id: "metal-welding",
+    image: metalHardware,
     workshopKey: "artisan.opportunity.metalWorkshop" as TranslationKey,
-    specialtyKey: "artisan.specialty.metalwork" as TranslationKey,
+    specialtyKey: "artisan.opportunity.specialtyWelder" as TranslationKey,
     specialty: "metalwork" as ArtisanSpecialty,
-    locationKey: "artisan.opportunity.locationBatna" as TranslationKey,
-    city: "batna" as const,
+    locationKey: "artisan.opportunity.locationAlgiers" as TranslationKey,
+    city: "algiers" as const,
     dateKey: "artisan.opportunity.dateSaturday" as TranslationKey,
     postedKey: "artisan.opportunity.postedThreeDays" as TranslationKey,
+    durationKey: "artisan.opportunity.durationLongTerm" as TranslationKey,
     workTypeKey: "artisan.opportunity.workTypeFullTime" as TranslationKey,
     scheduleKey: "artisan.opportunity.scheduleDay" as TranslationKey,
     workType: "fullTime" as const,
@@ -175,17 +184,19 @@ export const opportunities = [
   },
   {
     id: "furniture-atar",
-    workshopKey: "artisan.opportunity.furnitureWorkshop" as TranslationKey,
-    specialtyKey: "artisan.specialty.frames" as TranslationKey,
-    specialty: "frames" as ArtisanSpecialty,
-    locationKey: "artisan.opportunity.locationConstantine" as TranslationKey,
-    city: "constantine" as const,
+    image: woodwork,
+    workshopKey: "artisan.opportunity.atelierElBahia" as TranslationKey,
+    specialtyKey: "artisan.opportunity.specialtyWoodAtar" as TranslationKey,
+    specialty: "woodworking" as ArtisanSpecialty,
+    locationKey: "artisan.opportunity.locationBba" as TranslationKey,
+    city: "bba" as const,
     dateKey: "artisan.opportunity.dateNextWeek" as TranslationKey,
     postedKey: "artisan.opportunity.postedFiveDays" as TranslationKey,
+    durationKey: "artisan.opportunity.durationThreeWeeks" as TranslationKey,
     workTypeKey: "artisan.opportunity.workTypeProject" as TranslationKey,
     scheduleKey: "artisan.opportunity.scheduleDay" as TranslationKey,
     workType: "project" as const,
-    descriptionKey: "artisan.opportunity.furnitureWorkshopDesc" as TranslationKey,
+    descriptionKey: "artisan.opportunity.atelierElBahiaDesc" as TranslationKey,
     phone: "+213555935104",
   },
 ];

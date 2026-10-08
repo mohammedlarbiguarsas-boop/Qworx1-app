@@ -11,7 +11,6 @@ import {
   Heart,
   MapPin,
   MessageCircle,
-  Phone,
   Play,
   Plus,
   Sparkles,
@@ -435,38 +434,53 @@ export function ArtisanWorkScreen() {
   );
 }
 
-function OpportunityCard({ id, workshopKey, specialtyKey, locationKey, dateKey, postedKey, workTypeKey, descriptionKey }: {
+function OpportunityCard({ id, image, workshopKey, specialtyKey, locationKey, durationKey, workTypeKey, descriptionKey, applied, contacted, onApply, onContact }: {
   id: string;
+  image: string;
   workshopKey: TranslationKey;
   specialtyKey: TranslationKey;
   locationKey: TranslationKey;
-  dateKey: TranslationKey;
-  postedKey: TranslationKey;
+  durationKey: TranslationKey;
   workTypeKey: TranslationKey;
   descriptionKey: TranslationKey;
+  applied: boolean;
+  contacted: boolean;
+  onApply: (id: string) => void;
+  onContact: (id: string) => void;
 }) {
   const { t } = useI18n();
   return (
     <Surface className="overflow-hidden">
       <div className="flex items-start gap-3 px-4 pb-3 pt-4">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-foreground text-background"><BriefcaseBusiness className="size-[19px]" /></div>
+        <img src={image} alt={t(workshopKey)} className="size-12 shrink-0 rounded-2xl object-cover" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[15px] font-extrabold text-foreground">{t(workshopKey)}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground"><MapPin className="size-3.5" />{t(locationKey)}</p>
         </div>
-        <span className="rounded-full bg-surface px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wide text-muted-foreground">{t("artisan.opportunities.open")}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[9px] font-extrabold text-secondary-foreground"><span className="size-1.5 rounded-full bg-emerald-600" />{t("artisan.opportunities.available")}</span>
       </div>
       <div className="mx-4 flex flex-wrap gap-2 border-y border-border py-3">
         <span className="rounded-full bg-foreground px-3 py-1.5 text-[11px] font-bold text-background">{t(specialtyKey)}</span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground"><Clock3 className="size-3.5" />{t(dateKey)}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground"><Clock3 className="size-3.5" />{t("artisan.opportunities.duration")}: {t(durationKey)}</span>
         <span className="rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground">{t(workTypeKey)}</span>
-        <span className="rounded-full bg-surface px-3 py-1.5 text-[11px] font-bold text-secondary-foreground">{t("artisan.opportunities.datePosted")}: {t(postedKey)}</span>
       </div>
       <div className="px-4 pb-4 pt-3">
         <p className="text-[12.5px] leading-relaxed text-secondary-foreground">{t(descriptionKey)}</p>
-        <Link to="/artisan/opportunities/$opportunityId" params={{ opportunityId: id }} data-testid={`link-details-opportunity-${id}`} className="mt-4 inline-flex items-center gap-1.5 text-[11.5px] font-extrabold text-foreground">
-          {t("artisan.opportunities.viewDetails")}
-          <ChevronRight className="size-3.5 rtl:rotate-180" />
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => onApply(id)} data-testid={`button-apply-opportunity-${id}`} className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-[11px] font-extrabold ${applied ? "bg-surface text-foreground" : "bg-foreground text-background"}`}>
+            {applied && <Check className="size-3.5" />}{applied ? t("artisan.opportunities.applied") : t("artisan.opportunities.apply")}
+          </button>
+          <button type="button" onClick={() => onContact(id)} data-testid={`button-contact-opportunity-${id}`} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-[11px] font-extrabold text-foreground">
+            <MessageCircle className="size-3.5" />{t("artisan.opportunities.contact")}
+          </button>
+        </div>
+        {(applied || contacted) && (
+          <p role="status" className="mt-3 rounded-xl bg-surface px-3 py-2.5 text-center text-[11px] font-semibold text-muted-foreground">
+            {applied ? t("artisan.opportunities.applyConfirmation") : t("artisan.opportunities.contactConfirmation")}
+          </p>
+        )}
+        <Link to="/artisan/opportunities/$opportunityId" params={{ opportunityId: id }} data-testid={`link-details-opportunity-${id}`} className="mt-3 inline-flex items-center gap-1.5 text-[11.5px] font-extrabold text-foreground">
+          {t("artisan.opportunities.viewDetails")}<ChevronRight className="size-3.5 rtl:rotate-180" />
         </Link>
       </div>
     </Surface>
@@ -476,12 +490,12 @@ function OpportunityCard({ id, workshopKey, specialtyKey, locationKey, dateKey, 
 export function ArtisanOpportunitiesScreen() {
   const { t, dir } = useI18n();
   const [specialtyFilter, setSpecialtyFilter] = useState<ArtisanSpecialty | "all">("all");
-  const [cityFilter, setCityFilter] = useState<"all" | "setif" | "bba" | "batna" | "constantine">("all");
-  const [workTypeFilter, setWorkTypeFilter] = useState<"all" | "piece" | "project" | "fullTime">("all");
+  const [cityFilter, setCityFilter] = useState<"all" | "setif" | "bba" | "algiers">("all");
+  const [appliedIds, setAppliedIds] = useState<string[]>([]);
+  const [contactedId, setContactedId] = useState<string | null>(null);
   const filteredOpportunities = opportunities.filter((opportunity) =>
     (specialtyFilter === "all" || opportunity.specialty === specialtyFilter) &&
-    (cityFilter === "all" || opportunity.city === cityFilter) &&
-    (workTypeFilter === "all" || opportunity.workType === workTypeFilter),
+    (cityFilter === "all" || opportunity.city === cityFilter),
   );
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
@@ -497,7 +511,7 @@ export function ArtisanOpportunitiesScreen() {
               <SlidersHorizontal className="size-4" />
               {t("artisan.opportunities.filters")}
             </div>
-            <div className="mt-3 grid gap-2.5">
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
               <label className="grid gap-1.5">
                 <span className="text-[10px] font-extrabold uppercase tracking-wide text-muted-foreground">{t("artisan.opportunities.specialtyFilter")}</span>
                 <select value={specialtyFilter} onChange={(event) => setSpecialtyFilter(event.target.value as ArtisanSpecialty | "all")} data-testid="select-opportunity-specialty" className="h-10 rounded-xl border border-border bg-background px-3 text-[12px] font-bold text-foreground outline-none">
@@ -512,24 +526,14 @@ export function ArtisanOpportunitiesScreen() {
                     <option value="all">{t("artisan.opportunities.allCities")}</option>
                     <option value="setif">{t("artisan.opportunity.locationSetif")}</option>
                     <option value="bba">{t("artisan.opportunity.locationBba")}</option>
-                    <option value="batna">{t("artisan.opportunity.locationBatna")}</option>
-                    <option value="constantine">{t("artisan.opportunity.locationConstantine")}</option>
-                  </select>
-                </label>
-                <label className="grid gap-1.5">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-muted-foreground">{t("artisan.opportunities.workTypeFilter")}</span>
-                  <select value={workTypeFilter} onChange={(event) => setWorkTypeFilter(event.target.value as typeof workTypeFilter)} data-testid="select-opportunity-work-type" className="h-10 rounded-xl border border-border bg-background px-3 text-[12px] font-bold text-foreground outline-none">
-                    <option value="all">{t("artisan.opportunities.allWorkTypes")}</option>
-                    <option value="piece">{t("artisan.opportunity.workTypePiece")}</option>
-                    <option value="project">{t("artisan.opportunity.workTypeProject")}</option>
-                    <option value="fullTime">{t("artisan.opportunity.workTypeFullTime")}</option>
+                    <option value="algiers">{t("artisan.opportunity.locationAlgiers")}</option>
                   </select>
                 </label>
               </div>
             </div>
           </section>
           <div className="mt-5 space-y-3.5">
-            {filteredOpportunities.length > 0 ? filteredOpportunities.map((opportunity) => <OpportunityCard key={opportunity.id} {...opportunity} />) : (
+            {filteredOpportunities.length > 0 ? filteredOpportunities.map((opportunity) => <OpportunityCard key={opportunity.id} {...opportunity} applied={appliedIds.includes(opportunity.id)} contacted={contactedId === opportunity.id} onApply={(id) => setAppliedIds((current) => current.includes(id) ? current : [...current, id])} onContact={setContactedId} />) : (
               <Surface className="px-5 py-8 text-center">
                 <p className="text-[13px] font-extrabold text-foreground">{t("artisan.opportunities.noResults")}</p>
                 <p className="mt-1.5 text-[12px] text-muted-foreground">{t("artisan.opportunities.noResultsText")}</p>
