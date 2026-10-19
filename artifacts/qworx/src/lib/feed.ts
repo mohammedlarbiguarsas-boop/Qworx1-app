@@ -76,7 +76,12 @@ export type FeedPost = {
   saves: number;
   promo?: "sponsored" | "featured";
   captionKey: TranslationKey;
+  captionText?: string;
   descriptionKey: TranslationKey;
+  descriptionText?: string;
+  publishedAt?: string;
+  supplierProduct?: import("./suppliers").Material;
+  isDemo?: boolean;
   hashtags: string[];
   rating: number;
   jobs: number;
@@ -203,6 +208,7 @@ export const feedPosts: FeedPost[] = [
       },
     ],
     actions: ["call", "message", "location", "save"],
+    isDemo: true,
   },
   {
     id: "f2",

@@ -24,12 +24,18 @@ export const availabilityKey: Record<Availability, TranslationKey> = {
 
 export type Material = {
   id: string;
-  nameKey: TranslationKey;
-  categoryKey: TranslationKey;
+  nameKey?: TranslationKey;
+  name?: string;
+  categoryKey?: TranslationKey;
+  category?: string;
   image: string;
   availability: Availability;
   priceKey?: TranslationKey;
   price?: number;
+  priceUnit?: string;
+  priceHidden?: boolean;
+  description?: string;
+  details?: string;
 };
 
 export type Review = {
@@ -61,6 +67,7 @@ export type BusinessProfile = {
   paymentKeys: TranslationKey[];
   materials: Material[];
   reviews: Review[];
+  demoData?: boolean;
 };
 
 const messaoudMaterials: Material[] = [
@@ -197,6 +204,7 @@ export const businesses: BusinessProfile[] = [
     paymentKeys: ["biz.pay.cash", "biz.pay.transfer", "biz.pay.credit"],
     materials: messaoudMaterials,
     reviews: baseReviews,
+    demoData: true,
   },
   {
     id: "samir",

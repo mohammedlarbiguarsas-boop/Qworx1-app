@@ -1,0 +1,440 @@
+import { ImagePlus, Pencil, Plus, Send, X } from "lucide-react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+
+import { Form } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  availabilityKey,
+  type Availability,
+  type BusinessProfile,
+  type Material,
+} from "@/lib/suppliers";
+import {
+  saveSupplierPosts,
+  saveSupplierProducts,
+  type SupplierPost,
+} from "@/lib/supplier-local";
+import { useI18n } from "@/lib/i18n";
+
+type ProductDraft = {
+  name: string;
+  category: string;
+  description: string;
+  details: string;
+  price: string;
+  priceUnit: string;
+  priceHidden: boolean;
+  availability: Availability;
+};
+
+type PostDraft = {
+  text: string;
+  productId: string;
+};
+
+const MAX_IMAGE_BYTES = 1_400_000;
+
+function readImage(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("read"));
+    reader.onerror = () => reject(new Error("read"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function materialName(material: Material, t: (key: never) => string) {
+  if (material.name) return material.name;
+  return material.nameKey ? t(material.nameKey as never) : "";
+}
+
+function materialCategory(material: Material, t: (key: never) => string) {
+  if (material.category) return material.category;
+  return material.categoryKey ? t(material.categoryKey as never) : "";
+}
+
+export function SupplierManagementPanel({
+  business,
+  products,
+  posts,
+  onProductsChange,
+  onPostsChange,
+  onClose,
+}: {
+  business: BusinessProfile;
+  products: Material[];
+  posts: SupplierPost[];
+  onProductsChange: (products: Material[]) => void;
+  onPostsChange: (posts: SupplierPost[]) => void;
+  onClose: () => void;
+}) {
+  const { t, dir } = useI18n();
+  const [tab, setTab] = useState<"products" | "posts">("products");
+  const [productFormOpen, setProductFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [productImage, setProductImage] = useState<string | null>(null);
+  const [postImages, setPostImages] = useState<string[]>([]);
+  const [mediaError, setMediaError] = useState("");
+  const [storageError, setStorageError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const productForm = useForm<ProductDraft>({
+    defaultValues: {
+      name: "",
+      category: "",
+      description: "",
+      details: "",
+      price: "",
+      priceUnit: "",
+      priceHidden: false,
+      availability: "inStock",
+    },
+  });
+  const postForm = useForm<PostDraft>({ defaultValues: { text: "", productId: "" } });
+
+  const resetProductForm = () => {
+    setProductFormOpen(false);
+    setEditingId(null);
+    setProductImage(null);
+    setMediaError("");
+    setStorageError("");
+    productForm.reset();
+  };
+
+  const startNewProduct = () => {
+    setEditingId(null);
+    setProductImage(null);
+    setMediaError("");
+    setStorageError("");
+    setNotice("");
+    productForm.reset({
+      name: "",
+      category: "",
+      description: "",
+      details: "",
+      price: "",
+      priceUnit: "",
+      priceHidden: false,
+      availability: "inStock",
+    });
+    setProductFormOpen(true);
+  };
+
+  const editProduct = (product: Material) => {
+    setEditingId(product.id);
+    setProductImage(product.image);
+    setMediaError("");
+    setStorageError("");
+    setNotice("");
+    productForm.reset({
+      name: materialName(product, t as (key: never) => string),
+      category: materialCategory(product, t as (key: never) => string),
+      description: product.description ?? "",
+      details: product.details ?? "",
+      price: product.price === undefined ? "" : String(product.price),
+      priceUnit: product.priceUnit ?? "",
+      priceHidden: product.priceHidden ?? false,
+      availability: product.availability,
+    });
+    setProductFormOpen(true);
+  };
+
+  const chooseProductImage = async (file?: File) => {
+    setMediaError("");
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setMediaError(t("supplier.imageTypeError"));
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setMediaError(t("supplier.mediaTooLarge"));
+      return;
+    }
+    try {
+      setProductImage(await readImage(file));
+    } catch {
+      setMediaError(t("supplier.imageReadError"));
+    }
+  };
+
+  const saveProduct = productForm.handleSubmit((values) => {
+    if (!productImage) {
+      setMediaError(t("supplier.imageRequired"));
+      return;
+    }
+    const price = values.price.trim() ? Number(values.price) : undefined;
+    if (price !== undefined && (!Number.isFinite(price) || price < 0)) {
+      setMediaError(t("supplier.invalidPrice"));
+      return;
+    }
+    const product: Material = {
+      id: editingId ?? `product-${Date.now()}`,
+      name: values.name.trim(),
+      category: values.category.trim(),
+      image: productImage,
+      availability: values.availability,
+      description: values.description.trim(),
+      details: values.details.trim(),
+      ...(price !== undefined ? { price } : {}),
+      priceUnit: values.priceUnit.trim(),
+      priceHidden: values.priceHidden,
+    };
+    const next = editingId
+      ? products.map((item) => (item.id === editingId ? product : item))
+      : [product, ...products];
+    const result = saveSupplierProducts(business.id, next);
+    if (result !== "saved") {
+      setStorageError(t(result === "limit" ? "supplier.storageLimitError" : "supplier.storageError"));
+      return;
+    }
+    onProductsChange(next);
+    setNotice(t(editingId ? "supplier.productUpdated" : "supplier.productSaved"));
+    resetProductForm();
+  });
+
+  const choosePostImages = async (files: FileList | null) => {
+    setMediaError("");
+    if (!files?.length) return;
+    if (files.length > 3) {
+      setMediaError(t("supplier.maxPostImages"));
+      return;
+    }
+    if ([...files].some((file) => !file.type.startsWith("image/"))) {
+      setMediaError(t("supplier.imageTypeError"));
+      return;
+    }
+    if ([...files].some((file) => file.size > MAX_IMAGE_BYTES)) {
+      setMediaError(t("supplier.mediaTooLarge"));
+      return;
+    }
+    try {
+      setPostImages(await Promise.all([...files].map(readImage)));
+    } catch {
+      setMediaError(t("supplier.imageReadError"));
+    }
+  };
+
+  const publishPost = postForm.handleSubmit((values) => {
+    if (!postImages.length) {
+      setMediaError(t("supplier.imageRequired"));
+      return;
+    }
+    const post: SupplierPost = {
+      id: `supplier-post-${Date.now()}`,
+      supplierId: business.id,
+      text: values.text.trim(),
+      images: postImages,
+      createdAt: new Date().toISOString(),
+      ...(values.productId ? { productId: values.productId } : {}),
+    };
+    const next = [post, ...posts];
+    const result = saveSupplierPosts(business.id, next);
+    if (result !== "saved") {
+      setStorageError(t(result === "limit" ? "supplier.storageLimitError" : "supplier.storageError"));
+      return;
+    }
+    onPostsChange(next);
+    setNotice(t("supplier.postPublished"));
+    setPostImages([]);
+    setMediaError("");
+    setStorageError("");
+    postForm.reset();
+  });
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 p-3 backdrop-blur-sm sm:items-center"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="supplier-management-title"
+        data-testid="dialog-supplier-management"
+        dir={dir}
+        className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-[28px] border border-border bg-card p-5 shadow-2xl"
+      >
+        <header className="flex items-start justify-between gap-4">
+          <div>
+            <h2 id="supplier-management-title" className="text-[19px] font-extrabold text-foreground">
+              {t("supplier.manageCatalog")}
+            </h2>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+              {t("supplier.localStorageNote")}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label={t("supplier.close")}
+            data-testid="button-close-supplier-management"
+            onClick={onClose}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border"
+          >
+            <X className="size-4" />
+          </button>
+        </header>
+
+        <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => { setTab("products"); setNotice(""); setStorageError(""); }}
+            data-testid="tab-supplier-products"
+            aria-pressed={tab === "products"}
+            className={`rounded-xl px-3 py-2.5 text-[12px] font-bold ${tab === "products" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+          >
+            {t("supplier.manageProducts")} ({products.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => { setTab("posts"); setNotice(""); setStorageError(""); }}
+            data-testid="tab-supplier-posts"
+            aria-pressed={tab === "posts"}
+            className={`rounded-xl px-3 py-2.5 text-[12px] font-bold ${tab === "posts" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+          >
+            {t("supplier.managePosts")} ({posts.length})
+          </button>
+        </div>
+
+        {notice ? <p role="status" className="mt-4 rounded-2xl bg-surface px-3.5 py-3 text-[12px] font-bold">{notice}</p> : null}
+        {storageError ? <p role="alert" className="mt-4 rounded-2xl bg-destructive/10 px-3.5 py-3 text-[12px] font-semibold text-destructive">{storageError}</p> : null}
+
+        {tab === "products" ? (
+          <div className="mt-4">
+            {!productFormOpen ? (
+              <>
+                <button
+                  type="button"
+                  onClick={startNewProduct}
+                  data-testid="button-supplier-add-product"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3 text-[12px] font-extrabold text-background"
+                >
+                  <Plus className="size-4" />{t("supplier.addProduct")}
+                </button>
+                <div className="mt-3 space-y-2">
+                  {products.map((product) => (
+                    <div key={product.id} className="flex items-center gap-3 rounded-2xl border border-border p-3">
+                      <img src={product.image} alt="" className="size-12 rounded-xl object-cover" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[12px] font-bold">{materialName(product, t as (key: never) => string)}</p>
+                        <p className="truncate text-[10.5px] text-muted-foreground">{materialCategory(product, t as (key: never) => string)}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => editProduct(product)}
+                        aria-label={`${t("supplier.editProduct")}: ${materialName(product, t as (key: never) => string)}`}
+                        data-testid={`button-edit-supplier-product-${product.id}`}
+                        className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <Form {...productForm}>
+                <form onSubmit={saveProduct} className="space-y-3.5">
+                  <h3 className="text-[14px] font-extrabold">{t(editingId ? "supplier.editProduct" : "supplier.addProduct")}</h3>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    {t("supplier.productName")}
+                    <Input maxLength={90} data-testid="input-supplier-product-name" {...productForm.register("name", { required: true })} />
+                  </label>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    {t("supplier.productCategory")}
+                    <Input maxLength={60} placeholder={t("supplier.categoryPlaceholder")} data-testid="input-supplier-product-category" {...productForm.register("category", { required: true })} />
+                  </label>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    {t("supplier.productImage")}
+                    <input type="file" accept="image/*" data-testid="input-supplier-product-image" onChange={(event) => void chooseProductImage(event.currentTarget.files?.[0])} className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]" />
+                  </label>
+                  {productImage ? <img src={productImage} alt={t("supplier.productImage")} className="max-h-44 w-full rounded-2xl object-cover" /> : null}
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    {t("supplier.productDescription")}
+                    <Textarea maxLength={240} rows={2} data-testid="textarea-supplier-product-description" {...productForm.register("description")} />
+                  </label>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    {t("supplier.productDetails")}
+                    <Textarea maxLength={240} rows={2} data-testid="textarea-supplier-product-details" {...productForm.register("details")} />
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <label className="grid gap-1.5 text-[11px] font-bold">
+                      {t("supplier.price")}
+                      <Input type="number" min="0" step="1" inputMode="decimal" data-testid="input-supplier-product-price" {...productForm.register("price")} />
+                    </label>
+                    <label className="grid gap-1.5 text-[11px] font-bold">
+                      {t("supplier.priceUnit")}
+                      <Input maxLength={30} placeholder={t("supplier.priceUnitPlaceholder")} data-testid="input-supplier-product-unit" {...productForm.register("priceUnit")} />
+                    </label>
+                  </div>
+                  <label className="flex items-center gap-2 text-[11px] font-semibold text-secondary-foreground">
+                    <input type="checkbox" data-testid="checkbox-hide-supplier-price" className="size-4 accent-foreground" {...productForm.register("priceHidden")} />
+                    {t("supplier.hidePrice")}
+                  </label>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    {t("supplier.availability")}
+                    <select data-testid="select-supplier-product-availability" className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]" {...productForm.register("availability")}>
+                      {(["inStock", "limited", "onOrder"] as Availability[]).map((availability) => (
+                        <option key={availability} value={availability}>{t(availabilityKey[availability])}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {mediaError ? <p role="alert" className="text-[11px] font-semibold text-destructive">{mediaError}</p> : null}
+                  <div className="flex gap-2">
+                    <button type="button" onClick={resetProductForm} className="flex-1 rounded-xl border border-border px-3 py-3 text-[11px] font-bold">{t("supplier.cancel")}</button>
+                    <button type="submit" data-testid="button-save-supplier-product" className="flex-1 rounded-xl bg-foreground px-3 py-3 text-[11px] font-extrabold text-background">{t("supplier.saveProduct")}</button>
+                  </div>
+                </form>
+              </Form>
+            )}
+          </div>
+        ) : (
+          <div className="mt-4">
+            {posts.length ? (
+              <div className="mb-4 space-y-2">
+                {posts.slice(0, 3).map((post) => (
+                  <div key={post.id} className="flex items-center gap-3 rounded-2xl border border-border p-3">
+                    <img src={post.images[0]} alt="" className="size-12 rounded-xl object-cover" />
+                    <p className="line-clamp-2 text-[11px] leading-relaxed">{post.text}</p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <Form {...postForm}>
+              <form onSubmit={publishPost} className="space-y-3.5">
+                <label className="grid gap-1.5 text-[11px] font-bold">
+                  {t("supplier.postText")}
+                  <Textarea maxLength={360} rows={3} data-testid="textarea-supplier-post-text" {...postForm.register("text", { required: true, minLength: 4 })} />
+                </label>
+                <label className="grid gap-1.5 text-[11px] font-bold">
+                  {t("supplier.postImages")}
+                  <input type="file" accept="image/*" multiple data-testid="input-supplier-post-images" onChange={(event) => void choosePostImages(event.currentTarget.files)} className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]" />
+                </label>
+                {postImages.length ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {postImages.map((image, index) => <img key={`${index}-${image.slice(0, 24)}`} src={image} alt="" className="aspect-square w-full rounded-xl object-cover" />)}
+                  </div>
+                ) : null}
+                <label className="grid gap-1.5 text-[11px] font-bold">
+                  {t("supplier.attachProduct")}
+                  <select data-testid="select-supplier-post-product" className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]" {...postForm.register("productId")}>
+                    <option value="">{t("supplier.noLinkedProduct")}</option>
+                    {products.map((product) => <option key={product.id} value={product.id}>{materialName(product, t as (key: never) => string)}</option>)}
+                  </select>
+                </label>
+                {mediaError ? <p role="alert" className="text-[11px] font-semibold text-destructive">{mediaError}</p> : null}
+                <button type="submit" data-testid="button-publish-supplier-post" className="flex w-full items-center justify-center gap-2 rounded-xl bg-foreground px-3 py-3 text-[11px] font-extrabold text-background">
+                  <Send className="size-3.5" />{t("supplier.publishPost")}
+                </button>
+              </form>
+            </Form>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

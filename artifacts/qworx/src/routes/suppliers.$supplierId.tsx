@@ -3,6 +3,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import {
   BadgeCheck,
   Banknote,
+  Bookmark,
   ChevronLeft,
   Clock,
   Languages,
@@ -15,7 +16,23 @@ import {
 
 import { useI18n } from "@/lib/i18n";
 import { PostCard } from "@/components/ProfessionalFeed";
+import { SupplierManagementPanel } from "@/components/SupplierManagementPanel";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useProfession } from "@/lib/profession";
+import {
+  supplierPostsAsFeedPosts,
+  useSupplierFavorites,
+  useSupplierPosts,
+  useSupplierProducts,
+} from "@/lib/supplier-local";
 import type { FeedPost } from "@/lib/feed";
+import type { TranslationKey } from "@/lib/i18n";
 import {
   availabilityKey,
   businessPosts,
@@ -65,42 +82,64 @@ function Stars({ rating }: { rating: number }) {
   );
 }
 
-function MaterialCard({ material }: { material: Material }) {
-  const { t } = useI18n();
+function materialName(material: Material, t: (key: TranslationKey) => string) {
+  return material.name ?? (material.nameKey ? t(material.nameKey) : t("supplier.productDetails"));
+}
+
+function materialCategory(material: Material, t: (key: TranslationKey) => string) {
+  return material.category ?? (material.categoryKey ? t(material.categoryKey) : "");
+}
+
+function MaterialCard({
+  material,
+  onOpen,
+  phone,
+}: {
+  material: Material;
+  onOpen: () => void;
+  phone: string;
+}) {
+  const { t, locale } = useI18n();
+  const price =
+    material.price !== undefined && !material.priceHidden
+      ? material.priceKey
+        ? t(material.priceKey, { price: material.price })
+        : `${new Intl.NumberFormat(locale).format(material.price)} ${t("supplier.currency")}${material.priceUnit ? ` / ${material.priceUnit}` : ""}`
+      : t("supplier.contactForPrice");
   return (
     <div
       className="overflow-hidden rounded-2xl bg-card"
       style={{ boxShadow: "var(--shadow-soft)" }}
     >
-      <img
-        src={material.image}
-        alt={t(material.nameKey)}
-        loading="lazy"
-        width={768}
-        height={576}
-        className="aspect-[4/3] w-full object-cover"
-      />
+      <button type="button" onClick={onOpen} className="block w-full text-start">
+        <img
+          src={material.image}
+          alt={materialName(material, t)}
+          loading="lazy"
+          width={768}
+          height={576}
+          className="aspect-[4/3] w-full object-cover"
+        />
+      </button>
       <div className="px-3.5 pb-3.5 pt-3">
-        <p className="text-[14px] font-bold text-foreground">{t(material.nameKey)}</p>
+        <button type="button" onClick={onOpen} className="text-start text-[14px] font-bold text-foreground">
+          {materialName(material, t)}
+        </button>
         <p className="mt-0.5 text-[11.5px] font-medium text-muted-foreground">
-          {t(material.categoryKey)}
+          {materialCategory(material, t)}
         </p>
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-secondary-foreground">
             {t(availabilityKey[material.availability])}
           </span>
-          {material.priceKey && material.price ? (
-            <span className="text-[12px] font-bold text-foreground">
-              {t(material.priceKey, { price: material.price })}
-            </span>
-          ) : null}
+          <span className="text-end text-[11px] font-bold text-foreground">{price}</span>
         </div>
-        <button
-          type="button"
+        <a
+          href={`tel:${phone.replace(/\s/g, "")}`}
           className="mt-3 w-full rounded-full bg-foreground py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
         >
           {t("supplier.request")}
-        </button>
+        </a>
       </div>
     </div>
   );
@@ -127,12 +166,20 @@ function InfoRow({
 }
 
 function SupplierProfile() {
-  const { t, dir } = useI18n();
+  const { t, dir, locale } = useI18n();
   const { business, posts } = Route.useLoaderData() as {
     business: BusinessProfile;
     posts: FeedPost[];
   };
-  const [following, setFollowing] = useState(false);
+  const { profession } = useProfession();
+  const { products, setProducts } = useSupplierProducts(business.id);
+  const { posts: localPosts, setPosts: setLocalPosts } = useSupplierPosts(business.id);
+  const { isFavorite, toggleFavorite, ready: favoritesReady } = useSupplierFavorites();
+  const [managementOpen, setManagementOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Material | null>(null);
+  const favorite = isFavorite(business.id);
+  const supplierPosts = [...supplierPostsAsFeedPosts(localPosts), ...posts];
+  const phoneHref = `tel:${business.phone.replace(/\s/g, "")}`;
 
   return (
     <div dir={dir} className="min-h-screen bg-background">
@@ -183,40 +230,75 @@ function SupplierProfile() {
           </div>
         </header>
 
+        {business.demoData ? (
+          <p
+            role="note"
+            data-testid="supplier-demo-data-notice"
+            className="mt-5 rounded-2xl border border-border bg-surface px-4 py-3 text-[12px] leading-relaxed text-secondary-foreground"
+          >
+            {t("supplier.demoDataNotice")}
+          </p>
+        ) : null}
+
         <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <a
-            href={`tel:${business.phone.replace(/\s/g, "")}`}
+            href={phoneHref}
             className="inline-flex items-center justify-center gap-1.5 rounded-full bg-foreground py-3 text-[13px] font-semibold text-background active:scale-[0.98]"
           >
             <Phone className="size-[15px]" />
             {t("supplier.contact")}
           </a>
-          <button
-            type="button"
+          <a
+            href={`sms:${business.phone.replace(/\s/g, "")}`}
             className="inline-flex items-center justify-center gap-1.5 rounded-full bg-surface py-3 text-[13px] font-semibold text-secondary-foreground active:scale-[0.98]"
           >
             <MessageCircle className="size-[15px]" />
             {t("supplier.message")}
-          </button>
-          <button
-            type="button"
+          </a>
+          <a
+            href={`https://maps.google.com/?q=${encodeURIComponent(business.city)}`}
+            target="_blank"
+            rel="noreferrer"
             className="inline-flex items-center justify-center gap-1.5 rounded-full bg-surface py-3 text-[13px] font-semibold text-secondary-foreground active:scale-[0.98]"
           >
             <MapPin className="size-[15px]" />
             {t("supplier.location")}
-          </button>
+          </a>
           <button
             type="button"
-            onClick={() => setFollowing((f) => !f)}
+            onClick={() => toggleFavorite(business.id)}
+            disabled={!favoritesReady}
+            aria-pressed={favorite}
+            data-testid="button-supplier-favorite"
             className={`inline-flex items-center justify-center gap-1.5 rounded-full py-3 text-[13px] font-semibold active:scale-[0.98] ${
-              following
+              favorite
                 ? "bg-primary text-primary-foreground"
                 : "bg-surface text-secondary-foreground"
             }`}
           >
-            <Star className={`size-[15px] ${following ? "fill-current" : ""}`} />
-            {t(following ? "supplier.following" : "supplier.follow")}
+            <Bookmark className={`size-[15px] ${favorite ? "fill-current" : ""}`} />
+            {t(favorite ? "supplier.saved" : "supplier.save")}
           </button>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Link
+            to="/suppliers/favorites"
+            data-testid="link-saved-suppliers"
+            className="rounded-full bg-surface px-4 py-2.5 text-[12px] font-bold text-secondary-foreground"
+          >
+            {t("supplier.savedSuppliers")}
+          </Link>
+          {business.role === "supplier" && profession === "supplier" ? (
+            <button
+              type="button"
+              onClick={() => setManagementOpen(true)}
+              data-testid="button-manage-supplier-catalog"
+              className="rounded-full bg-foreground px-4 py-2.5 text-[12px] font-bold text-background"
+            >
+              {t("supplier.manageCatalog")}
+            </button>
+          ) : null}
         </div>
 
         <section className="mt-9">
@@ -249,12 +331,17 @@ function SupplierProfile() {
           </div>
         </section>
 
-        {business.materials.length > 0 ? (
+        {products.length > 0 ? (
           <section className="mt-9">
             <h2 className="text-[17px] font-bold text-foreground">{t("supplier.materials")}</h2>
             <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-              {business.materials.map((m) => (
-                <MaterialCard key={m.id} material={m} />
+              {products.map((m) => (
+                <MaterialCard
+                  key={m.id}
+                  material={m}
+                  phone={business.phone}
+                  onOpen={() => setSelectedProduct(m)}
+                />
               ))}
             </div>
           </section>
@@ -263,8 +350,8 @@ function SupplierProfile() {
         <section className="mt-9">
           <h2 className="text-[17px] font-bold text-foreground">{t("supplier.posts")}</h2>
           <div className="mt-4 space-y-4 md:grid md:grid-cols-2 md:gap-4 md:space-y-0 lg:grid-cols-3">
-            {posts.length ? (
-              posts.map((post) => <PostCard key={post.id} post={post} />)
+            {supplierPosts.length ? (
+              supplierPosts.map((post) => <PostCard key={post.id} post={post} />)
             ) : (
               <p className="text-[13.5px] text-muted-foreground">{t("supplier.noPosts")}</p>
             )}
@@ -311,6 +398,56 @@ function SupplierProfile() {
           </div>
         </section>
       </main>
+
+      {selectedProduct ? (
+        <Dialog open onOpenChange={(open) => !open && setSelectedProduct(null)}>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>{materialName(selectedProduct, t)}</DialogTitle>
+              <DialogDescription>{materialCategory(selectedProduct, t)}</DialogDescription>
+            </DialogHeader>
+            <img
+              src={selectedProduct.image}
+              alt={materialName(selectedProduct, t)}
+              className="max-h-64 w-full rounded-2xl object-cover"
+            />
+            <p className="text-sm font-bold text-foreground">
+              {selectedProduct.price !== undefined && !selectedProduct.priceHidden
+                ? selectedProduct.priceKey
+                  ? t(selectedProduct.priceKey, { price: selectedProduct.price })
+                  : `${new Intl.NumberFormat(locale).format(selectedProduct.price)} ${t("supplier.currency")}${selectedProduct.priceUnit ? ` / ${selectedProduct.priceUnit}` : ""}`
+                : t("supplier.contactForPrice")}
+            </p>
+            {selectedProduct.description ? (
+              <p className="text-[13px] leading-relaxed text-secondary-foreground">
+                {selectedProduct.description}
+              </p>
+            ) : null}
+            {selectedProduct.details ? (
+              <p className="rounded-xl bg-surface p-3 text-[12px] leading-relaxed text-secondary-foreground">
+                {selectedProduct.details}
+              </p>
+            ) : null}
+            <a
+              href={phoneHref}
+              className="rounded-full bg-foreground py-3 text-center text-[13px] font-bold text-background"
+            >
+              {t("supplier.contact")}
+            </a>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+
+      {managementOpen ? (
+        <SupplierManagementPanel
+          business={business}
+          products={products}
+          posts={localPosts}
+          onProductsChange={setProducts}
+          onPostsChange={setLocalPosts}
+          onClose={() => setManagementOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

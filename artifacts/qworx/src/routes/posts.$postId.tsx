@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Bookmark,
   BadgeCheck,
@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
+import { supplierPostsAsFeedPosts, useSupplierPosts } from "@/lib/supplier-local";
 import {
   detailActionKey,
   detailActions,
@@ -28,7 +29,6 @@ import {
   roleKey,
   saveActions,
   type DetailAction,
-  type FeedPost,
 } from "@/lib/feed";
 
 export const Route = createFileRoute("/posts/$postId")({
@@ -50,11 +50,7 @@ export const Route = createFileRoute("/posts/$postId")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: ({ params }) => {
-    const post = getPost(params.postId);
-    if (!post) throw notFound();
-    return { post };
-  },
+  loader: ({ params }) => ({ postId: params.postId, post: getPost(params.postId) ?? null }),
   component: PostDetails,
 });
 
@@ -87,12 +83,37 @@ function initials(name: string) {
 }
 
 function PostDetails() {
-  const post = Route.useLoaderData().post as FeedPost;
-  const { t, dir } = useI18n();
+  const { postId, post: staticPost } = Route.useLoaderData();
+  const { t, dir, formatDate, locale } = useI18n();
+  const { posts: localSupplierPosts, ready } = useSupplierPosts();
+  const post =
+    staticPost ??
+    supplierPostsAsFeedPosts(localSupplierPosts).find((candidate) => candidate.id === postId) ??
+    null;
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState(false);
   const [saved, setSaved] = useState(false);
   const [comment, setComment] = useState("");
+
+  if (!post) {
+    return (
+      <div dir={dir} className="min-h-screen bg-background">
+        <main className="mx-auto max-w-md px-5 pt-14">
+          <Link
+            to="/"
+            aria-label={t("post.back")}
+            className="flex size-11 items-center justify-center rounded-full bg-card"
+            style={{ boxShadow: "var(--shadow-soft)" }}
+          >
+            <ChevronLeft className="size-[18px] text-foreground rtl:rotate-180" />
+          </Link>
+          <p className="mt-6 rounded-2xl bg-card p-4 text-sm text-secondary-foreground">
+            {t(ready ? "supplier.postUnavailable" : "supplier.loading")}
+          </p>
+        </main>
+      </div>
+    );
+  }
 
   const related = relatedPosts(post);
 
@@ -125,7 +146,14 @@ function PostDetails() {
                 <MapPin className="size-[13px]" />
                 {post.location}
               </span>
-              <span>· {t(post.timeKey, { count: post.timeCount })}</span>
+              <span>
+                ·{" "}
+                {post.publishedAt
+                  ? t("supplier.publishedOn", {
+                      date: formatDate(new Date(post.publishedAt)),
+                    })
+                  : t(post.timeKey, { count: post.timeCount })}
+              </span>
             </p>
           </div>
         </header>
@@ -181,7 +209,7 @@ function PostDetails() {
         {/* Description */}
         <section className="mt-6">
           <p className="text-[14px] leading-relaxed text-secondary-foreground">
-            {t(post.descriptionKey)}
+            {post.descriptionText ?? t(post.descriptionKey)}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {post.hashtags.map((tag) => (
@@ -191,6 +219,58 @@ function PostDetails() {
             ))}
           </div>
         </section>
+
+        {post.isDemo ? (
+          <p className="mt-3 rounded-xl bg-surface px-3 py-2 text-[11px] text-muted-foreground">
+            {t("supplier.demoDataBadge")}
+          </p>
+        ) : null}
+
+        {post.supplierProduct ? (
+          <section
+            data-testid="supplier-linked-product-detail"
+            className="mt-6 rounded-3xl bg-card p-4"
+            style={{ boxShadow: "var(--shadow-soft)" }}
+          >
+            <h2 className="text-[16px] font-extrabold text-foreground">
+              {post.supplierProduct.name ??
+                (post.supplierProduct.nameKey
+                  ? t(post.supplierProduct.nameKey)
+                  : t("supplier.productDetails"))}
+            </h2>
+            <p className="mt-1 text-[12px] font-medium text-muted-foreground">
+              {post.supplierProduct.category ??
+                (post.supplierProduct.categoryKey ? t(post.supplierProduct.categoryKey) : "")}
+            </p>
+            <img
+              src={post.supplierProduct.image}
+              alt={post.supplierProduct.name ?? post.author}
+              className="mt-3 max-h-64 w-full rounded-2xl object-cover"
+            />
+            <p className="mt-3 text-[13px] font-bold text-foreground">
+              {post.supplierProduct.price !== undefined && !post.supplierProduct.priceHidden
+                ? `${new Intl.NumberFormat(locale).format(post.supplierProduct.price)} ${t("supplier.currency")}${post.supplierProduct.priceUnit ? ` / ${post.supplierProduct.priceUnit}` : ""}`
+                : t("supplier.contactForPrice")}
+            </p>
+            {post.supplierProduct.description ? (
+              <p className="mt-2 text-[13px] leading-relaxed text-secondary-foreground">
+                {post.supplierProduct.description}
+              </p>
+            ) : null}
+            {post.supplierProduct.details ? (
+              <p className="mt-2 rounded-xl bg-surface p-3 text-[12px] leading-relaxed text-secondary-foreground">
+                {post.supplierProduct.details}
+              </p>
+            ) : null}
+            <Link
+              to="/suppliers/$supplierId"
+              params={{ supplierId: post.profileId }}
+              className="mt-3 inline-flex rounded-full bg-surface px-4 py-2.5 text-[12px] font-bold text-secondary-foreground"
+            >
+              {t("supplier.supplierProfile")}
+            </Link>
+          </section>
+        ) : null}
 
         {/* Actions */}
         <section className="mt-7 grid grid-cols-2 gap-2.5">

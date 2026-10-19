@@ -26,6 +26,11 @@ import {
   type FeedPost,
 } from "@/lib/feed";
 import { feedPriority, useProfession } from "@/lib/profession";
+import {
+  supplierPostsAsFeedPosts,
+  useSupplierFavorites,
+  useSupplierPosts,
+} from "@/lib/supplier-local";
 
 const contextIcon: Record<ContextAction, typeof Box> = {
   requestMaterials: Box,
@@ -36,16 +41,29 @@ const contextIcon: Record<ContextAction, typeof Box> = {
 };
 
 export function PostCard({ post }: { post: FeedPost }) {
-  const { t } = useI18n();
-  const [saved, setSaved] = useState(false);
+  const { t, formatDate, locale } = useI18n();
+  const [savedLocally, setSavedLocally] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const { isFavorite, toggleFavorite, ready: favoritesReady } = useSupplierFavorites();
+  const saved = post.role === "supplier" ? isFavorite(post.profileId) : savedLocally;
+  const toggleSaved = () => {
+    if (post.role === "supplier") toggleFavorite(post.profileId);
+    else setSavedLocally((value) => !value);
+  };
 
   const ContextIcon = contextIcon[contextAction[post.role]];
   const savesCount = post.saves + (saved ? 1 : 0);
+  const publishedDate = post.publishedAt ? new Date(post.publishedAt) : null;
+  const timeLabel =
+    publishedDate && !Number.isNaN(publishedDate.getTime())
+      ? t("supplier.publishedOn", { date: formatDate(publishedDate) })
+      : t(post.timeKey, { count: post.timeCount });
 
   const share = () => {
     if (typeof navigator !== "undefined" && navigator.share) {
-      void navigator.share({ title: post.author, text: t(post.captionKey) }).catch(() => {});
+      void navigator
+        .share({ title: post.author, text: post.captionText ?? t(post.captionKey) })
+        .catch(() => {});
     }
   };
 
@@ -92,9 +110,14 @@ export function PostCard({ post }: { post: FeedPost }) {
             <MapPin className="size-3 shrink-0" />
             {post.location}
             <span aria-hidden>·</span>
-            {t(post.timeKey, { count: post.timeCount })}
+            {timeLabel}
           </p>
         </div>
+        {post.isDemo ? (
+          <span className="shrink-0 rounded-full bg-surface px-2 py-1 text-[10px] font-semibold text-muted-foreground">
+            {t("supplier.demoDataBadge")}
+          </span>
+        ) : null}
         {post.promo ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[10.5px] font-semibold text-muted-foreground">
             <Pin className="size-3" />
@@ -134,8 +157,10 @@ export function PostCard({ post }: { post: FeedPost }) {
 
       <div className="px-4 pt-3">
         <p className="text-[13.5px] leading-relaxed text-secondary-foreground">
-          {t(post.captionKey)}
-          {expanded ? <span className="block pt-2">{t(post.descriptionKey)}</span> : null}
+          {post.captionText ?? t(post.captionKey)}
+          {expanded ? (
+            <span className="block pt-2">{post.descriptionText ?? t(post.descriptionKey)}</span>
+          ) : null}
         </p>
         <button
           type="button"
@@ -145,6 +170,37 @@ export function PostCard({ post }: { post: FeedPost }) {
           {t(expanded ? "feed.less" : "feed.more")}
         </button>
       </div>
+
+      {post.supplierProduct ? (
+        <Link
+          to="/posts/$postId"
+          params={{ postId: post.id }}
+          data-testid={`link-feed-product-${post.id}`}
+          className="mx-4 mt-3 flex items-center gap-3 rounded-2xl border border-border p-2.5"
+        >
+          <img
+            src={post.supplierProduct.image}
+            alt=""
+            className="size-14 shrink-0 rounded-xl object-cover"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12.5px] font-bold text-foreground">
+              {post.supplierProduct.name ??
+                (post.supplierProduct.nameKey
+                  ? t(post.supplierProduct.nameKey)
+                  : t("supplier.productDetails"))}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+              {post.supplierProduct.price !== undefined && !post.supplierProduct.priceHidden
+                ? `${new Intl.NumberFormat(locale).format(post.supplierProduct.price)} ${t("supplier.currency")}${post.supplierProduct.priceUnit ? ` / ${post.supplierProduct.priceUnit}` : ""}`
+                : t("supplier.contactForPrice")}
+            </p>
+          </div>
+          <span className="shrink-0 text-[11px] font-bold text-primary">
+            {t("supplier.viewProduct")}
+          </span>
+        </Link>
+      ) : null}
 
       <div className="flex items-center gap-3 px-4 pt-3 text-[11.5px] font-medium text-muted-foreground">
         <span className="inline-flex items-center gap-1">
@@ -160,13 +216,16 @@ export function PostCard({ post }: { post: FeedPost }) {
       <div className="flex flex-wrap items-center gap-2 px-3 pb-4 pt-3">
         <button
           type="button"
-          onClick={() => setSaved((s) => !s)}
+          onClick={toggleSaved}
+          disabled={post.role === "supplier" && !favoritesReady}
+          aria-pressed={saved}
+          data-testid={`button-save-feed-post-${post.id}`}
           className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition-colors duration-200 active:scale-[0.98] ${
             saved ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"
           }`}
         >
           <Bookmark className={`size-[15px] ${saved ? "fill-current" : ""}`} />
-          {t(saved ? "feed.action.saved" : "feed.action.save")}
+          {t(saved ? (post.role === "supplier" ? "supplier.saved" : "feed.action.saved") : (post.role === "supplier" ? "supplier.save" : "feed.action.save"))}
         </button>
 
         <button
@@ -187,13 +246,23 @@ export function PostCard({ post }: { post: FeedPost }) {
           {t("feed.action.viewProfile")}
         </Link>
 
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
-        >
-          <ContextIcon className="size-[15px]" />
-          {t(contextActionKey[contextAction[post.role]])}
-        </button>
+        {post.role === "supplier" ? (
+          <a
+            href={`tel:${post.phone.replace(/\s/g, "")}`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
+          >
+            <ContextIcon className="size-[15px]" />
+            {t("supplier.contact")}
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
+          >
+            <ContextIcon className="size-[15px]" />
+            {t(contextActionKey[contextAction[post.role]])}
+          </button>
+        )}
       </div>
     </article>
   );
@@ -202,14 +271,16 @@ export function PostCard({ post }: { post: FeedPost }) {
 export function ProfessionalFeed() {
   const { t } = useI18n();
   const { profession } = useProfession();
+  const { posts: localSupplierPosts } = useSupplierPosts();
 
   // Same feed for everyone — only the ordering is personalized.
+  const allPosts = [...supplierPostsAsFeedPosts(localSupplierPosts), ...feedPosts];
   const posts = profession
-    ? [...feedPosts].sort(
+    ? [...allPosts].sort(
         (a, b) =>
           feedPriority[profession].indexOf(a.role) - feedPriority[profession].indexOf(b.role),
       )
-    : feedPosts;
+    : allPosts;
 
   return (
     <section className="mt-10">
