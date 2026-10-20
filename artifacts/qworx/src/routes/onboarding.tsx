@@ -40,9 +40,11 @@ function OnboardingScreen() {
 
         <div className="mt-8">
           <ProfessionCards
-            onSelect={(profession) =>
-              navigate({ to: profession === "worker" ? "/artisan/specialty" : "/" })
-            }
+            onSelect={(profession) => {
+              if (profession === "worker") navigate({ to: "/artisan/specialty" });
+              else if (profession === "supplier") navigate({ to: "/suppliers/$supplierId", params: { supplierId: "messaoud" } });
+              else navigate({ to: "/" });
+            }}
           />
         </div>
       </main>

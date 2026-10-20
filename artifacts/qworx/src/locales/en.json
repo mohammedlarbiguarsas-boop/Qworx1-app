@@ -368,6 +368,7 @@
   "artisan.profile.edit": "Edit profile",
   "artisan.profile.save": "Save changes",
   "artisan.profile.saved": "Profile saved",
+  "artisan.profile.logout": "Sign out",
   "artisan.profile.name": "Name",
   "artisan.profile.specialties": "Specialties",
   "artisan.profile.mainSpecialty": "Main specialty",

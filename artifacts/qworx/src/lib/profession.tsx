@@ -68,6 +68,7 @@ type ProfessionValue = {
   profession: Profession | null;
   ready: boolean;
   setProfession: (p: Profession) => void;
+  clearProfession: () => void;
 };
 
 const ProfessionContext = createContext<ProfessionValue | null>(null);
@@ -91,9 +92,18 @@ export function ProfessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const clearProfession = useCallback(() => {
+    setProfessionState(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
   const value = useMemo<ProfessionValue>(
-    () => ({ profession, ready, setProfession }),
-    [profession, ready, setProfession],
+    () => ({ profession, ready, setProfession, clearProfession }),
+    [profession, ready, setProfession, clearProfession],
   );
 
   return <ProfessionContext.Provider value={value}>{children}</ProfessionContext.Provider>;

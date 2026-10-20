@@ -9,6 +9,7 @@ import {
   Clock3,
   Edit3,
   Heart,
+  LogOut,
   MapPin,
   MessageCircle,
   Play,
@@ -40,6 +41,7 @@ import {
   type ArtisanSpecialty,
 } from "@/lib/artisan";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
+import { useProfession } from "@/lib/profession";
 
 function Surface({
   children,
@@ -314,6 +316,8 @@ export function ArtisanHomeScreen() {
 
 export function ArtisanProfileScreen() {
   const { t, dir } = useI18n();
+  const { clearProfession } = useProfession();
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<ArtisanProfile>(() => readArtisanProfile());
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -410,6 +414,18 @@ export function ArtisanProfileScreen() {
               ))}
             </div>
           </section>
+          <button
+            type="button"
+            onClick={() => {
+              clearProfession();
+              navigate({ to: "/onboarding" });
+            }}
+            data-testid="button-artisan-logout"
+            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-start text-[13px] font-bold text-foreground"
+          >
+            <LogOut className="size-4 text-muted-foreground" />
+            {t("artisan.profile.logout")}
+          </button>
         </div>
       </main>
       <ArtisanNav active="profile" />
