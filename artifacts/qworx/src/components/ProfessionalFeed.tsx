@@ -268,7 +268,7 @@ export function PostCard({ post }: { post: FeedPost }) {
   );
 }
 
-export function ProfessionalFeed() {
+export function ProfessionalFeed({ hideTitle = false }: { hideTitle?: boolean }) {
   const { t } = useI18n();
   const { profession } = useProfession();
   const { posts: localSupplierPosts } = useSupplierPosts();
@@ -284,7 +284,7 @@ export function ProfessionalFeed() {
 
   return (
     <section className="mt-10">
-      <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2>
+      {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
       <div className="mt-4 space-y-4">
         {posts.map((post) => (
           <PostCard key={post.id} post={post} />
