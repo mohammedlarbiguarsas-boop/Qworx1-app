@@ -14,6 +14,7 @@ import {
 import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
+import { useQworxNotifications } from "@/lib/qworx";
 import { orders, stageColor, stageKey, type Order, type Urgency } from "@/lib/orders";
 
 export const Route = createFileRoute("/")({
@@ -90,6 +91,8 @@ function HomeScreen() {
   const { profession, ready: professionReady } = useProfession();
   const navigate = useNavigate();
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+  const { notifications } = useQworxNotifications();
+  const unreadNotifications = notifications.filter((item) => !item.readAt).length;
 
   // Returning artisans can choose their account again from the existing selector.
   useEffect(() => {
@@ -143,7 +146,7 @@ function HomeScreen() {
               icon: Bell,
               key: "nav.notifications" as TranslationKey,
               active: false,
-              to: undefined,
+              to: "/notifications" as const,
             },
             { icon: User, key: "nav.profile" as TranslationKey, active: false, to: "/profile" },
           ].map(({ icon: Icon, key, active, to }) => {
@@ -152,7 +155,14 @@ function HomeScreen() {
             }`;
             const inner = (
               <>
-                <Icon className="size-[19px]" />
+                <span className="relative">
+                  <Icon className="size-[19px]" />
+                  {key === "nav.notifications" && unreadNotifications > 0 && (
+                    <span className="absolute -end-2 -top-2 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-4 text-white">
+                      {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                    </span>
+                  )}
+                </span>
                 <span className="text-[10px] font-semibold">{t(key)}</span>
               </>
             );
