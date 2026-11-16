@@ -43,6 +43,7 @@ export const qworxMemberships = pgTable(
 export const qworxInvites = pgTable("qworx_invites", {
   token: text("token").primaryKey(),
   workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedBy: text("used_by"),
 });
@@ -89,3 +90,15 @@ export const qworxReviews = pgTable("qworx_reviews", {
   comment: text("comment").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const qworxNotifications = pgTable("qworx_notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: text("user_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  actorName: text("actor_name").notNull(),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  href: text("href").notNull().default("/"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+}, (table) => [uniqueIndex("qworx_notifications_id_user_idx").on(table.id, table.userId)]);

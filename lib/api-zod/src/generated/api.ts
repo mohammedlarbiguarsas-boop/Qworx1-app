@@ -31,13 +31,30 @@ export const GetQworxStateResponse = zod.record(zod.string(), zod.unknown())
  * @summary Perform one validated Qworx workflow action
  */
 export const QworxActionBody = zod.object({
-  "action": zod.enum(['saveProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'settlePayroll']),
+  "action": zod.enum(['saveProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'settlePayroll', 'markNotificationsRead']),
   "data": zod.record(zod.string(), zod.unknown())
 })
 
 export const QworxActionResponse = zod.object({
   "ok": zod.boolean(),
   "result": zod.record(zod.string(), zod.unknown()).optional()
+})
+
+
+/**
+ * @summary Read the signed-in user's recent notifications
+ */
+export const GetQworxNotificationsResponse = zod.object({
+  "notifications": zod.array(zod.object({
+  "id": zod.string(),
+  "actorName": zod.string(),
+  "kind": zod.string(),
+  "title": zod.string(),
+  "body": zod.string(),
+  "href": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "readAt": zod.coerce.date().nullable()
+}))
 })
 
 

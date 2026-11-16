@@ -13,9 +13,12 @@ function ManagementDashboard() {
   const { state, action, isLoading } = useQworxState();
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteError, setInviteError] = useState("");
+  const [inviteWorkerId, setInviteWorkerId] = useState("");
   const createInvite = async () => {
     try {
-      const response = await action.mutateAsync({ data: { action: "createInvite", data: {} } });
+      const response = await action.mutateAsync({
+        data: { action: "createInvite", data: inviteWorkerId ? { workerId: inviteWorkerId } : {} },
+      });
       const token = response.result?.["token"];
       if (typeof token === "string") setInviteUrl(`${window.location.origin}/artisan/join?token=${token}`);
     } catch {
@@ -80,6 +83,13 @@ function ManagementDashboard() {
       <section className="mt-5 rounded-2xl border border-border bg-card p-4">
         <h2 className="font-bold text-foreground">دعوة عامل عبر QR</h2>
         <p className="mt-1 text-xs text-muted-foreground">ينتهي الرمز خلال 24 ساعة ويُستخدم لعامل واحد.</p>
+        <label className="mt-3 block text-xs font-semibold text-muted-foreground">
+          إرسال دعوة مباشرة إلى عامل
+          <select value={inviteWorkerId} onChange={(event) => setInviteWorkerId(event.target.value)} className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground">
+            <option value="">رمز عام دون إشعار مباشر</option>
+            {(state?.workerDirectory ?? []).map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
+          </select>
+        </label>
         <button type="button" onClick={createInvite} disabled={action.isPending} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-foreground px-4 py-3 text-sm font-bold text-background">
           <Link2 className="size-4" />{action.isPending ? "جارٍ الإنشاء…" : "إنشاء رمز انضمام"}
         </button>

@@ -21,4 +21,5 @@ export const QworxActionAction = {
   reviewWorker: 'reviewWorker',
   publishPost: 'publishPost',
   settlePayroll: 'settlePayroll',
+  markNotificationsRead: 'markNotificationsRead',
 } as const;

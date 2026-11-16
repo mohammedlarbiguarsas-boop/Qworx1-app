@@ -24,6 +24,7 @@ export const QworxActionAction = {
   reviewWorker: 'reviewWorker',
   publishPost: 'publishPost',
   settlePayroll: 'settlePayroll',
+  markNotificationsRead: 'markNotificationsRead',
 } as const;
 
 export type QworxActionData = { [key: string]: unknown };
@@ -41,6 +42,22 @@ export interface QworxActionResult {
 }
 
 export interface QworxState { [key: string]: unknown }
+
+export interface QworxNotification {
+  id: string;
+  actorName: string;
+  kind: string;
+  title: string;
+  body: string;
+  href: string;
+  createdAt: string;
+  /** @nullable */
+  readAt: string | null;
+}
+
+export interface QworxNotificationList {
+  notifications: QworxNotification[];
+}
 
 export type GetQworxStateParams = {
 profileId?: string;

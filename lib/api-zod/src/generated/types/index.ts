@@ -13,4 +13,6 @@ export * from './qworxActionAction';
 export * from './qworxActionData';
 export * from './qworxActionResult';
 export * from './qworxActionResultResult';
+export * from './qworxNotification';
+export * from './qworxNotificationList';
 export * from './qworxState';

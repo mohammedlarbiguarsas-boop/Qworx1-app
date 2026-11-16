@@ -17,6 +17,7 @@ import { I18nProvider } from "../lib/i18n";
 import { ProfessionProvider, useProfession } from "../lib/profession";
 import { useQworxState } from "../lib/qworx";
 import { saveSpecialties } from "../lib/artisan";
+import { NotificationBell } from "../components/NotificationBell";
 
 function NotFoundComponent() {
   return (
@@ -158,6 +159,7 @@ function RootComponent() {
             <CloudRoleSync />
             {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
             <Outlet />
+            <NotificationBell />
           </ProfessionProvider>
         </I18nProvider>
       </QueryClientProvider>

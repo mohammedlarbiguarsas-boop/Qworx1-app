@@ -1,4 +1,6 @@
 import {
+  getGetQworxNotificationsQueryKey,
+  useGetQworxNotifications,
   getGetQworxStateQueryKey,
   useGetQworxState,
   useQworxAction,
@@ -39,7 +41,38 @@ export type QworxState = {
   posts?: Array<{ id: string; caption: string; mediaUrl: string | null; mediaType: string; createdAt: string }>;
   reviews?: Array<{ id: string; rating: number; comment: string; reviewerId: string; createdAt: string }>;
   payroll?: QworxTask[];
+  workerDirectory?: Array<{ id: string; name: string }>;
 };
+
+export type QworxNotification = {
+  id: string;
+  actorName: string;
+  kind: string;
+  title: string;
+  body: string;
+  href: string;
+  createdAt: string;
+  readAt: string | null;
+};
+
+export function useQworxNotifications() {
+  const { isLoaded, isSignedIn } = useUser();
+  const queryClient = useQueryClient();
+  const query = useGetQworxNotifications({
+    query: {
+      enabled: isLoaded && !!isSignedIn,
+      queryKey: getGetQworxNotificationsQueryKey(),
+      refetchInterval: 4_000,
+      refetchOnWindowFocus: true,
+    },
+  });
+  const action = useQworxAction({
+    mutation: {
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetQworxNotificationsQueryKey() }),
+    },
+  });
+  return { ...query, notifications: query.data?.notifications ?? [], action };
+}
 
 export function useQworxState(profileId?: string) {
   const { isLoaded, isSignedIn } = useUser();

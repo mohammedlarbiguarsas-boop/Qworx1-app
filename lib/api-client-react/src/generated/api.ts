@@ -24,6 +24,7 @@ import type {
   HealthStatus,
   QworxAction,
   QworxActionResult,
+  QworxNotificationList,
   QworxState
 } from './api.schemas';
 
@@ -286,4 +287,81 @@ export const useQworxAction = <TError = ErrorType<void>,
       > => {
       return useMutation(getQworxActionMutationOptions(options));
     }
+
+export const getGetQworxNotificationsUrl = () => {
+
+
+
+
+  return `/api/qworx/notifications`
+}
+
+/**
+ * @summary Read the signed-in user's recent notifications
+ */
+export const getQworxNotifications = async ( options?: Parameters<typeof customFetch>[1]): Promise<QworxNotificationList> => {
+
+  return customFetch<QworxNotificationList>(getGetQworxNotificationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetQworxNotificationsQueryKey = () => {
+    return [
+    `/api/qworx/notifications`
+    ] as const;
+    }
+
+
+export const getGetQworxNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof getQworxNotifications>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getQworxNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetQworxNotificationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQworxNotifications>>> = ({ signal }) => getQworxNotifications({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getQworxNotifications>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetQworxNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof getQworxNotifications>>>
+export type GetQworxNotificationsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read the signed-in user's recent notifications
+ */
+
+export function useGetQworxNotifications<TData = Awaited<ReturnType<typeof getQworxNotifications>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getQworxNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetQworxNotificationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
