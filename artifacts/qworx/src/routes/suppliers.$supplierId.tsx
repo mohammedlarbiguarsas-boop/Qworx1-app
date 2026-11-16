@@ -1,17 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import {
   BadgeCheck,
-  Banknote,
   Bookmark,
   ChevronLeft,
-  Clock,
-  Languages,
   MapPin,
   MessageCircle,
-  Phone,
   Star,
-  Truck,
 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
@@ -145,26 +140,6 @@ function MaterialCard({
   );
 }
 
-function InfoRow({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Clock;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-start gap-3 py-3">
-      <Icon className="mt-0.5 size-[16px] shrink-0 text-muted-foreground" />
-      <div className="min-w-0">
-        <p className="text-[11.5px] font-semibold text-muted-foreground">{label}</p>
-        <p className="mt-0.5 text-[13.5px] font-medium text-foreground">{value}</p>
-      </div>
-    </div>
-  );
-}
-
 function SupplierProfile() {
   const { t, dir, locale } = useI18n();
   const { business, posts } = Route.useLoaderData() as {
@@ -177,9 +152,18 @@ function SupplierProfile() {
   const { isFavorite, toggleFavorite, ready: favoritesReady } = useSupplierFavorites();
   const [managementOpen, setManagementOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Material | null>(null);
+  const [activeTab, setActiveTab] = useState<"posts" | "store">("posts");
+  const [activeCategory, setActiveCategory] = useState("");
   const favorite = isFavorite(business.id);
   const supplierPosts = [...supplierPostsAsFeedPosts(localPosts), ...posts];
   const phoneHref = `tel:${business.phone.replace(/\s/g, "")}`;
+  const categories = useMemo(
+    () => [...new Set(products.map((product) => materialCategory(product, t)).filter(Boolean))],
+    [products, t],
+  );
+  const visibleProducts = activeCategory
+    ? products.filter((product) => materialCategory(product, t) === activeCategory)
+    : products;
 
   return (
     <div dir={dir} className="min-h-screen bg-background">
@@ -193,17 +177,23 @@ function SupplierProfile() {
           <ChevronLeft className="size-[18px] text-foreground rtl:rotate-180" />
         </Link>
 
-        <header className="mt-6 flex flex-col items-center text-center md:flex-row md:items-start md:gap-6 md:text-start">
-          <img
-            src={business.logo}
-            alt={business.name}
-            width={512}
-            height={512}
-            className="size-24 rounded-3xl object-cover"
-            style={{ boxShadow: "var(--shadow-soft)" }}
-          />
-          <div className="mt-4 md:mt-1">
-            <div className="flex items-center justify-center gap-1.5 md:justify-start">
+        <header className="mt-5 overflow-hidden rounded-3xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
+          <div className="h-32 overflow-hidden bg-surface sm:h-44">
+            <img
+              src={business.materials[0]?.image ?? business.logo}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+          </div>
+          <div className="px-4 pb-4 text-center">
+            <img
+              src={business.logo}
+              alt={business.name}
+              width={512}
+              height={512}
+              className="-mt-12 mx-auto size-24 rounded-full border-4 border-card object-cover"
+            />
+            <div className="mt-2 flex items-center justify-center gap-1.5">
               <h1 className="text-[22px] font-extrabold text-foreground">{business.name}</h1>
               {business.verified ? (
                 <BadgeCheck
@@ -219,13 +209,30 @@ function SupplierProfile() {
               <MapPin className="size-[13px]" />
               {business.city}
             </p>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground md:justify-start">
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
               <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
                 <Star className="size-[13px] fill-rating text-rating" />
                 {business.rating.toFixed(1)}
+                <Stars rating={business.rating} />
               </span>
               <span>{t("supplier.followers", { count: business.followers })}</span>
               <span>{t("supplier.memberSince", { year: business.memberSince })}</span>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <a href={phoneHref} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-foreground py-3 text-[13px] font-semibold text-background">
+                <MessageCircle className="size-4" />{t("supplier.contact")}
+              </a>
+              <button
+                type="button"
+                onClick={() => toggleFavorite(business.id)}
+                disabled={!favoritesReady}
+                aria-pressed={favorite}
+                data-testid="button-supplier-favorite"
+                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-full py-3 text-[13px] font-semibold ${favorite ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"}`}
+              >
+                <Bookmark className={`size-4 ${favorite ? "fill-current" : ""}`} />
+                {t(favorite ? "supplier.saved" : "supplier.save")}
+              </button>
             </div>
           </div>
         </header>
@@ -240,14 +247,7 @@ function SupplierProfile() {
           </p>
         ) : null}
 
-        <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <a
-            href={phoneHref}
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-foreground py-3 text-[13px] font-semibold text-background active:scale-[0.98]"
-          >
-            <Phone className="size-[15px]" />
-            {t("supplier.contact")}
-          </a>
+        <div className="mt-3 flex flex-wrap gap-2">
           <a
             href={`sms:${business.phone.replace(/\s/g, "")}`}
             className="inline-flex items-center justify-center gap-1.5 rounded-full bg-surface py-3 text-[13px] font-semibold text-secondary-foreground active:scale-[0.98]"
@@ -264,21 +264,6 @@ function SupplierProfile() {
             <MapPin className="size-[15px]" />
             {t("supplier.location")}
           </a>
-          <button
-            type="button"
-            onClick={() => toggleFavorite(business.id)}
-            disabled={!favoritesReady}
-            aria-pressed={favorite}
-            data-testid="button-supplier-favorite"
-            className={`inline-flex items-center justify-center gap-1.5 rounded-full py-3 text-[13px] font-semibold active:scale-[0.98] ${
-              favorite
-                ? "bg-primary text-primary-foreground"
-                : "bg-surface text-secondary-foreground"
-            }`}
-          >
-            <Bookmark className={`size-[15px] ${favorite ? "fill-current" : ""}`} />
-            {t(favorite ? "supplier.saved" : "supplier.save")}
-          </button>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -301,41 +286,29 @@ function SupplierProfile() {
           ) : null}
         </div>
 
-        <section className="mt-9">
-          <h2 className="text-[17px] font-bold text-foreground">{t("supplier.about")}</h2>
-          <div
-            className="mt-3 rounded-3xl bg-card px-5 py-2"
-            style={{ boxShadow: "var(--shadow-soft)" }}
-          >
-            <p className="py-3 text-[13.5px] leading-relaxed text-secondary-foreground">
-              {t(business.descKey)}
-            </p>
-            <div className="divide-y divide-border border-t border-border">
-              <InfoRow icon={Clock} label={t("supplier.hours")} value={t(business.hoursKey)} />
-              <InfoRow
-                icon={Truck}
-                label={t("supplier.deliveryAreas")}
-                value={t(business.deliveryKey)}
-              />
-              <InfoRow
-                icon={Languages}
-                label={t("supplier.languages")}
-                value={t(business.languagesKey)}
-              />
-              <InfoRow
-                icon={Banknote}
-                label={t("supplier.payment")}
-                value={business.paymentKeys.map((k) => t(k)).join(" · ")}
-              />
-            </div>
-          </div>
-        </section>
+        <div className="mt-6 grid grid-cols-2 rounded-2xl bg-surface p-1">
+          {(["posts", "store"] as const).map((tab) => (
+            <button key={tab} type="button" onClick={() => setActiveTab(tab)} aria-pressed={activeTab === tab}
+              className={`rounded-xl px-3 py-3 text-[13px] font-bold ${activeTab === tab ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+              {t(tab === "posts" ? "supplier.tab.posts" : "supplier.tab.store")}
+            </button>
+          ))}
+        </div>
 
-        {products.length > 0 ? (
-          <section className="mt-9">
-            <h2 className="text-[17px] font-bold text-foreground">{t("supplier.materials")}</h2>
-            <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-              {products.map((m) => (
+        {activeTab === "store" ? (
+          <section className="mt-4">
+            <div className="flex gap-2 overflow-x-auto pb-2">
+              {["", ...categories].map((category) => (
+                <button key={category || "all"} type="button" onClick={() => setActiveCategory(category)}
+                  aria-pressed={activeCategory === category}
+                  className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-semibold ${activeCategory === category ? "bg-foreground text-background" : "bg-surface text-secondary-foreground"}`}>
+                  {category || t("supplier.category.all")}
+                </button>
+              ))}
+            </div>
+            {visibleProducts.length ? (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+              {visibleProducts.map((m) => (
                 <MaterialCard
                   key={m.id}
                   material={m}
@@ -343,20 +316,21 @@ function SupplierProfile() {
                   onOpen={() => setSelectedProduct(m)}
                 />
               ))}
-            </div>
+              </div>
+            ) : <p className="mt-5 text-center text-[13px] text-muted-foreground">{t("supplier.noProducts")}</p>}
           </section>
-        ) : null}
-
-        <section className="mt-9">
-          <h2 className="text-[17px] font-bold text-foreground">{t("supplier.posts")}</h2>
-          <div className="mt-4 space-y-4 md:grid md:grid-cols-2 md:gap-4 md:space-y-0 lg:grid-cols-3">
+        ) : (
+        <section className="mt-5">
+          <p className="mb-4 text-[13px] leading-relaxed text-secondary-foreground">{t(business.descKey)}</p>
+          <div className="space-y-4">
             {supplierPosts.length ? (
-              supplierPosts.map((post) => <PostCard key={post.id} post={post} />)
+              supplierPosts.map((post) => <PostCard key={post.id} post={post} saveAsPost />)
             ) : (
               <p className="text-[13.5px] text-muted-foreground">{t("supplier.noPosts")}</p>
             )}
           </div>
         </section>
+        )}
 
         <section className="mt-9">
           <h2 className="text-[17px] font-bold text-foreground">{t("supplier.reviews")}</h2>

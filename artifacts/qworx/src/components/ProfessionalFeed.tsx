@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   BadgeCheck,
@@ -39,15 +39,36 @@ const contextIcon: Record<ContextAction, typeof Box> = {
   visitWorkshop: Factory,
   viewProducts: Sofa,
 };
+const SAVED_POSTS_KEY = "qworx.saved.posts.v1";
 
-export function PostCard({ post }: { post: FeedPost }) {
+export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsPost?: boolean }) {
   const { t, formatDate, locale } = useI18n();
   const [savedLocally, setSavedLocally] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const { isFavorite, toggleFavorite, ready: favoritesReady } = useSupplierFavorites();
-  const saved = post.role === "supplier" ? isFavorite(post.profileId) : savedLocally;
+  const saved = saveAsPost ? savedLocally : post.role === "supplier" ? isFavorite(post.profileId) : savedLocally;
+  useEffect(() => {
+    if (!saveAsPost) return;
+    try {
+      const ids = JSON.parse(localStorage.getItem(SAVED_POSTS_KEY) ?? "[]") as string[];
+      setSavedLocally(ids.includes(post.id));
+    } catch {
+      setSavedLocally(false);
+    }
+  }, [post.id, saveAsPost]);
   const toggleSaved = () => {
-    if (post.role === "supplier") toggleFavorite(post.profileId);
+    if (saveAsPost) {
+      const nextSaved = !savedLocally;
+      setSavedLocally(nextSaved);
+      try {
+        const ids = JSON.parse(localStorage.getItem(SAVED_POSTS_KEY) ?? "[]") as string[];
+        const nextIds = nextSaved ? [...new Set([...ids, post.id])] : ids.filter((id) => id !== post.id);
+        localStorage.setItem(SAVED_POSTS_KEY, JSON.stringify(nextIds));
+      } catch {
+        // Keep the button responsive for this session if browser storage is unavailable.
+      }
+    }
+    else if (post.role === "supplier") toggleFavorite(post.profileId);
     else setSavedLocally((value) => !value);
   };
 
@@ -217,7 +238,7 @@ export function PostCard({ post }: { post: FeedPost }) {
         <button
           type="button"
           onClick={toggleSaved}
-          disabled={post.role === "supplier" && !favoritesReady}
+          disabled={!saveAsPost && post.role === "supplier" && !favoritesReady}
           aria-pressed={saved}
           data-testid={`button-save-feed-post-${post.id}`}
           className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition-colors duration-200 active:scale-[0.98] ${
@@ -225,7 +246,11 @@ export function PostCard({ post }: { post: FeedPost }) {
           }`}
         >
           <Bookmark className={`size-[15px] ${saved ? "fill-current" : ""}`} />
-          {t(saved ? (post.role === "supplier" ? "supplier.saved" : "feed.action.saved") : (post.role === "supplier" ? "supplier.save" : "feed.action.save"))}
+          {t(saveAsPost
+            ? saved ? "feed.action.postSaved" : "feed.action.savePost"
+            : saved
+              ? post.role === "supplier" ? "supplier.saved" : "feed.action.saved"
+              : post.role === "supplier" ? "supplier.save" : "feed.action.save")}
         </button>
 
         <button
@@ -268,23 +293,55 @@ export function PostCard({ post }: { post: FeedPost }) {
   );
 }
 
-export function ProfessionalFeed({ hideTitle = false }: { hideTitle?: boolean }) {
+export function ProfessionalFeed({
+  hideTitle = false,
+  supplierFeed = false,
+}: {
+  hideTitle?: boolean;
+  supplierFeed?: boolean;
+}) {
   const { t } = useI18n();
   const { profession } = useProfession();
   const { posts: localSupplierPosts } = useSupplierPosts();
+  const [feedFilter, setFeedFilter] = useState<"all" | "workshops" | "partnerships" | "materials">("all");
 
   // Same feed for everyone — only the ordering is personalized.
   const allPosts = [...supplierPostsAsFeedPosts(localSupplierPosts), ...feedPosts];
-  const posts = profession
+  const sortedPosts = profession
     ? [...allPosts].sort(
         (a, b) =>
           feedPriority[profession].indexOf(a.role) - feedPriority[profession].indexOf(b.role),
       )
     : allPosts;
+  const posts = supplierFeed
+    ? sortedPosts.filter((post) => {
+        if (feedFilter === "workshops") return post.role === "workshop";
+        if (feedFilter === "partnerships") return post.role === "worker" || post.role === "transporter";
+        if (feedFilter === "materials") return post.role === "supplier";
+        return true;
+      })
+    : sortedPosts;
 
   return (
     <section className="mt-10">
       {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
+      {supplierFeed ? (
+        <div className="mb-4 flex gap-2 overflow-x-auto pb-1" aria-label={t("feed.quickFilters")}>
+          {(["all", "workshops", "partnerships", "materials"] as const).map((filter) => (
+            <button
+              key={filter}
+              type="button"
+              onClick={() => setFeedFilter(filter)}
+              aria-pressed={feedFilter === filter}
+              className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-semibold ${
+                feedFilter === filter ? "bg-foreground text-background" : "bg-surface text-secondary-foreground"
+              }`}
+            >
+              {t(`feed.filter.${filter}` as const)}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="mt-4 space-y-4">
         {posts.map((post) => (
           <PostCard key={post.id} post={post} />
