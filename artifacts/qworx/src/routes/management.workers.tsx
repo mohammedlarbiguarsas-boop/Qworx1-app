@@ -1,10 +1,9 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronDown, UserRound, Wallet } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { orders } from "@/lib/orders";
 import { useI18n } from "@/lib/i18n";
-import { useProfession } from "@/lib/profession";
 
 type LedgerEntry = { orderId: string; worker: string; sofa: string; day: string; amount: number };
 const ledgerKey = "qworx.management.week-ledger.v1";
@@ -38,15 +37,10 @@ export const Route = createFileRoute("/management/workers")({ component: WorkerA
 
 function WorkerAccounts() {
   const { dir } = useI18n();
-  const { profession, ready } = useProfession();
-  const navigate = useNavigate();
   const [selectedWorker, setSelectedWorker] = useState<string | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const workers = useMemo(() => [...new Set(orders.map((order) => order.worker))], []);
 
-  useEffect(() => {
-    if (ready && profession !== "workshopOwner") navigate({ to: "/profile" });
-  }, [navigate, profession, ready]);
   useEffect(() => setLedger(readLedger()), []);
   useEffect(() => {
     try {
@@ -55,8 +49,6 @@ function WorkerAccounts() {
       /* Keep the current account in memory. */
     }
   }, [ledger]);
-
-  if (!ready || profession !== "workshopOwner") return null;
 
   const entries = ledger.filter((entry) => entry.worker === selectedWorker);
   const total = entries.reduce((sum, entry) => sum + entry.amount, 0);

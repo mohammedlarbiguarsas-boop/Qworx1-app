@@ -1,10 +1,9 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronDown, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useI18n } from "@/lib/i18n";
 import { orders, stageKey, stageOrder, type Stage } from "@/lib/orders";
-import { useProfession } from "@/lib/profession";
 
 const storageKey = "qworx.management.order-stages.v1";
 type StageOverrides = Record<string, Stage>;
@@ -21,13 +20,8 @@ export const Route = createFileRoute("/management/orders")({ component: OrderMan
 
 function OrderManagement() {
   const { dir, t } = useI18n();
-  const { profession, ready } = useProfession();
-  const navigate = useNavigate();
   const [stages, setStages] = useState<StageOverrides>({});
 
-  useEffect(() => {
-    if (ready && profession !== "workshopOwner") navigate({ to: "/profile" });
-  }, [navigate, profession, ready]);
   useEffect(() => setStages(readStages()), []);
   useEffect(() => {
     try {
@@ -36,8 +30,6 @@ function OrderManagement() {
       /* Keep changes for this session. */
     }
   }, [stages]);
-
-  if (!ready || profession !== "workshopOwner") return null;
 
   const setStage = (id: string, stage: Stage) =>
     setStages((current) => ({ ...current, [id]: stage }));
