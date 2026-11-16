@@ -16,6 +16,7 @@ import {
   Plus,
   Sparkles,
   SlidersHorizontal,
+  Settings,
   UserRound,
   UsersRound,
   Wrench,
@@ -344,7 +345,7 @@ export function ArtisanProfileScreen() {
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
       <main className="mx-auto max-w-md">
-        <ArtisanHeader title={t("artisan.profile.title")} action={<button type="button" onClick={() => setEditing((value) => !value)} data-testid="button-edit-artisan-profile" className="flex size-9 items-center justify-center rounded-full bg-surface"><Edit3 className="size-4" /></button>} />
+        <ArtisanHeader title={t("artisan.profile.title")} action={<div className="flex items-center gap-1"><Link to="/settings" aria-label={t("profile.settings")} title={t("profile.settings")} className="flex size-9 items-center justify-center rounded-full bg-surface"><Settings className="size-4" /></Link><button type="button" onClick={() => setEditing((value) => !value)} data-testid="button-edit-artisan-profile" className="flex size-9 items-center justify-center rounded-full bg-surface"><Edit3 className="size-4" /></button></div>} />
         <div className="space-y-6 px-5">
           <ArtisanProfileCard profile={visibleProfile} compact />
 
