@@ -1,10 +1,210 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Settings, UserCog } from "lucide-react";
-import { useEffect } from "react";
+import { ImagePlus, Plus, Settings, Star, UserCog } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { LanguageSelector, ScreenHeader } from "@/components/LanguageSelector";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { professions, useProfession } from "@/lib/profession";
+import type { FeedPost } from "@/lib/feed";
+import { feedPosts } from "@/lib/feed";
+import coverImage from "@/assets/feed-workshop-sofa.jpg";
+import workshopAvatar from "@/assets/avatar-nour.jpg";
+import showroomImage from "@/assets/feed-showroom.jpg";
+import woodImage from "@/assets/mat-wood.jpg";
+import customImage from "@/assets/feed-worker-sofa.jpg";
+
+type WorkshopWork = {
+  id: string;
+  title: string;
+  titleKey?: TranslationKey;
+  category: string;
+  categoryKey?: TranslationKey;
+  image: string;
+};
+
+const workshopWorks: WorkshopWork[] = [
+  { id: "work-sofa", title: "", titleKey: "workshop.gallery.sampleSofa", category: "", categoryKey: "workshop.gallery.sofas", image: coverImage },
+  { id: "work-bedroom", title: "", titleKey: "workshop.gallery.sampleBedroom", category: "", categoryKey: "workshop.gallery.bedrooms", image: showroomImage },
+  { id: "work-kitchen", title: "", titleKey: "workshop.gallery.sampleKitchen", category: "", categoryKey: "workshop.gallery.kitchens", image: woodImage },
+  { id: "work-custom", title: "", titleKey: "workshop.gallery.sampleCustom", category: "", categoryKey: "workshop.gallery.custom", image: customImage },
+];
+const workshopWorkStorageKey = "qworx.workshop.profile.works.v1";
+
+function OwnerStars() {
+  return (
+    <span className="inline-flex items-center gap-0.5" aria-label="4.8 stars">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <Star key={star} className={`size-3.5 ${star < 5 ? "fill-rating text-rating" : "fill-rating/70 text-rating"}`} />
+      ))}
+    </span>
+  );
+}
+
+function readWorkshopWorks() {
+  try {
+    const saved = localStorage.getItem(workshopWorkStorageKey);
+    return saved ? (JSON.parse(saved) as WorkshopWork[]) : workshopWorks;
+  } catch {
+    return workshopWorks;
+  }
+}
+
+function WorkshopPostTimeline({ post }: { post: FeedPost }) {
+  const { t } = useI18n();
+  const [saved, setSaved] = useState(false);
+  return (
+    <article className="overflow-hidden rounded-3xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
+      <div className="flex items-center gap-3 px-4 py-4">
+        <img src={workshopAvatar} alt="" className="size-11 rounded-full object-cover" />
+        <div>
+          <p className="text-[14px] font-bold text-foreground">{t("workshop.name")}</p>
+          <p className="text-[11px] text-muted-foreground">{t(post.timeKey, { count: post.timeCount })}</p>
+        </div>
+      </div>
+      <img src={post.image} alt={post.imageAlt} className="aspect-[4/3] w-full object-cover" />
+      <p className="px-4 py-3 text-[13px] leading-relaxed text-secondary-foreground">{t(post.captionKey)}</p>
+      <div className="flex gap-2 px-3 pb-4">
+        <button type="button" onClick={() => setSaved((value) => !value)} aria-pressed={saved} className="rounded-full bg-surface px-4 py-2 text-[12px] font-semibold text-secondary-foreground">
+          {t(saved ? "feed.action.saved" : "feed.action.save")}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function OwnerWorkshopProfile() {
+  const { t, dir, formatDate } = useI18n();
+  const [tab, setTab] = useState<"posts" | "gallery">("posts");
+  const [works, setWorks] = useState<WorkshopWork[]>(workshopWorks);
+  const [category, setCategory] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [title, setTitle] = useState("");
+  const [newCategory, setNewCategory] = useState("");
+  const [image, setImage] = useState("");
+  const [storageError, setStorageError] = useState(false);
+  const ownerPosts = feedPosts.filter((post) => post.role === "workshop");
+
+  useEffect(() => setWorks(readWorkshopWorks()), []);
+
+  const categories = useMemo(
+    () => [...new Set(works.map((work) => work.categoryKey ? t(work.categoryKey) : work.category).filter(Boolean))],
+    [works, t],
+  );
+  const visibleWorks = category
+    ? works.filter((work) => (work.categoryKey ? t(work.categoryKey) : work.category) === category)
+    : works;
+
+  const submitWork = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!title.trim() || !newCategory.trim() || !image) return;
+    const next = [{ id: `work-${Date.now()}`, title: title.trim(), category: newCategory.trim(), image }, ...works];
+    try {
+      localStorage.setItem(workshopWorkStorageKey, JSON.stringify(next));
+      setWorks(next);
+      setTitle("");
+      setNewCategory("");
+      setImage("");
+      setAdding(false);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  };
+
+  return (
+    <div dir={dir} className="min-h-screen bg-background pb-16">
+      <div className="mx-auto max-w-md">
+        <header className="flex items-center justify-between px-6 pb-4 pt-8">
+          <div className="flex items-center gap-3">
+            <Link to="/" aria-label={t("common.back")} className="flex size-9 items-center justify-center rounded-full border border-border text-foreground">
+              <span className="text-lg leading-none">{dir === "rtl" ? "→" : "←"}</span>
+            </Link>
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">{t("profile.title")}</h1>
+          </div>
+          <Link to="/settings" aria-label={t("profile.settings")} title={t("profile.settings")} className="flex size-10 items-center justify-center rounded-full border border-border text-foreground">
+            <Settings className="size-[18px]" />
+          </Link>
+        </header>
+
+        <main className="px-5">
+          <section className="overflow-hidden rounded-3xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
+            <div className="h-32 overflow-hidden bg-surface">
+              <img src={coverImage} alt="" className="size-full object-cover" />
+            </div>
+            <div className="px-4 pb-5 text-center">
+              <img src={workshopAvatar} alt="" className="-mt-12 mx-auto size-24 rounded-full border-4 border-card object-cover" />
+              <h2 className="mt-2 text-[22px] font-extrabold text-foreground">{t("workshop.name")}</h2>
+              <p className="mt-2 inline-flex items-center gap-2 text-[13px] font-semibold text-foreground">
+                <span>4.8</span><OwnerStars />
+              </p>
+            </div>
+          </section>
+
+          <div className="mt-5 grid grid-cols-2 rounded-2xl bg-surface p-1">
+            {(["posts", "gallery"] as const).map((item) => (
+              <button key={item} type="button" onClick={() => setTab(item)} aria-pressed={tab === item}
+                className={`rounded-xl px-3 py-3 text-[13px] font-bold ${tab === item ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+                {t(item === "posts" ? "workshop.profile.posts" : "workshop.profile.gallery")}
+              </button>
+            ))}
+          </div>
+
+          {tab === "posts" ? (
+            <section className="mt-4 space-y-4">
+              {ownerPosts.length
+                ? ownerPosts.map((post) => <WorkshopPostTimeline key={post.id} post={post} />)
+                : <p className="py-8 text-center text-[13px] text-muted-foreground">{t("supplier.noPosts")}</p>}
+            </section>
+          ) : (
+            <section className="mt-4">
+              <div className="flex gap-2 overflow-x-auto pb-2">
+                {["", ...categories].map((item) => (
+                  <button key={item || "all"} type="button" onClick={() => setCategory(item)} aria-pressed={category === item}
+                    className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-semibold ${category === item ? "bg-foreground text-background" : "bg-surface text-secondary-foreground"}`}>
+                    {item || t("supplier.category.all")}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => setAdding((value) => !value)} className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3 text-[13px] font-bold text-background">
+                <Plus className="size-4" />{t("workshop.profile.addWork")}
+              </button>
+              {adding ? (
+                <form onSubmit={submitWork} className="mt-3 space-y-3 rounded-2xl border border-border bg-card p-4">
+                  <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("workshop.profile.workTitle")} className="h-11 w-full rounded-xl border border-border bg-background px-3 text-[13px]" required />
+                  <input value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder={t("workshop.profile.category")} className="h-11 w-full rounded-xl border border-border bg-background px-3 text-[13px]" required />
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border px-3 py-3 text-[12px] font-semibold text-secondary-foreground">
+                    <ImagePlus className="size-4" />{t("workshop.profile.image")}
+                    <input type="file" accept="image/*" className="sr-only" onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setImage(typeof reader.result === "string" ? reader.result : "");
+                      reader.readAsDataURL(file);
+                    }} />
+                  </label>
+                  {image ? <img src={image} alt="" className="aspect-video w-full rounded-xl object-cover" /> : null}
+                  {storageError ? <p role="alert" className="text-[12px] text-destructive">{t("workshop.profile.storageError")}</p> : null}
+                  <button type="submit" className="w-full rounded-xl bg-foreground py-3 text-[13px] font-bold text-background">{t("workshop.profile.publish")}</button>
+                </form>
+              ) : null}
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                {visibleWorks.map((work) => (
+                  <article key={work.id} className="overflow-hidden rounded-2xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
+                    <img src={work.image} alt={work.title || (work.titleKey ? t(work.titleKey) : "")} className="aspect-square w-full object-cover" />
+                    <div className="p-3">
+                      <p className="truncate text-[13px] font-bold text-foreground">{work.titleKey ? t(work.titleKey) : work.title}</p>
+                      <p className="mt-1 truncate text-[11px] text-muted-foreground">{work.categoryKey ? t(work.categoryKey) : work.category}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
 
 export const Route = createFileRoute("/profile")({
   head: () => ({
