@@ -1,1 +1,2 @@
 - [Lovable Vite imports](lovable-vite-imports.md) — imported Lovable TanStack apps need an explicit Replit-compatible Vite host/port override outside Lovable's sandbox.
+- [Qworx cloud persistence](qworx-cloud-persistence.md) — worker, workshop, task, application, review, and payroll records must use authenticated cloud storage.

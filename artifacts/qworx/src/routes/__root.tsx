@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
@@ -7,12 +7,16 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { ClerkProvider, useClerk } from "@clerk/react";
+import { publishableKeyFromHost } from "@clerk/react/internal";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { I18nProvider } from "../lib/i18n";
-import { ProfessionProvider } from "../lib/profession";
+import { ProfessionProvider, useProfession } from "../lib/profession";
+import { useQworxState } from "../lib/qworx";
+import { saveSpecialties } from "../lib/artisan";
 
 function NotFoundComponent() {
   return (
@@ -125,15 +129,73 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const clerkKey = publishableKeyFromHost(
+    typeof window === "undefined" ? "" : window.location.hostname,
+    import.meta.env["VITE_CLERK_PUBLISHABLE_KEY"],
+  );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <I18nProvider>
-        <ProfessionProvider>
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <Outlet />
-        </ProfessionProvider>
-      </I18nProvider>
-    </QueryClientProvider>
+    <ClerkProvider
+      publishableKey={clerkKey}
+      proxyUrl={import.meta.env["VITE_CLERK_PROXY_URL"]}
+      appearance={{
+        variables: {
+          colorPrimary: "#20201f",
+          colorForeground: "#20201f",
+          colorBackground: "#ffffff",
+          colorInput: "#f6f5f2",
+          colorInputForeground: "#20201f",
+          colorMutedForeground: "#77736e",
+          colorNeutral: "#20201f",
+          borderRadius: "1rem",
+        },
+      }}
+    >
+      <QueryClientProvider client={queryClient}>
+        <I18nProvider>
+          <ProfessionProvider>
+            <ClerkQueryClientCacheInvalidator />
+            <CloudRoleSync />
+            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+            <Outlet />
+          </ProfessionProvider>
+        </I18nProvider>
+      </QueryClientProvider>
+    </ClerkProvider>
   );
+}
+
+function ClerkQueryClientCacheInvalidator() {
+  const { addListener } = useClerk();
+  const queryClient = useQueryClient();
+  const { clearProfession } = useProfession();
+  const previousUserId = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => addListener(({ user }) => {
+    const userId = user?.id ?? null;
+    if (previousUserId.current !== undefined && previousUserId.current !== userId) {
+      queryClient.clear();
+      clearProfession();
+    }
+    previousUserId.current = userId;
+  }), [addListener, clearProfession, queryClient]);
+
+  return null;
+}
+
+function CloudRoleSync() {
+  const { state } = useQworxState();
+  const { profession, setProfession } = useProfession();
+  const role = state?.profile?.role;
+  const specialties = state?.profile?.specialties;
+  const specialtiesKey = specialties?.join(",");
+  useEffect(() => {
+    if ((role === "workshopOwner" || role === "worker") && role !== profession) {
+      setProfession(role);
+    }
+    if (role === "worker" && specialtiesKey) {
+      saveSpecialties(specialtiesKey.split(",") as Parameters<typeof saveSpecialties>[0]);
+    }
+  }, [profession, role, setProfession, specialtiesKey]);
+  return null;
 }

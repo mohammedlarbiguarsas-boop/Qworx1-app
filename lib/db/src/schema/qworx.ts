@@ -1,0 +1,91 @@
+import {
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const qworxProfiles = pgTable("qworx_profiles", {
+  id: text("id").primaryKey(),
+  role: text("role").notNull(),
+  name: text("name").notNull(),
+  bio: text("bio").notNull().default(""),
+  city: text("city").notNull().default(""),
+  specialties: jsonb("specialties").$type<string[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const qworxWorkshops = pgTable(
+  "qworx_workshops",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: text("owner_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("qworx_workshops_owner_idx").on(table.ownerId)],
+);
+
+export const qworxMemberships = pgTable(
+  "qworx_memberships",
+  {
+    workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+    workerId: text("worker_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.workshopId, table.workerId] })],
+);
+
+export const qworxInvites = pgTable("qworx_invites", {
+  token: text("token").primaryKey(),
+  workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedBy: text("used_by"),
+});
+
+export const qworxTasks = pgTable("qworx_tasks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  stage: text("stage").notNull().default("carcass"),
+  workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("available"),
+  payDzd: integer("pay_dzd").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+});
+
+export const qworxApplications = pgTable("qworx_applications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  opportunityId: text("opportunity_id").notNull(),
+  workerId: text("worker_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  applicantName: text("applicant_name").notNull(),
+  specialty: text("specialty").notNull(),
+  message: text("message").notNull(),
+  status: text("status").notNull().default("applied"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("qworx_applications_worker_opportunity_unique").on(table.workerId, table.opportunityId)]);
+
+export const qworxPosts = pgTable("qworx_posts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workerId: text("worker_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  caption: text("caption").notNull().default(""),
+  mediaUrl: text("media_url"),
+  mediaType: text("media_type").notNull().default("photo"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const qworxReviews = pgTable("qworx_reviews", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  workerId: text("worker_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  reviewerId: text("reviewer_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(),
+  comment: text("comment").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

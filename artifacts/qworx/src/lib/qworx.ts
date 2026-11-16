@@ -1,0 +1,61 @@
+import {
+  getGetQworxStateQueryKey,
+  useGetQworxState,
+  useQworxAction,
+} from "@workspace/api-client-react";
+import { useUser } from "@clerk/react";
+import { useQueryClient } from "@tanstack/react-query";
+
+export type QworxProfile = {
+  id: string;
+  role: string;
+  name: string;
+  bio: string;
+  city: string;
+  specialties: string[];
+};
+
+export type QworxTask = {
+  id: string;
+  title: string;
+  stage: string;
+  workerId: string | null;
+  status: string;
+  payDzd: number;
+  completedAt: string | null;
+};
+
+export type QworxState = {
+  profile?: QworxProfile | null;
+  workshop?: { id: string; name: string } | null;
+  relations?: Array<{
+    profile?: QworxProfile;
+    workshop?: { id: string; name: string };
+    membership: { joinedAt: string };
+  }>;
+  tasks?: QworxTask[];
+  availableTasks?: QworxTask[];
+  applications?: Array<{ id: string; opportunityId: string; status: string }>;
+  posts?: Array<{ id: string; caption: string; mediaUrl: string | null; mediaType: string; createdAt: string }>;
+  reviews?: Array<{ id: string; rating: number; comment: string; reviewerId: string; createdAt: string }>;
+  payroll?: QworxTask[];
+};
+
+export function useQworxState(profileId?: string) {
+  const { isLoaded, isSignedIn } = useUser();
+  const queryClient = useQueryClient();
+  const params = profileId ? { profileId } : undefined;
+  const query = useGetQworxState(params, {
+    query: {
+      enabled: isLoaded && !!isSignedIn,
+      queryKey: getGetQworxStateQueryKey(params),
+      refetchInterval: 15_000,
+    },
+  });
+  const action = useQworxAction({
+    mutation: {
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetQworxStateQueryKey() }),
+    },
+  });
+  return { ...query, state: query.data as QworxState | undefined, action };
+}

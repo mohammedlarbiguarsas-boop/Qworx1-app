@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronDown, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useQworxState } from "@/lib/qworx";
 
 import { useI18n } from "@/lib/i18n";
 import { orders, stageKey, stageOrder, type Stage } from "@/lib/orders";
@@ -20,7 +21,12 @@ export const Route = createFileRoute("/management/orders")({ component: OrderMan
 
 function OrderManagement() {
   const { dir, t } = useI18n();
+  const { state, action } = useQworxState();
   const [stages, setStages] = useState<StageOverrides>({});
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskStage, setTaskStage] = useState<Stage>("carcass");
+  const [taskPay, setTaskPay] = useState("");
+  const [taskError, setTaskError] = useState("");
 
   useEffect(() => setStages(readStages()), []);
   useEffect(() => {
@@ -33,6 +39,22 @@ function OrderManagement() {
 
   const setStage = (id: string, stage: Stage) =>
     setStages((current) => ({ ...current, [id]: stage }));
+  const addTask = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTaskError("");
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "createTask",
+          data: { title: taskTitle, stage: taskStage, payDzd: Number(taskPay) },
+        },
+      });
+      setTaskTitle("");
+      setTaskPay("");
+    } catch {
+      setTaskError("تعذر إضافة القطعة. تأكد من إدخال أجر صحيح.");
+    }
+  };
 
   return (
     <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">
@@ -44,10 +66,34 @@ function OrderManagement() {
       </Link>
       <h1 className="mt-6 text-2xl font-extrabold text-foreground">إدارة الطلبات وتتبعها</h1>
       <p className="mt-1 text-sm text-muted-foreground">غيّر المرحلة أو تراجع خطوة عند الحاجة.</p>
+      <form onSubmit={addTask} className="mt-5 space-y-2 rounded-2xl bg-card p-4 shadow-sm">
+        <h2 className="font-bold text-foreground">إضافة قطعة إلى سوق العمل</h2>
+        <input required maxLength={140} value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="اسم القطعة" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm" />
+        <div className="flex gap-2">
+          <select value={taskStage} onChange={(event) => setTaskStage(event.target.value as Stage)} className="h-10 flex-1 rounded-xl border border-border bg-background px-2 text-xs">
+            {stageOrder.map((stage) => <option key={stage} value={stage}>{t(stageKey[stage])}</option>)}
+          </select>
+          <input required type="number" min="0" step="100" value={taskPay} onChange={(event) => setTaskPay(event.target.value)} placeholder="الأجر بالدج" className="h-10 w-32 rounded-xl border border-border bg-background px-3 text-xs" />
+        </div>
+        {taskError && <p role="alert" className="text-xs text-destructive">{taskError}</p>}
+        <button disabled={action.isPending} className="w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background">إضافة للمتاح</button>
+      </form>
+      {state?.tasks?.length ? (
+        <section className="mt-5 space-y-2">
+          <h2 className="font-bold text-foreground">قطع سوق العمل</h2>
+          {state.tasks.map((task) => (
+            <article key={task.id} className="rounded-2xl bg-card p-4 shadow-sm">
+              <div className="flex justify-between gap-2"><strong>{task.title}</strong><span className="text-xs">{task.status === "completed" ? "منجزة ✔" : task.status === "inProgress" ? "قيد الإنجاز" : "متاحة"}</span></div>
+              <p className="mt-1 text-xs text-muted-foreground">{t(stageKey[task.stage as Stage])} · {new Intl.NumberFormat("fr-DZ").format(task.payDzd)} دج</p>
+            </article>
+          ))}
+        </section>
+      ) : null}
       <section className="mt-6 space-y-4">
         {orders.map((order) => {
           const stage = stages[order.id] ?? order.stage;
           const index = stageOrder.indexOf(stage);
+          const previousStage = stageOrder[index - 1];
           return (
             <article key={order.id} className="rounded-2xl bg-card p-4 shadow-sm">
               <header className="flex items-start justify-between gap-3">
@@ -97,8 +143,8 @@ function OrderManagement() {
                 </label>
                 <button
                   type="button"
-                  disabled={index <= 0}
-                  onClick={() => setStage(order.id, stageOrder[index - 1])}
+                  disabled={index <= 0 || !previousStage}
+                  onClick={() => previousStage && setStage(order.id, previousStage)}
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Undo2 className="size-4" /> تراجع للحالة السابقة

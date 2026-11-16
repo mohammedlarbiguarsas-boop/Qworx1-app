@@ -1,12 +1,27 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Boxes, ClipboardList, Users } from "lucide-react";
+import { ArrowRight, Boxes, ClipboardList, Link2, Users, X } from "lucide-react";
+import { useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 
 import { useI18n } from "@/lib/i18n";
+import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/management/")({ component: ManagementDashboard });
 
 function ManagementDashboard() {
   const { dir } = useI18n();
+  const { state, action, isLoading } = useQworxState();
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [inviteError, setInviteError] = useState("");
+  const createInvite = async () => {
+    try {
+      const response = await action.mutateAsync({ data: { action: "createInvite", data: {} } });
+      const token = response.result?.["token"];
+      if (typeof token === "string") setInviteUrl(`${window.location.origin}/artisan/join?token=${token}`);
+    } catch {
+      setInviteError("تعذر إنشاء رمز الانضمام. تأكد من إعداد الورشة.");
+    }
+  };
   const links = [
     {
       to: "/management/workers" as const,
@@ -61,6 +76,35 @@ function ManagementDashboard() {
             <span className="mt-1 block text-xs">قريباً</span>
           </span>
         </div>
+      </section>
+      <section className="mt-5 rounded-2xl border border-border bg-card p-4">
+        <h2 className="font-bold text-foreground">دعوة عامل عبر QR</h2>
+        <p className="mt-1 text-xs text-muted-foreground">ينتهي الرمز خلال 24 ساعة ويُستخدم لعامل واحد.</p>
+        <button type="button" onClick={createInvite} disabled={action.isPending} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-foreground px-4 py-3 text-sm font-bold text-background">
+          <Link2 className="size-4" />{action.isPending ? "جارٍ الإنشاء…" : "إنشاء رمز انضمام"}
+        </button>
+        {inviteError && <p role="alert" className="mt-2 text-xs text-destructive">{inviteError}</p>}
+        {inviteUrl && (
+          <div className="relative mt-4 grid justify-items-center gap-3 rounded-xl bg-white p-4">
+            <button aria-label="إغلاق رمز الدعوة" onClick={() => setInviteUrl("")} className="absolute end-2 top-2 rounded-full p-1 text-gray-500"><X className="size-4" /></button>
+            <QRCodeSVG value={inviteUrl} size={180} />
+            <p className="break-all text-center text-[10px] text-gray-600">{inviteUrl}</p>
+          </div>
+        )}
+      </section>
+      <section className="mt-5 rounded-2xl bg-card p-4">
+        <h2 className="font-bold text-foreground">عمال الورشة</h2>
+        {isLoading ? <p className="mt-3 text-sm text-muted-foreground">جارٍ التحميل…</p> :
+          state?.relations?.length ? (
+            <div className="mt-3 divide-y divide-border">
+              {state.relations.flatMap(({ profile, membership }) => profile ? (
+                [<Link key={profile.id} to="/artisan/workers/$workerId" params={{ workerId: profile.id }} className="flex items-center justify-between py-3">
+                  <span className="font-semibold text-foreground">{profile.name}</span>
+                  <span className="text-xs text-muted-foreground">{new Date(membership.joinedAt).toLocaleDateString()}</span>
+                </Link>]
+              ) : [])}
+            </div>
+          ) : <p className="mt-2 text-sm text-muted-foreground">لا يوجد عمال مرتبطون بعد.</p>}
       </section>
     </main>
   );

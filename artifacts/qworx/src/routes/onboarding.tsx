@@ -1,7 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { SignInButton, SignUpButton, useAuth, useUser } from "@clerk/react";
+import { useEffect, useState } from "react";
 
 import { ProfessionCards } from "@/components/ProfessionCards";
 import { useI18n } from "@/lib/i18n";
+import type { Profession } from "@/lib/profession";
+import { useQworxAction } from "@workspace/api-client-react";
+import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/onboarding")({
   head: () => ({
@@ -27,6 +32,42 @@ export const Route = createFileRoute("/onboarding")({
 function OnboardingScreen() {
   const { t, dir } = useI18n();
   const navigate = useNavigate();
+  const { user } = useUser();
+  const { isSignedIn } = useAuth();
+  const { state, isLoading } = useQworxState();
+  const saveProfile = useQworxAction();
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (isLoading) return;
+    if (state?.profile?.role === "workshopOwner") navigate({ to: "/management" });
+    if (state?.profile?.role === "worker") navigate({ to: "/artisan" });
+  }, [isLoading, navigate, state?.profile?.role]);
+  const selectProfession = async (profession: Profession) => {
+    if (profession !== "workshopOwner" && profession !== "worker") {
+      if (profession === "supplier") navigate({ to: "/suppliers/$supplierId", params: { supplierId: "messaoud" } });
+      else navigate({ to: "/" });
+      return;
+    }
+    setSaving(true);
+    setError("");
+    const name = user?.fullName || user?.username || user?.primaryEmailAddress?.emailAddress?.split("@")[0] || "Qworx User";
+    try {
+      await saveProfile.mutateAsync({
+        data: { action: "saveProfile", data: { role: profession, name } },
+      });
+      if (profession === "workshopOwner") {
+        await saveProfile.mutateAsync({ data: { action: "createWorkshop", data: { name } } });
+        navigate({ to: "/management" });
+      } else {
+        navigate({ to: "/artisan/specialty" });
+      }
+    } catch {
+      setError("تعذر حفظ الحساب. تحقق من الاتصال ثم حاول مجدداً.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div dir={dir} className="min-h-screen bg-background">
@@ -38,15 +79,23 @@ function OnboardingScreen() {
           {t("onboarding.subtitle")}
         </p>
 
-        <div className="mt-8">
-          <ProfessionCards
-            onSelect={(profession) => {
-              if (profession === "worker") navigate({ to: "/artisan/specialty" });
-              else if (profession === "supplier") navigate({ to: "/suppliers/$supplierId", params: { supplierId: "messaoud" } });
-              else navigate({ to: "/" });
-            }}
-          />
-        </div>
+        {!isSignedIn && (
+          <div className="mt-8 space-y-3">
+            <SignUpButton mode="modal">
+              <button className="w-full rounded-2xl bg-foreground px-5 py-4 text-sm font-bold text-background">إنشاء حساب للمتابعة</button>
+            </SignUpButton>
+            <SignInButton mode="modal">
+              <button className="w-full rounded-2xl border border-border bg-card px-5 py-4 text-sm font-bold text-foreground">لدي حساب بالفعل</button>
+            </SignInButton>
+          </div>
+        )}
+        {isSignedIn && (
+          <div className="mt-8">
+            <ProfessionCards onSelect={selectProfession} />
+            {saving && <p role="status" className="mt-3 text-center text-sm text-muted-foreground">جارٍ حفظ الحساب…</p>}
+            {error && <p role="alert" className="mt-3 text-center text-sm text-destructive">{error}</p>}
+          </div>
+        )}
       </main>
     </div>
   );

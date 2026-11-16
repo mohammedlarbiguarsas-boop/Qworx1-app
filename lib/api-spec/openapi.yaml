@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: qworx
+    description: Worker profiles, workshop membership, work and accounting
 paths:
   /healthz:
     get:
@@ -24,6 +26,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /qworx/state:
+    get:
+      operationId: getQworxState
+      tags: [qworx]
+      summary: Read the signed-in user's Qworx state
+      parameters:
+        - name: profileId
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: User or public worker profile state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QworxState" }
+        "401": { description: Authentication required }
+    post:
+      operationId: qworxAction
+      tags: [qworx]
+      summary: Perform one validated Qworx workflow action
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QworxAction" }
+      responses:
+        "200":
+          description: Action completed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QworxActionResult" }
+        "400": { description: Invalid action }
+        "401": { description: Authentication required }
+        "404": { description: Resource not found }
+        "409": { description: Resource is no longer available }
 components:
   schemas:
     HealthStatus:
@@ -33,4 +71,25 @@ components:
           type: string
       required:
         - status
+    QworxAction:
+      type: object
+      required: [action, data]
+      properties:
+        action:
+          type: string
+          enum: [saveProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, settlePayroll]
+        data:
+          type: object
+          additionalProperties: true
+    QworxActionResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        result:
+          type: object
+          additionalProperties: true
+    QworxState:
+      type: object
+      additionalProperties: true
 

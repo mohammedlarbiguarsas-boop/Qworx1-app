@@ -1,9 +1,11 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useClerk } from "@clerk/react";
 import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
   BriefcaseBusiness,
+  Boxes,
   Check,
   ChevronRight,
   Clock3,
@@ -43,6 +45,8 @@ import {
 } from "@/lib/artisan";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
+import { useQworxState } from "@/lib/qworx";
+import workSampleVideo from "@/assets/work-sample-loop.mp4";
 
 function Surface({
   children,
@@ -99,7 +103,7 @@ export function ArtisanHeader({
   );
 }
 
-export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "opportunities" | "connections" }) {
+export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "opportunities" | "connections" | "market" }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const items = [
@@ -107,6 +111,7 @@ export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "
     { id: "profile" as const, to: "/artisan/profile", icon: UserRound, label: t("artisan.nav.profile") },
     { id: "work" as const, to: "/artisan/work", icon: BriefcaseBusiness, label: t("artisan.nav.work") },
     { id: "opportunities" as const, to: "/artisan/opportunities", icon: BriefcaseBusiness, label: t("artisan.nav.opportunities") },
+    { id: "market" as const, to: "/artisan/market", icon: Boxes, label: "سوق العمل" },
     { id: "connections" as const, to: "/artisan/connections", icon: UsersRound, label: t("artisan.nav.connections") },
   ];
   return (
@@ -142,10 +147,27 @@ function SpecialtyPill({ specialty }: { specialty: ArtisanSpecialty }) {
 export function ArtisanSpecialtyScreen() {
   const { t, dir } = useI18n();
   const navigate = useNavigate();
+  const { action } = useQworxState();
   const [selected, setSelected] = useState<ArtisanSpecialty[]>(() => readSpecialties());
 
   const toggle = (id: ArtisanSpecialty) => {
     setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  };
+  const save = async () => {
+    if (!selected.length) return;
+    const profile = readArtisanProfile();
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "saveProfile",
+          data: { role: "worker", name: profile.name, bio: profile.description, city: profile.city, specialties: selected },
+        },
+      });
+      saveSpecialties(selected);
+      navigate({ to: "/artisan" });
+    } catch {
+      /* Keep the user on the form so they can retry when connected. */
+    }
   };
 
   return (
@@ -190,14 +212,10 @@ export function ArtisanSpecialtyScreen() {
             type="button"
             disabled={selected.length === 0}
             data-testid="button-specialty-continue"
-            onClick={() => {
-              if (!selected.length) return;
-              saveSpecialties(selected);
-              navigate({ to: "/artisan" });
-            }}
+            onClick={() => void save()}
             className="inline-flex items-center gap-2 rounded-full bg-foreground px-5 py-3 text-[13px] font-bold text-background transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {t("artisan.specialty.continue")}
+            {action.isPending ? "جارٍ الحفظ…" : t("artisan.specialty.continue")}
             <ArrowRight className="size-4 rtl:rotate-180" />
           </button>
         </div>
@@ -323,10 +341,13 @@ export function ArtisanHomeScreen() {
 export function ArtisanProfileScreen() {
   const { t, dir } = useI18n();
   const { clearProfession } = useProfession();
+  const { signOut } = useClerk();
+  const { action } = useQworxState();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<ArtisanProfile>(() => readArtisanProfile());
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [profileError, setProfileError] = useState("");
   const [specialties] = useState<ArtisanSpecialty[]>(() => readSpecialties());
   const visibleProfile = {
     ...(specialties.length ? { ...profile, specialties } : profile),
@@ -342,6 +363,29 @@ export function ArtisanProfileScreen() {
   }, [saved]);
 
   const update = (field: keyof ArtisanProfile, value: string) => setProfile((current) => ({ ...current, [field]: value }));
+  const saveCloudProfile = async () => {
+    const next = { ...profile, city: visibleProfile.city, description: visibleProfile.description, specialties: visibleProfile.specialties };
+    try {
+      await action.mutateAsync({
+        data: { action: "saveProfile", data: { role: "worker", name: next.name, bio: next.description, city: next.city, specialties: next.specialties } },
+      });
+      saveArtisanProfile(next);
+      setEditing(false);
+      setSaved(true);
+      setProfileError("");
+    } catch {
+      setProfileError("تعذر حفظ الملف السحابي. حاول مجدداً.");
+    }
+  };
+  const publishWork = async (item: (typeof portfolioItems)[number]) => {
+    try {
+          await action.mutateAsync({
+        data: { action: "publishPost", data: { caption: t(item.descriptionKey), mediaUrl: item.media === "video" ? workSampleVideo : item.image, mediaType: item.media } },
+      });
+    } catch {
+      setProfileError("تعذر نشر العمل. تحقق من تسجيل الدخول.");
+    }
+  };
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
       <main className="mx-auto max-w-md">
@@ -381,7 +425,8 @@ export function ArtisanProfileScreen() {
                 </button>
               </div>
             </div>
-            {editing ? <button type="button" onClick={() => { saveArtisanProfile({ ...profile, city: visibleProfile.city, description: visibleProfile.description, specialties: visibleProfile.specialties }); setEditing(false); setSaved(true); }} data-testid="button-save-artisan-profile" className="mt-4 w-full rounded-2xl bg-foreground px-4 py-3 text-[13px] font-bold text-background">{t("artisan.profile.save")}</button> : null}
+            {editing ? <button type="button" disabled={action.isPending} onClick={() => void saveCloudProfile()} data-testid="button-save-artisan-profile" className="mt-4 w-full rounded-2xl bg-foreground px-4 py-3 text-[13px] font-bold text-background disabled:opacity-50">{action.isPending ? "جارٍ الحفظ…" : t("artisan.profile.save")}</button> : null}
+            {profileError && <p role="alert" className="mt-3 text-center text-xs text-destructive">{profileError}</p>}
             {saved ? <p className="mt-3 text-center text-[12px] font-bold text-foreground">{t("artisan.profile.saved")}</p> : null}
           </Surface>
 
@@ -415,6 +460,7 @@ export function ArtisanProfileScreen() {
                   <div className="min-w-0 py-1">
                     <h3 className="text-[13px] font-extrabold text-foreground">{t(item.titleKey)}</h3>
                     <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted-foreground">{t(item.descriptionKey)}</p>
+                    <button type="button" onClick={() => void publishWork(item)} disabled={action.isPending} className="mt-2 text-[11px] font-bold text-primary disabled:opacity-50">نشر على الجدار</button>
                   </div>
                 </Surface>
               ))}
@@ -423,8 +469,7 @@ export function ArtisanProfileScreen() {
           <button
             type="button"
             onClick={() => {
-              clearProfession();
-              navigate({ to: "/onboarding" });
+              void signOut({ redirectUrl: "/onboarding" }).then(clearProfession);
             }}
             data-testid="button-artisan-logout"
             className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-start text-[13px] font-bold text-foreground"
@@ -508,9 +553,14 @@ function OpportunityCard({ id, image, workshopKey, specialtyKey, locationKey, du
 export function ArtisanOpportunitiesScreen() {
   const { t, dir } = useI18n();
   const navigate = useNavigate();
+  const { state: cloudState } = useQworxState();
   const [specialtyFilter, setSpecialtyFilter] = useState<ArtisanSpecialty | "all">("all");
   const [cityFilter, setCityFilter] = useState<"all" | "setif" | "bba" | "algiers">("all");
-  const [appliedIds] = useState<string[]>(() => readAppliedOpportunities());
+  const [localAppliedIds] = useState<string[]>(() => readAppliedOpportunities());
+  const appliedIds = new Set([
+    ...localAppliedIds,
+    ...(cloudState?.applications ?? []).map((application) => application.opportunityId),
+  ]);
   const [contactedId, setContactedId] = useState<string | null>(null);
   const filteredOpportunities = opportunities.filter((opportunity) =>
     (specialtyFilter === "all" || opportunity.specialty === specialtyFilter) &&
@@ -552,7 +602,11 @@ export function ArtisanOpportunitiesScreen() {
             </div>
           </section>
           <div className="mt-5 space-y-3.5">
-            {filteredOpportunities.length > 0 ? filteredOpportunities.map((opportunity) => <OpportunityCard key={opportunity.id} {...opportunity} applied={appliedIds.includes(opportunity.id)} contacted={contactedId === opportunity.id} onApply={(id) => void navigate({ to: "/artisan/opportunities/$opportunityId/apply", params: { opportunityId: id } })} onContact={setContactedId} />) : (
+            {filteredOpportunities.length > 0 ? filteredOpportunities.map((opportunity) => <OpportunityCard key={opportunity.id} {...opportunity} applied={appliedIds.has(opportunity.id)} contacted={contactedId === opportunity.id} onApply={(id) => void navigate({ to: "/artisan/opportunities/$opportunityId/apply", params: { opportunityId: id } })} onContact={(id) => {
+              setContactedId(id);
+              const phone = opportunities.find((item) => item.id === id)?.phone;
+              if (phone) window.location.href = `tel:${phone}`;
+            }} />) : (
               <Surface className="px-5 py-8 text-center">
                 <p className="text-[13px] font-extrabold text-foreground">{t("artisan.opportunities.noResults")}</p>
                 <p className="mt-1.5 text-[12px] text-muted-foreground">{t("artisan.opportunities.noResultsText")}</p>
@@ -620,7 +674,10 @@ export function ArtisanOpportunityDetailsScreen({ opportunityId }: { opportunity
                 <Link to="/artisan/opportunities/$opportunityId/apply" params={{ opportunityId }} data-testid="link-apply-opportunity-details" className="flex items-center justify-center gap-2 rounded-2xl bg-foreground px-3 py-3 text-[12px] font-extrabold text-background">
                   {t("artisan.opportunities.apply")}
                 </Link>
-                <button type="button" onClick={() => setContacted(true)} data-testid="button-contact-opportunity-details" className="flex items-center justify-center gap-2 rounded-2xl border border-border px-3 py-3 text-[12px] font-extrabold text-foreground">
+                <button type="button" onClick={() => {
+                  setContacted(true);
+                  window.location.href = `tel:${opportunity.phone}`;
+                }} data-testid="button-contact-opportunity-details" className="flex items-center justify-center gap-2 rounded-2xl border border-border px-3 py-3 text-[12px] font-extrabold text-foreground">
                   <MessageCircle className="size-3.5" />{t("artisan.opportunities.contact")}
                 </button>
               </div>
@@ -636,6 +693,7 @@ export function ArtisanOpportunityDetailsScreen({ opportunityId }: { opportunity
 
 export function ArtisanOpportunityApplicationScreen({ opportunityId }: { opportunityId: string }) {
   const { t, dir } = useI18n();
+  const { action } = useQworxState();
   const [applicantName, setApplicantName] = useState(() => readArtisanProfile().name);
   const [applicantSpecialty, setApplicantSpecialty] = useState<ArtisanSpecialty>(() => {
     const profile = readArtisanProfile();
@@ -644,6 +702,7 @@ export function ArtisanOpportunityApplicationScreen({ opportunityId }: { opportu
   const [message, setMessage] = useState("");
   const [workSampleId, setWorkSampleId] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const opportunity = opportunities.find((item) => item.id === opportunityId);
   const selectedWorkSample = portfolioItems.find((work) => work.id === workSampleId);
 
@@ -661,11 +720,22 @@ export function ArtisanOpportunityApplicationScreen({ opportunityId }: { opportu
     );
   }
 
-  const submitApplication = (event: React.FormEvent<HTMLFormElement>) => {
+  const submitApplication = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const applied = readAppliedOpportunities();
-    if (!applied.includes(opportunityId)) saveAppliedOpportunities([...applied, opportunityId]);
-    setSubmitted(true);
+    setSubmitError("");
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "apply",
+          data: { opportunityId, applicantName, specialty: applicantSpecialty, message },
+        },
+      });
+      const applied = readAppliedOpportunities();
+      if (!applied.includes(opportunityId)) saveAppliedOpportunities([...applied, opportunityId]);
+      setSubmitted(true);
+    } catch {
+      setSubmitError("تعذر إرسال الطلب. تأكد من تسجيل الدخول والاتصال.");
+    }
   };
 
   return (
@@ -726,8 +796,9 @@ export function ArtisanOpportunityApplicationScreen({ opportunityId }: { opportu
                   {selectedWorkSample && <p className="text-[11px] leading-relaxed text-muted-foreground">{t(selectedWorkSample.descriptionKey)}</p>}
                 </label>
                 <button type="submit" data-testid="button-send-application" className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3.5 text-[12px] font-extrabold text-background">
-                  {t("artisan.opportunities.sendApplication")}
+                  {action.isPending ? "جارٍ الإرسال…" : t("artisan.opportunities.sendApplication")}
                 </button>
+                {submitError && <p role="alert" className="text-center text-xs text-destructive">{submitError}</p>}
                 <p className="text-center text-[10.5px] leading-relaxed text-muted-foreground">{t("artisan.opportunities.applyConfirmation")}</p>
               </form>
             </Surface>
