@@ -1,16 +1,18 @@
 import { Bell, CheckCheck, X } from "lucide-react";
 import { useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
 
 import { useQworxNotifications, useQworxState } from "@/lib/qworx";
 
 export function NotificationBell() {
+  const pathname = useRouterState({ select: (router) => router.location.pathname });
   const { state } = useQworxState();
   const { notifications, action, isLoading } = useQworxNotifications();
   const [open, setOpen] = useState(false);
   const role = state?.profile?.role;
   const unread = notifications.filter((item) => !item.readAt).length;
 
-  if (role !== "worker" && role !== "workshopOwner") return null;
+  if (pathname === "/profile" || (role !== "worker" && role !== "workshopOwner")) return null;
 
   const showNotifications = () => {
     setOpen((current) => !current);
