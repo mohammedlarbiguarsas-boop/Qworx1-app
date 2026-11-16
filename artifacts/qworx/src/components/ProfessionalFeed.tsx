@@ -40,6 +40,34 @@ const contextIcon: Record<ContextAction, typeof Box> = {
   viewProducts: Sofa,
 };
 const SAVED_POSTS_KEY = "qworx.saved.posts.v1";
+export type FeedFilter = "all" | "workshops" | "partnerships" | "materials";
+
+export function FeedQuickFilters({
+  value,
+  onChange,
+}: {
+  value: FeedFilter;
+  onChange: (value: FeedFilter) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex gap-2 overflow-x-auto py-2" aria-label={t("feed.quickFilters")}>
+      {(["all", "workshops", "partnerships", "materials"] as const).map((filter) => (
+        <button
+          key={filter}
+          type="button"
+          onClick={() => onChange(filter)}
+          aria-pressed={value === filter}
+          className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-semibold ${
+            value === filter ? "bg-foreground text-background" : "bg-surface text-secondary-foreground"
+          }`}
+        >
+          {t(`feed.filter.${filter}` as const)}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsPost?: boolean }) {
   const { t, formatDate, locale } = useI18n();
@@ -295,15 +323,14 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
 
 export function ProfessionalFeed({
   hideTitle = false,
-  supplierFeed = false,
+  feedFilter,
 }: {
   hideTitle?: boolean;
-  supplierFeed?: boolean;
+  feedFilter?: FeedFilter;
 }) {
   const { t } = useI18n();
   const { profession } = useProfession();
   const { posts: localSupplierPosts } = useSupplierPosts();
-  const [feedFilter, setFeedFilter] = useState<"all" | "workshops" | "partnerships" | "materials">("all");
 
   // Same feed for everyone — only the ordering is personalized.
   const allPosts = [...supplierPostsAsFeedPosts(localSupplierPosts), ...feedPosts];
@@ -313,7 +340,7 @@ export function ProfessionalFeed({
           feedPriority[profession].indexOf(a.role) - feedPriority[profession].indexOf(b.role),
       )
     : allPosts;
-  const posts = supplierFeed
+  const posts = feedFilter
     ? sortedPosts.filter((post) => {
         if (feedFilter === "workshops") return post.role === "workshop";
         if (feedFilter === "partnerships") return post.role === "worker" || post.role === "transporter";
@@ -325,23 +352,6 @@ export function ProfessionalFeed({
   return (
     <section className="mt-10">
       {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
-      {supplierFeed ? (
-        <div className="mb-4 flex gap-2 overflow-x-auto pb-1" aria-label={t("feed.quickFilters")}>
-          {(["all", "workshops", "partnerships", "materials"] as const).map((filter) => (
-            <button
-              key={filter}
-              type="button"
-              onClick={() => setFeedFilter(filter)}
-              aria-pressed={feedFilter === filter}
-              className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-semibold ${
-                feedFilter === filter ? "bg-foreground text-background" : "bg-surface text-secondary-foreground"
-              }`}
-            >
-              {t(`feed.filter.${filter}` as const)}
-            </button>
-          ))}
-        </div>
-      ) : null}
       <div className="mt-4 space-y-4">
         {posts.map((post) => (
           <PostCard key={post.id} post={post} />

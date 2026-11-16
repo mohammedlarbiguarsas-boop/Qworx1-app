@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { ProfessionalFeed } from "@/components/ProfessionalFeed";
+import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
 import { ArtisanWorkPortfolio } from "@/components/ArtisanWorkPortfolio";
 import {
   artisanAvatar,
@@ -253,6 +253,7 @@ function WorkPreview() {
 
 export function ArtisanHomeScreen() {
   const { t, dir } = useI18n();
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const [profile] = useState<ArtisanProfile>(() => readArtisanProfile());
   const [specialties] = useState<ArtisanSpecialty[]>(() => readSpecialties());
   const activeProfile = {
@@ -261,7 +262,11 @@ export function ArtisanHomeScreen() {
   };
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
-      <main className="mx-auto max-w-md px-5 pb-10 pt-10">
+      <main className="mx-auto max-w-md px-5 pb-10">
+        <div className="sticky top-0 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-5 shadow-sm">
+          <p className="text-[20px] font-extrabold text-foreground">Qworx</p>
+          <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
+        </div>
         <header className="flex items-start justify-between">
           <div>
             <p className="text-[10px] font-extrabold tracking-[0.18em] text-muted-foreground">{t("artisan.home.eyebrow")}</p>
@@ -306,7 +311,7 @@ export function ArtisanHomeScreen() {
             <h2 className="text-[17px] font-extrabold text-foreground">{t("artisan.home.feed")}</h2>
             <Heart className="size-[17px] text-muted-foreground" />
           </div>
-          <ProfessionalFeed />
+          <ProfessionalFeed feedFilter={feedFilter} />
         </section>
       </main>
       <ArtisanNav active="home" />

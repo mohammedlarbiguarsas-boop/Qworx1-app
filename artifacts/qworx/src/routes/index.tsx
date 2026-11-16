@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Bell,
   Search,
@@ -11,7 +11,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
-import { ProfessionalFeed } from "@/components/ProfessionalFeed";
+import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { orders, stageColor, stageKey, type Order, type Urgency } from "@/lib/orders";
@@ -89,6 +89,7 @@ function HomeScreen() {
   const { t, dir, formatDate } = useI18n();
   const { profession, ready: professionReady } = useProfession();
   const navigate = useNavigate();
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
 
   // Returning artisans can choose their account again from the existing selector.
   useEffect(() => {
@@ -99,14 +100,11 @@ function HomeScreen() {
   return (
     profession === "supplier" ? <SupplierHomeFeedScreen /> :
     <div dir={dir} className="min-h-screen bg-background">
-      <main className="mx-auto max-w-md px-5 pt-14 pb-32">
-        <header className="flex items-start justify-between">
-          <div>
-            <h1 className="text-[26px] font-extrabold text-foreground">Qworx</h1>
-            <p className="mt-1 text-[13px] font-medium text-muted-foreground">
-              {formatDate(new Date())}
-            </p>
-          </div>
+      <main className="mx-auto max-w-md px-5 pb-32">
+        <header className="sticky top-0 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-10 shadow-sm">
+          <h1 className="text-[26px] font-extrabold text-foreground">Qworx</h1>
+          <p className="mt-0.5 text-[13px] font-medium text-muted-foreground">{formatDate(new Date())}</p>
+          <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
         </header>
 
         <section className="mt-9">
@@ -133,7 +131,7 @@ function HomeScreen() {
           </span>
         </button>
 
-        <ProfessionalFeed hideTitle />
+        <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 border-t border-border bg-card/90 backdrop-blur-xl">
@@ -176,12 +174,16 @@ function HomeScreen() {
 
 function SupplierHomeFeedScreen() {
   const { dir, t } = useI18n();
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   return (
     <div dir={dir} className="min-h-screen bg-background">
-      <main className="mx-auto max-w-md px-5 pb-28 pt-12">
-        <h1 className="text-[24px] font-extrabold text-foreground">Qworx</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground">{t("feed.title")}</p>
-        <ProfessionalFeed hideTitle supplierFeed />
+      <main className="mx-auto max-w-md px-5 pb-28">
+        <header className="sticky top-0 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-10 shadow-sm">
+          <h1 className="text-[24px] font-extrabold text-foreground">Qworx</h1>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{t("feed.title")}</p>
+          <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
+        </header>
+        <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>
       <nav className="fixed inset-x-0 bottom-0 border-t border-border bg-card/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-md items-center justify-between px-8 pb-6 pt-3">
@@ -193,7 +195,7 @@ function SupplierHomeFeedScreen() {
             <Heart className="size-[19px]" />
             <span className="text-[10px] font-semibold">{t("nav.favorites")}</span>
           </Link>
-          <Link to="/profile" aria-label={t("nav.profile")} className="flex flex-col items-center gap-1 text-muted-foreground">
+          <Link to="/suppliers/$supplierId" params={{ supplierId: "messaoud" }} aria-label={t("nav.profile")} className="flex flex-col items-center gap-1 text-muted-foreground">
             <User className="size-[19px]" />
             <span className="text-[10px] font-semibold">{t("nav.profile")}</span>
           </Link>

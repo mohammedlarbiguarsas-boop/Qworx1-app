@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   MapPin,
   MessageCircle,
+  Settings,
   Star,
 } from "lucide-react";
 
@@ -168,14 +169,25 @@ function SupplierProfile() {
   return (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-20 pt-12 md:max-w-3xl lg:max-w-5xl">
-        <Link
-          to="/"
-          aria-label={t("common.back")}
-          className="inline-flex size-10 items-center justify-center rounded-full bg-card"
-          style={{ boxShadow: "var(--shadow-soft)" }}
-        >
-          <ChevronLeft className="size-[18px] text-foreground rtl:rotate-180" />
-        </Link>
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            aria-label={t("common.back")}
+            className="inline-flex size-10 items-center justify-center rounded-full bg-card"
+            style={{ boxShadow: "var(--shadow-soft)" }}
+          >
+            <ChevronLeft className="size-[18px] text-foreground rtl:rotate-180" />
+          </Link>
+          <Link
+            to="/profile"
+            aria-label={t("profile.settings")}
+            title={t("profile.settings")}
+            className="inline-flex size-10 items-center justify-center rounded-full bg-card text-foreground"
+            style={{ boxShadow: "var(--shadow-soft)" }}
+          >
+            <Settings className="size-[17px]" />
+          </Link>
+        </div>
 
         <header className="mt-5 overflow-hidden rounded-3xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
           <div className="h-32 overflow-hidden bg-surface sm:h-44">
