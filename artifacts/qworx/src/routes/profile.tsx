@@ -228,7 +228,7 @@ export const Route = createFileRoute("/profile")({
 });
 
 function ProfileScreen() {
-  const { t, dir } = useI18n();
+  const { t } = useI18n();
   const { profession } = useProfession();
   const navigate = useNavigate();
   const current = professions.find((p) => p.id === profession);
@@ -268,30 +268,5 @@ function ProfileScreen() {
     );
   }
 
-  return (
-    <div className="min-h-screen bg-background pb-16">
-      <div className="mx-auto max-w-md">
-        <header className="flex items-center justify-between px-6 pb-4 pt-8">
-          <div className="flex items-center gap-3">
-            <Link to="/" aria-label={t("common.back")} className="flex size-9 items-center justify-center rounded-full border border-border text-foreground">
-              <span className="text-lg leading-none">{dir === "rtl" ? "→" : "←"}</span>
-            </Link>
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">{t("profile.title")}</h1>
-          </div>
-          <Link to="/settings" aria-label={t("profile.settings")} title={t("profile.settings")} className="flex size-10 items-center justify-center rounded-full border border-border text-foreground">
-            <Settings className="size-[18px]" />
-          </Link>
-        </header>
-
-        <main className="space-y-6 px-6">
-          <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-            <p className="text-[17px] font-bold text-foreground">{t("workshop.name")}</p>
-            <p className="mt-1 text-[13px] text-muted-foreground">
-              {current ? `${current.emoji} ${t(current.titleKey)}` : t("profile.account")}
-            </p>
-          </section>
-        </main>
-      </div>
-    </div>
-  );
+  return <OwnerWorkshopProfile />;
 }
