@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Plus, Settings, Star, UserCog } from "lucide-react";
+import { ImagePlus, Plus, Settings, Star, UserCog, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { LanguageSelector, ScreenHeader } from "@/components/LanguageSelector";
@@ -139,6 +139,11 @@ function OwnerWorkshopProfile() {
               </p>
             </div>
           </section>
+
+          <Link to="/management" className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-[14px] font-bold text-primary-foreground shadow-sm">
+            <Wrench className="size-4" />
+            إدارة الورشة
+          </Link>
 
           <div className="mt-5 grid grid-cols-2 rounded-2xl bg-surface p-1">
             {(["posts", "gallery"] as const).map((item) => (

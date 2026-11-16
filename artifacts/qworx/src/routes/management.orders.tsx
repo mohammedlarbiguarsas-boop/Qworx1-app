@@ -1,0 +1,121 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Check, ChevronDown, Undo2 } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { useI18n } from "@/lib/i18n";
+import { orders, stageKey, stageOrder, type Stage } from "@/lib/orders";
+import { useProfession } from "@/lib/profession";
+
+const storageKey = "qworx.management.order-stages.v1";
+type StageOverrides = Record<string, Stage>;
+
+function readStages(): StageOverrides {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey) || "{}") as StageOverrides;
+  } catch {
+    return {};
+  }
+}
+
+export const Route = createFileRoute("/management/orders")({ component: OrderManagement });
+
+function OrderManagement() {
+  const { dir, t } = useI18n();
+  const { profession, ready } = useProfession();
+  const navigate = useNavigate();
+  const [stages, setStages] = useState<StageOverrides>({});
+
+  useEffect(() => {
+    if (ready && profession !== "workshopOwner") navigate({ to: "/profile" });
+  }, [navigate, profession, ready]);
+  useEffect(() => setStages(readStages()), []);
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(stages));
+    } catch {
+      /* Keep changes for this session. */
+    }
+  }, [stages]);
+
+  if (!ready || profession !== "workshopOwner") return null;
+
+  const setStage = (id: string, stage: Stage) =>
+    setStages((current) => ({ ...current, [id]: stage }));
+
+  return (
+    <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">
+      <Link
+        to="/management"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
+      >
+        <ArrowRight className="size-4 rtl:rotate-180" /> لوحة الإدارة
+      </Link>
+      <h1 className="mt-6 text-2xl font-extrabold text-foreground">إدارة الطلبات وتتبعها</h1>
+      <p className="mt-1 text-sm text-muted-foreground">غيّر المرحلة أو تراجع خطوة عند الحاجة.</p>
+      <section className="mt-6 space-y-4">
+        {orders.map((order) => {
+          const stage = stages[order.id] ?? order.stage;
+          const index = stageOrder.indexOf(stage);
+          return (
+            <article key={order.id} className="rounded-2xl bg-card p-4 shadow-sm">
+              <header className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-bold text-foreground">{order.sofa}</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {order.customer} · التسليم {order.deliveryDate}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
+                  {t(stageKey[stage])}
+                </span>
+              </header>
+              <ol className="mt-4 flex items-center gap-1 overflow-x-auto pb-1">
+                {stageOrder.map((item, i) => (
+                  <li key={item} className="flex shrink-0 items-center gap-1">
+                    <span
+                      className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-semibold ${i < index ? "bg-primary/10 text-primary" : i === index ? "bg-foreground text-background" : "bg-surface text-muted-foreground"}`}
+                    >
+                      {i < index && <Check className="size-3" />}
+                      {t(stageKey[item])}
+                    </span>
+                    {i < stageOrder.length - 1 && <span className="text-muted-foreground">›</span>}
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-3 text-xs text-muted-foreground">
+                العامل المسؤول:{" "}
+                <span className="font-semibold text-foreground">{order.worker}</span> ·{" "}
+                {t(order.workerSpecialityKey)}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <label className="relative flex flex-1 items-center rounded-xl border border-border bg-background">
+                  <span className="sr-only">تغيير المرحلة</span>
+                  <select
+                    value={stage}
+                    onChange={(event) => setStage(order.id, event.target.value as Stage)}
+                    className="h-11 w-full appearance-none bg-transparent px-3 text-xs font-semibold text-foreground"
+                  >
+                    {stageOrder.map((item) => (
+                      <option key={item} value={item}>
+                        {t(stageKey[item])}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute end-3 size-4 text-muted-foreground" />
+                </label>
+                <button
+                  type="button"
+                  disabled={index <= 0}
+                  onClick={() => setStage(order.id, stageOrder[index - 1])}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Undo2 className="size-4" /> تراجع للحالة السابقة
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    </main>
+  );
+}

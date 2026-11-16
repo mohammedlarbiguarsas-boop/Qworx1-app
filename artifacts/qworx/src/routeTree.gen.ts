@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ArtisanRouteImport } from './routes/artisan'
+import { Route as ManagementRouteImport } from './routes/management'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -20,6 +21,8 @@ import { Route as ArtisanOpportunitiesRouteImport } from './routes/artisan.oppor
 import { Route as ArtisanProfileRouteImport } from './routes/artisan.profile'
 import { Route as ArtisanSpecialtyRouteImport } from './routes/artisan.specialty'
 import { Route as ArtisanWorkRouteImport } from './routes/artisan.work'
+import { Route as ManagementOrdersRouteImport } from './routes/management.orders'
+import { Route as ManagementWorkersRouteImport } from './routes/management.workers'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
 import { Route as SuppliersSupplierIdRouteImport } from './routes/suppliers.$supplierId'
@@ -37,6 +40,11 @@ const IndexRoute = IndexRouteImport.update({
 const ArtisanRoute = ArtisanRouteImport.update({
   id: '/artisan',
   path: '/artisan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManagementRoute = ManagementRouteImport.update({
+  id: '/management',
+  path: '/management',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingRoute = OnboardingRouteImport.update({
@@ -83,6 +91,16 @@ const ArtisanWorkRoute = ArtisanWorkRouteImport.update({
   id: '/work',
   path: '/work',
   getParentRoute: () => ArtisanRoute,
+} as any)
+const ManagementOrdersRoute = ManagementOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => ManagementRoute,
+} as any)
+const ManagementWorkersRoute = ManagementWorkersRouteImport.update({
+  id: '/workers',
+  path: '/workers',
+  getParentRoute: () => ManagementRoute,
 } as any)
 const OrdersOrderIdRoute = OrdersOrderIdRouteImport.update({
   id: '/orders/$orderId',
@@ -132,6 +150,7 @@ const ArtisanOpportunitiesOpportunityIdApplyRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/artisan': typeof ArtisanRouteWithChildren
+  '/management': typeof ManagementRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
@@ -140,6 +159,8 @@ export interface FileRoutesByFullPath {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
+  '/management/orders': typeof ManagementOrdersRoute
+  '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
@@ -152,6 +173,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/management': typeof ManagementRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
@@ -159,6 +181,8 @@ export interface FileRoutesByTo {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
+  '/management/orders': typeof ManagementOrdersRoute
+  '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
@@ -172,6 +196,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/artisan': typeof ArtisanRouteWithChildren
+  '/management': typeof ManagementRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/settings': typeof SettingsRoute
@@ -180,6 +205,8 @@ export interface FileRoutesById {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
+  '/management/orders': typeof ManagementOrdersRoute
+  '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
@@ -195,6 +222,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/artisan'
+    | '/management'
     | '/onboarding'
     | '/profile'
     | '/settings'
@@ -203,6 +231,8 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
+    | '/management/orders'
+    | '/management/workers'
     | '/orders/$orderId'
     | '/posts/$postId'
     | '/suppliers/$supplierId'
@@ -215,6 +245,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/management'
     | '/onboarding'
     | '/profile'
     | '/settings'
@@ -222,6 +253,8 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
+    | '/management/orders'
+    | '/management/workers'
     | '/orders/$orderId'
     | '/posts/$postId'
     | '/suppliers/$supplierId'
@@ -234,6 +267,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/artisan'
+    | '/management'
     | '/onboarding'
     | '/profile'
     | '/settings'
@@ -242,6 +276,8 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
+    | '/management/orders'
+    | '/management/workers'
     | '/orders/$orderId'
     | '/posts/$postId'
     | '/suppliers/$supplierId'
@@ -256,6 +292,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ArtisanRoute: typeof ArtisanRouteWithChildren
+  ManagementRoute: typeof ManagementRouteWithChildren
   OnboardingRoute: typeof OnboardingRoute
   ProfileRoute: typeof ProfileRoute
   SettingsRoute: typeof SettingsRoute
@@ -279,6 +316,13 @@ declare module '@tanstack/react-router' {
       path: '/artisan'
       fullPath: '/artisan'
       preLoaderRoute: typeof ArtisanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/management': {
+      id: '/management'
+      path: '/management'
+      fullPath: '/management'
+      preLoaderRoute: typeof ManagementRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding': {
@@ -343,6 +387,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/artisan/work'
       preLoaderRoute: typeof ArtisanWorkRouteImport
       parentRoute: typeof ArtisanRoute
+    }
+    '/management/orders': {
+      id: '/management/orders'
+      path: '/orders'
+      fullPath: '/management/orders'
+      preLoaderRoute: typeof ManagementOrdersRouteImport
+      parentRoute: typeof ManagementRoute
+    }
+    '/management/workers': {
+      id: '/management/workers'
+      path: '/workers'
+      fullPath: '/management/workers'
+      preLoaderRoute: typeof ManagementWorkersRouteImport
+      parentRoute: typeof ManagementRoute
     }
     '/orders/$orderId': {
       id: '/orders/$orderId'
@@ -456,9 +514,24 @@ const ArtisanRouteChildren: ArtisanRouteChildren = {
 const ArtisanRouteWithChildren =
   ArtisanRoute._addFileChildren(ArtisanRouteChildren)
 
+interface ManagementRouteChildren {
+  ManagementOrdersRoute: typeof ManagementOrdersRoute
+  ManagementWorkersRoute: typeof ManagementWorkersRoute
+}
+
+const ManagementRouteChildren: ManagementRouteChildren = {
+  ManagementOrdersRoute: ManagementOrdersRoute,
+  ManagementWorkersRoute: ManagementWorkersRoute,
+}
+
+const ManagementRouteWithChildren = ManagementRoute._addFileChildren(
+  ManagementRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ArtisanRoute: ArtisanRouteWithChildren,
+  ManagementRoute: ManagementRouteWithChildren,
   OnboardingRoute: OnboardingRoute,
   ProfileRoute: ProfileRoute,
   SettingsRoute: SettingsRoute,
