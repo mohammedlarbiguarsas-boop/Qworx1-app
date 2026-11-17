@@ -526,13 +526,61 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
   } else if (action === "addPostComment") {
     const postId = text(data.postId, 36);
     const body = text(data.body, 1000);
-    const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
-    if (!profile || !body || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
-      res.status(400).json({ error: "Valid post and comment required" });
+    const mediaUrl = text(data.mediaUrl, 2000);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
+      res.status(400).json({ error: "Valid post ID required" });
       return;
     }
-    const [comment] = await db.insert(qworxPostComments).values({ postId, userId, authorName: profile.name, body }).returning();
+    const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const [post] = await db.select({ id: qworxPosts.id }).from(qworxPosts).where(eq(qworxPosts.id, postId));
+    if (!profile || (!body && !mediaUrl) || (mediaUrl && !mediaUrl.startsWith("/objects/")) || !post ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
+      res.status(400).json({ error: "Valid post and comment content required" });
+      return;
+    }
+    const [comment] = await db.insert(qworxPostComments).values({
+      postId, userId, authorName: profile.name, authorAvatarUrl: profile.avatarUrl, body, mediaUrl: mediaUrl || null,
+    }).returning();
     result = { comment };
+  } else if (action === "editPostComment" || action === "deletePostComment") {
+    const commentId = text(data.commentId, 36);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(commentId)) {
+      res.status(400).json({ error: "Valid comment ID required" });
+      return;
+    }
+    const [comment] = await db.select().from(qworxPostComments).where(eq(qworxPostComments.id, commentId));
+    const [post] = comment
+      ? await db.select({ workerId: qworxPosts.workerId }).from(qworxPosts).where(eq(qworxPosts.id, comment.postId))
+      : [];
+    if (!comment || !post) {
+      res.status(404).json({ error: "Comment not found" });
+      return;
+    }
+    if (comment.userId !== userId && post.workerId !== userId) {
+      res.status(403).json({ error: "Only the commenter or post owner may manage this comment" });
+      return;
+    }
+    if (action === "editPostComment") {
+      const body = text(data.body, 1000);
+      if (!body && !comment.mediaUrl) {
+        res.status(400).json({ error: "A comment must contain text or an image" });
+        return;
+      }
+      const [updated] = await db.update(qworxPostComments).set({ body }).where(eq(qworxPostComments.id, commentId)).returning();
+      result = { comment: updated };
+    } else {
+      if (comment.mediaUrl?.startsWith("/objects/")) {
+        try {
+          await objectStorage.deleteObjectEntity(comment.mediaUrl);
+        } catch (error) {
+          req.log.error({ error }, "Failed to remove comment image from storage");
+          res.status(502).json({ error: "Could not remove comment image" });
+          return;
+        }
+      }
+      const [deleted] = await db.delete(qworxPostComments).where(eq(qworxPostComments.id, commentId)).returning();
+      result = { comment: deleted };
+    }
   } else if (action === "updatePost" || action === "deletePost" || action === "togglePostLike") {
     const postId = text(data.postId, 36);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {

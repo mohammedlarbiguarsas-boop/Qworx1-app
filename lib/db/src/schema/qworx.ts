@@ -95,7 +95,9 @@ export const qworxPostComments = pgTable("qworx_post_comments", {
   postId: uuid("post_id").notNull().references(() => qworxPosts.id, { onDelete: "cascade" }),
   userId: text("user_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
   authorName: text("author_name").notNull(),
+  authorAvatarUrl: text("author_avatar_url").notNull().default(""),
   body: text("body").notNull(),
+  mediaUrl: text("media_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
