@@ -14,6 +14,7 @@ import {
   qworxSupplierOffers,
   qworxSupplierDebts,
   qworxPosts,
+  qworxPostComments,
   qworxPostLikes,
   qworxProfiles,
   qworxReviews,
@@ -62,16 +63,28 @@ async function workshopForOwner(ownerId: string) {
 }
 
 async function postsForWorker(workerId: string, viewerId: string) {
-  return db.select({
+  const posts = await db.select({
     id: qworxPosts.id,
     workerId: qworxPosts.workerId,
+    authorName: sql<string>`coalesce(nullif(${qworxPosts.authorName}, ''), ${qworxProfiles.name})`,
+    authorRole: sql<string>`coalesce(nullif(${qworxPosts.authorRole}, ''), ${qworxProfiles.role})`,
+    authorSpecialties: qworxPosts.authorSpecialties,
+    authorAvatarUrl: sql<string>`coalesce(nullif(${qworxPosts.authorAvatarUrl}, ''), ${qworxProfiles.avatarUrl})`,
+    authorPhone: sql<string>`coalesce(nullif(${qworxPosts.authorPhone}, ''), ${qworxProfiles.phone})`,
+    authorCity: sql<string>`coalesce(nullif(${qworxPosts.authorCity}, ''), ${qworxProfiles.city})`,
     caption: qworxPosts.caption,
     mediaUrl: qworxPosts.mediaUrl,
     mediaType: qworxPosts.mediaType,
     createdAt: qworxPosts.createdAt,
     likeCount: sql<number>`(select count(*)::int from qworx_post_likes where post_id = ${qworxPosts.id})`,
     likedByMe: sql<boolean>`exists (select 1 from qworx_post_likes where post_id = ${qworxPosts.id} and user_id = ${viewerId})`,
-  }).from(qworxPosts).where(eq(qworxPosts.workerId, workerId)).orderBy(desc(qworxPosts.createdAt));
+  }).from(qworxPosts).innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxPosts.workerId))
+    .where(and(eq(qworxPosts.workerId, workerId), eq(qworxPosts.authorRole, "worker"))).orderBy(desc(qworxPosts.createdAt));
+  const ids = posts.map((post) => post.id);
+  const comments = ids.length
+    ? await db.select().from(qworxPostComments).where(inArray(qworxPostComments.postId, ids)).orderBy(desc(qworxPostComments.createdAt))
+    : [];
+  return posts.map((post) => ({ ...post, comments: comments.filter((comment) => comment.postId === post.id) }));
 }
 
 async function sharedPosts(viewerId: string) {
@@ -82,11 +95,12 @@ async function sharedPosts(viewerId: string) {
     mediaUrl: qworxPosts.mediaUrl,
     mediaType: qworxPosts.mediaType,
     createdAt: qworxPosts.createdAt,
-    authorName: qworxProfiles.name,
-    authorRole: qworxProfiles.role,
-    authorCity: qworxProfiles.city,
-    authorPhone: qworxProfiles.phone,
-    authorAvatarUrl: qworxProfiles.avatarUrl,
+    authorName: sql<string>`coalesce(nullif(${qworxPosts.authorName}, ''), ${qworxProfiles.name})`,
+    authorRole: sql<string>`coalesce(nullif(${qworxPosts.authorRole}, ''), ${qworxProfiles.role})`,
+    authorSpecialties: qworxPosts.authorSpecialties,
+    authorCity: sql<string>`coalesce(nullif(${qworxPosts.authorCity}, ''), ${qworxProfiles.city})`,
+    authorPhone: sql<string>`coalesce(nullif(${qworxPosts.authorPhone}, ''), ${qworxProfiles.phone})`,
+    authorAvatarUrl: sql<string>`coalesce(nullif(${qworxPosts.authorAvatarUrl}, ''), ${qworxProfiles.avatarUrl})`,
     likeCount: sql<number>`(select count(*)::int from qworx_post_likes where post_id = ${qworxPosts.id})`,
     likedByMe: sql<boolean>`exists (select 1 from qworx_post_likes where post_id = ${qworxPosts.id} and user_id = ${viewerId})`,
   }).from(qworxPosts)
@@ -102,14 +116,18 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   }
 
   const requestedProfile = text(req.query.profileId);
-  if (requestedProfile && requestedProfile !== userId) {
-    const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, requestedProfile));
-    if (!profile || profile.role !== "worker") {
+  if (requestedProfile) {
+    let [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, requestedProfile));
+    const workerPosts = await postsForWorker(requestedProfile, userId);
+    if (!profile || (profile.role !== "worker" && !workerPosts.length)) {
       res.status(404).json({ error: "Worker profile not found" });
       return;
     }
+    if (profile.role !== "worker" && workerPosts[0]) {
+      profile = { ...profile, role: "worker", name: workerPosts[0].authorName, specialties: workerPosts[0].authorSpecialties, avatarUrl: workerPosts[0].authorAvatarUrl, phone: workerPosts[0].authorPhone, city: workerPosts[0].authorCity };
+    }
     const [posts, reviews] = await Promise.all([
-      postsForWorker(requestedProfile, userId),
+      Promise.resolve(workerPosts),
       db.select().from(qworxReviews).where(eq(qworxReviews.workerId, requestedProfile)).orderBy(desc(qworxReviews.createdAt)),
     ]);
     const memberships = await db.select({ workshopId: qworxMemberships.workshopId, joinedAt: qworxMemberships.joinedAt })
@@ -123,7 +141,12 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   }
 
   const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
-  const feedPosts = await sharedPosts(userId);
+  const rawFeedPosts = await sharedPosts(userId);
+  const postIds = rawFeedPosts.map((post) => post.id);
+  const comments = postIds.length
+    ? await db.select().from(qworxPostComments).where(inArray(qworxPostComments.postId, postIds)).orderBy(desc(qworxPostComments.createdAt))
+    : [];
+  const feedPosts = rawFeedPosts.map((post) => ({ ...post, comments: comments.filter((comment) => comment.postId === post.id) }));
   const workshop = await workshopForOwner(userId);
   const workerDirectory = profile?.role === "workshopOwner"
     ? await db.select({ id: qworxProfiles.id, name: qworxProfiles.name })
@@ -489,8 +512,29 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "A profile and post text are required" });
       return;
     }
-    const [post] = await db.insert(qworxPosts).values({ workerId: userId, caption, mediaUrl, mediaType }).returning();
+    const [post] = await db.insert(qworxPosts).values({
+      workerId: userId,
+      authorName: profile.name,
+      authorRole: profile.role,
+      authorSpecialties: profile.specialties,
+      authorAvatarUrl: profile.avatarUrl,
+      authorPhone: profile.phone,
+      authorCity: profile.city,
+      caption,
+      mediaUrl,
+      mediaType,
+    }).returning();
     result = { post };
+  } else if (action === "addPostComment") {
+    const postId = text(data.postId, 36);
+    const body = text(data.body, 1000);
+    const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (!profile || !body || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
+      res.status(400).json({ error: "Valid post and comment required" });
+      return;
+    }
+    const [comment] = await db.insert(qworxPostComments).values({ postId, userId, authorName: profile.name, body }).returning();
+    result = { comment };
   } else if (action === "updatePost" || action === "deletePost" || action === "togglePostLike") {
     const postId = text(data.postId, 36);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {

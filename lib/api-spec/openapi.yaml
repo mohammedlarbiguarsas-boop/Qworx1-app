@@ -125,7 +125,7 @@ components:
       properties:
         action:
           type: string
-          enum: [saveProfile, editProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, updatePost, deletePost, togglePostLike, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, broadcastSupplierOffer]
+          enum: [saveProfile, editProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, updatePost, deletePost, togglePostLike, addPostComment, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, broadcastSupplierOffer]
         data:
           type: object
           additionalProperties: true

@@ -78,9 +78,24 @@ export const qworxApplications = pgTable("qworx_applications", {
 export const qworxPosts = pgTable("qworx_posts", {
   id: uuid("id").defaultRandom().primaryKey(),
   workerId: text("worker_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  authorName: text("author_name").notNull().default(""),
+  authorRole: text("author_role").notNull().default("worker"),
+  authorSpecialties: jsonb("author_specialties").$type<string[]>().notNull().default([]),
+  authorAvatarUrl: text("author_avatar_url").notNull().default(""),
+  authorPhone: text("author_phone").notNull().default(""),
+  authorCity: text("author_city").notNull().default(""),
   caption: text("caption").notNull().default(""),
   mediaUrl: text("media_url"),
   mediaType: text("media_type").notNull().default("photo"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const qworxPostComments = pgTable("qworx_post_comments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  postId: uuid("post_id").notNull().references(() => qworxPosts.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  authorName: text("author_name").notNull(),
+  body: text("body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

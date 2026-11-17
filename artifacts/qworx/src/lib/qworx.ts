@@ -95,12 +95,19 @@ export type QworxState = {
   posts?: Array<{
     id: string;
     workerId: string;
+    authorName: string;
+    authorRole: string;
+    authorSpecialties: string[];
+    authorAvatarUrl: string;
+    authorPhone: string;
+    authorCity: string;
     caption: string;
     mediaUrl: string | null;
     mediaType: string;
     createdAt: string;
     likeCount: number;
     likedByMe: boolean;
+    comments: Array<{ id: string; postId: string; userId: string; authorName: string; body: string; createdAt: string }>;
   }>;
   feedPosts?: Array<{
     id: string;
@@ -114,8 +121,10 @@ export type QworxState = {
     authorCity: string;
     authorPhone: string;
     authorAvatarUrl: string;
+    authorSpecialties: string[];
     likeCount: number;
     likedByMe: boolean;
+    comments: Array<{ id: string; postId: string; userId: string; authorName: string; body: string; createdAt: string }>;
   }>;
   reviews?: Array<{ id: string; rating: number; comment: string; reviewerId: string; createdAt: string }>;
   payroll?: QworxTask[];

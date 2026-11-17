@@ -7,7 +7,6 @@ import {
   Briefcase,
   Eye,
   Factory,
-  Heart,
   MapPin,
   Pin,
   Play,
@@ -20,7 +19,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 import { profileImageUrl } from "@/components/ProfileEditor";
-import { PostDeleteOptions } from "@/components/PostDeleteOptions";
+import { QworxPostCard } from "@/components/QworxPostCard";
 import {
   contextAction,
   contextActionKey,
@@ -367,40 +366,34 @@ export function ProfessionalFeed({
         return true;
       })
     : sortedPosts;
+  const likePost = (postId: string) => {
+    void action.mutateAsync({ data: { action: "togglePostLike", data: { postId } } });
+  };
+  const commentOnPost = async (postId: string, body: string) => {
+    await action.mutateAsync({ data: { action: "addPostComment", data: { postId, body } } });
+  };
+  const editPost = async (postId: string, caption: string) => {
+    await action.mutateAsync({ data: { action: "updatePost", data: { postId, caption } } });
+  };
+  const deletePost = (postId: string, mode: "image" | "text" | "all") => {
+    if (mode === "all" && !window.confirm("هل تريد حذف المنشور بالكامل؟")) return;
+    void action.mutateAsync({ data: { action: "deletePost", data: { postId, mode } } });
+  };
 
   return (
     <section className="mt-10">
       {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
       <div className="mt-4 space-y-4">
         {state?.feedPosts?.filter((post) => {
-          if (post.workerId === state?.profile?.id) return false;
+          if (post.workerId === state?.profile?.id && post.authorRole === state?.profile?.role) return false;
           if (!feedFilter || feedFilter === "all") return true;
           const role = post.authorRole === "workshopOwner" ? "workshop" : post.authorRole;
           if (feedFilter === "workshops") return role === "workshop";
           if (feedFilter === "partnerships") return role === "worker" || role === "transporter";
           return role === "supplier";
         }).map((post) => (
-          <article key={`cloud-${post.id}`} className="overflow-hidden rounded-3xl bg-card shadow-sm">
-            <div className="flex items-center gap-3 p-4">
-              <img src={profileImageUrl(post.authorAvatarUrl) || "/favicon.ico"} alt="" className="size-11 rounded-full object-cover" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold">{post.authorName}</p>
-                <p className="text-xs text-muted-foreground">{post.authorCity} · {new Date(post.createdAt).toLocaleString()}</p>
-              </div>
-              {post.workerId === state?.profile?.id ? <PostDeleteOptions hasImage={!!post.mediaUrl} hasText={!!post.caption.trim()} label="حذف المنشور" onDelete={(mode) => {
-                if (mode === "all" && !window.confirm("هل تريد حذف المنشور بالكامل؟")) return;
-                void action.mutateAsync({ data: { action: "deletePost", data: { postId: post.id, mode } } });
-              }} /> : null}
-            </div>
-            {post.mediaUrl ? <img src={profileImageUrl(post.mediaUrl)} alt="" className="max-h-[420px] w-full object-cover" /> : null}
-            {post.caption ? <p className="px-4 py-3 text-sm leading-relaxed">{post.caption}</p> : null}
-            <div className="flex items-center gap-2 border-t border-border p-3">
-              <button type="button" aria-pressed={post.likedByMe} onClick={() => void action.mutateAsync({ data: { action: "togglePostLike", data: { postId: post.id } } })} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold ${post.likedByMe ? "bg-rose-100 text-rose-700" : "bg-surface"}`}>
-                <Heart className={`size-4 ${post.likedByMe ? "fill-current" : ""}`} /> إعجاب · {post.likeCount}
-              </button>
-              {post.authorPhone && post.workerId !== state?.profile?.id ? <a href={`tel:${post.authorPhone.replace(/\s/g, "")}`} className="ms-auto rounded-full bg-foreground px-3 py-2 text-xs font-bold text-background">اتصال</a> : null}
-            </div>
-          </article>
+          <QworxPostCard key={`cloud-${post.id}`} post={post} currentUserId={state?.profile?.id}
+            onLike={likePost} onComment={commentOnPost} onEdit={editPost} onDelete={deletePost} />
         ))}
         {posts.map((post) => (
           <PostCard key={post.id} post={post} />
