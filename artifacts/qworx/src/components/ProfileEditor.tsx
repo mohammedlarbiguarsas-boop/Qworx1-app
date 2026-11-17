@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
-import { Camera, Pencil } from "lucide-react";
+import { Camera, Pencil, Trash2 } from "lucide-react";
 
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -53,6 +53,8 @@ export function ProfileEditor({
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState("");
   const [coverPreview, setCoverPreview] = useState("");
+  const [avatarRemoved, setAvatarRemoved] = useState(false);
+  const [coverRemoved, setCoverRemoved] = useState(false);
   const [error, setError] = useState("");
   const form = useForm<ProfileDraft>({
     values: {
@@ -63,6 +65,25 @@ export function ProfileEditor({
     },
   });
 
+  const discardChanges = () => {
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    if (coverPreview) URL.revokeObjectURL(coverPreview);
+    setAvatarFile(null);
+    setCoverFile(null);
+    setAvatarPreview("");
+    setCoverPreview("");
+    setAvatarRemoved(false);
+    setCoverRemoved(false);
+    setError("");
+    form.reset({
+      name: profile?.name ?? "",
+      bio: profile?.bio ?? "",
+      city: profile?.city ?? "",
+      phone: profile?.phone ?? "",
+    });
+    setOpen(false);
+  };
+
   const chooseImage = (kind: ImageKind, file?: File) => {
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > MAX_IMAGE_BYTES) {
@@ -72,11 +93,29 @@ export function ProfileEditor({
     setError("");
     const preview = URL.createObjectURL(file);
     if (kind === "avatar") {
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
       setAvatarFile(file);
       setAvatarPreview(preview);
+      setAvatarRemoved(false);
     } else {
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
       setCoverFile(file);
       setCoverPreview(preview);
+      setCoverRemoved(false);
+    }
+  };
+
+  const clearImage = (kind: ImageKind) => {
+    if (kind === "avatar") {
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+      setAvatarFile(null);
+      setAvatarPreview("");
+      setAvatarRemoved(true);
+    } else {
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
+      setCoverFile(null);
+      setCoverPreview("");
+      setCoverRemoved(true);
     }
   };
 
@@ -85,8 +124,8 @@ export function ProfileEditor({
     setError("");
     try {
       const [avatarUrl, coverUrl] = await Promise.all([
-        avatarFile ? uploadImage(avatarFile, requestUpload.mutateAsync) : Promise.resolve(profile.avatarUrl),
-        coverFile ? uploadImage(coverFile, requestUpload.mutateAsync) : Promise.resolve(profile.coverUrl),
+        avatarFile ? uploadImage(avatarFile, requestUpload.mutateAsync) : Promise.resolve(avatarRemoved ? "" : profile.avatarUrl),
+        coverFile ? uploadImage(coverFile, requestUpload.mutateAsync) : Promise.resolve(coverRemoved ? "" : profile.coverUrl),
       ]);
       const next = { ...values, avatarUrl, coverUrl };
       await action.mutateAsync({
@@ -98,8 +137,12 @@ export function ProfileEditor({
       onSaved?.(next);
       setAvatarFile(null);
       setCoverFile(null);
+      if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
       setAvatarPreview("");
       setCoverPreview("");
+      setAvatarRemoved(false);
+      setCoverRemoved(false);
       setOpen(false);
     } catch {
       setError("تعذر حفظ التغييرات. حاول مجدداً.");
@@ -111,13 +154,18 @@ export function ProfileEditor({
       <button
         type="button"
         disabled={!profile}
-        onClick={() => { setError(""); setOpen(true); }}
+        onClick={() => {
+          setError("");
+          setAvatarRemoved(false);
+          setCoverRemoved(false);
+          setOpen(true);
+        }}
         data-testid="button-edit-profile"
         className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3.5 text-[13px] font-extrabold text-background shadow-sm disabled:opacity-50"
       >
         <Pencil className="size-4" /> [ ✏️ تعديل البروفايل ]
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(nextOpen) => nextOpen ? setOpen(true) : discardChanges()}>
         <DialogContent dir={dir} className="max-h-[90dvh] overflow-y-auto rounded-3xl">
           <DialogHeader>
             <DialogTitle>تعديل البروفايل</DialogTitle>
@@ -131,21 +179,39 @@ export function ProfileEditor({
                   ["cover", "صورة الغلاف", profile?.coverUrl],
                 ] as const).map(([kind, label, current]) => {
                   const preview = kind === "avatar" ? avatarPreview : coverPreview;
-                  const image = preview || profileImageUrl(current);
+                  const removed = kind === "avatar" ? avatarRemoved : coverRemoved;
+                  const image = preview || (removed ? "" : profileImageUrl(current));
                   return (
-                    <label key={kind} className="cursor-pointer">
+                    <div key={kind}>
                       <span className="mb-1.5 block text-[11px] font-bold text-muted-foreground">{label}</span>
-                      <span className={`relative flex overflow-hidden rounded-xl border border-border bg-surface ${kind === "avatar" ? "aspect-square" : "aspect-video"}`}>
+                      <label className={`relative flex cursor-pointer overflow-hidden rounded-xl border border-border bg-surface ${kind === "avatar" ? "aspect-square" : "aspect-video"}`}>
                         {image ? <img src={image} alt="" className="size-full object-cover" /> : <span className="m-auto text-muted-foreground"><Camera className="size-5" /></span>}
                         <input
                           type="file"
                           accept="image/*"
                           data-testid={`input-profile-${kind}`}
                           className="sr-only"
-                          onChange={(event) => chooseImage(kind, event.currentTarget.files?.[0])}
+                          onChange={(event) => {
+                            const file = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            chooseImage(kind, file);
+                          }}
                         />
-                      </span>
-                    </label>
+                      </label>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-muted-foreground">اضغط على الصورة للاختيار</span>
+                        {image ? (
+                          <button
+                            type="button"
+                            onClick={() => clearImage(kind)}
+                            data-testid={`button-clear-profile-${kind}`}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold text-destructive hover:bg-destructive/10"
+                          >
+                            <Trash2 className="size-3" /> مسح
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -168,9 +234,14 @@ export function ProfileEditor({
                 </label>
               </div>
               {error ? <p role="alert" className="text-[11px] font-semibold text-destructive">{error}</p> : null}
-              <button type="submit" disabled={action.isPending || requestUpload.isPending} data-testid="button-save-profile" className="w-full rounded-xl bg-foreground px-4 py-3 text-[12px] font-extrabold text-background disabled:opacity-50">
-                {action.isPending || requestUpload.isPending ? "جارٍ الحفظ…" : "حفظ التغييرات"}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={discardChanges} className="w-full rounded-xl border border-border px-4 py-3 text-[12px] font-bold">
+                  إلغاء
+                </button>
+                <button type="submit" disabled={action.isPending || requestUpload.isPending} data-testid="button-save-profile" className="w-full rounded-xl bg-foreground px-4 py-3 text-[12px] font-extrabold text-background disabled:opacity-50">
+                  {action.isPending || requestUpload.isPending ? "جارٍ الحفظ…" : "حفظ التغييرات"}
+                </button>
+              </div>
             </form>
           </Form>
         </DialogContent>
