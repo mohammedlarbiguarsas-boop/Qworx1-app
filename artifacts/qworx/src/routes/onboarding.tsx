@@ -9,6 +9,10 @@ import { useQworxAction } from "@workspace/api-client-react";
 import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/onboarding")({
+  validateSearch: (search: Record<string, unknown>): { changeProfession?: boolean } => {
+    const changeProfession = search["changeProfession"] === true || search["changeProfession"] === "true";
+    return changeProfession ? { changeProfession: true } : {};
+  },
   head: () => ({
     meta: [
       { title: "Choose Your Profession — Qworx" },
@@ -30,6 +34,7 @@ export const Route = createFileRoute("/onboarding")({
 });
 
 function OnboardingScreen() {
+  const { changeProfession } = Route.useSearch();
   const { t, dir } = useI18n();
   const navigate = useNavigate();
   const { user } = useUser();
@@ -40,13 +45,10 @@ function OnboardingScreen() {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (isLoading) return;
-    if (sessionStorage.getItem("qworx.forceRoleSelection") === "true") {
-      sessionStorage.removeItem("qworx.forceRoleSelection");
-      return;
-    }
+    if (changeProfession) return;
     if (state?.profile?.role === "workshopOwner") navigate({ to: "/management" });
     if (state?.profile?.role === "worker") navigate({ to: "/artisan" });
-  }, [isLoading, navigate, state?.profile?.role]);
+  }, [changeProfession, isLoading, navigate, state?.profile?.role]);
   const selectProfession = async (profession: Profession) => {
     if (profession === "supplier") {
       setSaving(true);

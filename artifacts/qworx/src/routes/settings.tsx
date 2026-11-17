@@ -44,10 +44,10 @@ function SettingsScreen() {
           <button
             type="button"
             data-testid="button-change-profession"
-            onClick={() => {
-              sessionStorage.setItem("qworx.forceRoleSelection", "true");
-              void navigate({ to: "/onboarding" });
-            }}
+            onClick={() => void navigate({
+              to: "/onboarding",
+              search: { changeProfession: true },
+            })}
             className="w-full rounded-2xl bg-foreground px-4 py-3.5 text-sm font-bold text-background"
           >
             {t("profession.change")}
