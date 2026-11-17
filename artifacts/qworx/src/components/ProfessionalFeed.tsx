@@ -309,15 +309,15 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
             <ContextIcon className="size-[15px]" />
             {t("supplier.contact")}
           </a>
-        ) : (
-          <button
-            type="button"
+        ) : post.phone ? (
+          <a
+            href={`tel:${post.phone.replace(/\s/g, "")}`}
             className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
           >
             <ContextIcon className="size-[15px]" />
             {t(contextActionKey[contextAction[post.role]])}
-          </button>
-        )}
+          </a>
+        ) : null}
       </div>
     </article>
   );

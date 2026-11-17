@@ -15,6 +15,9 @@ import {
   MessageCircle,
   Play,
   Plus,
+  ImagePlus,
+  Phone,
+  Trash2,
   Send,
   Sparkles,
   SlidersHorizontal,
@@ -48,6 +51,7 @@ import {
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { useQworxState } from "@/lib/qworx";
+import { useRequestUploadUrl } from "@workspace/api-client-react";
 import workSampleVideo from "@/assets/work-sample-loop.mp4";
 
 function Surface({
@@ -227,22 +231,68 @@ export function ArtisanHomeScreen() {
   const { t, dir } = useI18n();
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const [caption, setCaption] = useState("");
+  const [postImage, setPostImage] = useState<File | null>(null);
+  const [postImagePreview, setPostImagePreview] = useState("");
+  const [editingPostId, setEditingPostId] = useState("");
+  const [editingCaption, setEditingCaption] = useState("");
   const [postError, setPostError] = useState("");
   const [postNotice, setPostNotice] = useState("");
   const { state: cloudState, action } = useQworxState();
+  const requestUploadUrl = useRequestUploadUrl();
 
   const publishPost = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = caption.trim();
-    if (!text || action.isPending) return;
+    if (!text || action.isPending || requestUploadUrl.isPending) return;
     setPostError("");
     setPostNotice("");
     try {
-      await action.mutateAsync({ data: { action: "publishPost", data: { caption: text } } });
+      let mediaUrl: string | undefined;
+      if (postImage) {
+        const upload = await requestUploadUrl.mutateAsync({
+          data: { name: postImage.name, size: postImage.size, contentType: postImage.type },
+        });
+        const response = await fetch(upload.uploadURL, {
+          method: "PUT",
+          headers: { "Content-Type": postImage.type },
+          body: postImage,
+        });
+        if (!response.ok) throw new Error("Image upload failed");
+        mediaUrl = upload.objectPath;
+      }
+      await action.mutateAsync({
+        data: { action: "publishPost", data: { caption: text, ...(mediaUrl ? { mediaUrl, mediaType: "photo" } : {}) } },
+      });
       setCaption("");
+      if (postImagePreview) URL.revokeObjectURL(postImagePreview);
+      setPostImage(null);
+      setPostImagePreview("");
       setPostNotice(t("artisan.home.posted"));
     } catch {
       setPostError(t("artisan.home.postError"));
+    }
+  };
+
+  const toggleLike = (postId: string) =>
+    action.mutateAsync({ data: { action: "togglePostLike", data: { postId } } }).catch(() => setPostError(t("artisan.post.actionError")));
+  const savePostEdit = async (postId: string) => {
+    const text = editingCaption.trim();
+    if (!text) return;
+    try {
+      await action.mutateAsync({ data: { action: "updatePost", data: { postId, caption: text } } });
+      setEditingPostId("");
+      setPostError("");
+    } catch {
+      setPostError(t("artisan.post.actionError"));
+    }
+  };
+  const deletePost = async (postId: string) => {
+    if (!window.confirm(t("artisan.post.confirmDelete"))) return;
+    try {
+      await action.mutateAsync({ data: { action: "deletePost", data: { postId } } });
+      setPostError("");
+    } catch {
+      setPostError(t("artisan.post.actionError"));
     }
   };
 
@@ -257,25 +307,44 @@ export function ArtisanHomeScreen() {
           <Link to="/artisan/profile" data-testid="link-artisan-avatar" aria-label={t("artisan.nav.profile")} className="shrink-0 rounded-full ring-2 ring-surface">
             <img src={profileImageUrl(cloudState?.profile?.avatarUrl) || artisanAvatar} alt={cloudState?.profile?.name || t("artisan.nav.profile")} className="size-11 rounded-full object-cover" />
           </Link>
-          <form onSubmit={publishPost} className="flex min-w-0 flex-1 items-center gap-2">
-            <input
-              value={caption}
-              onChange={(event) => { setCaption(event.target.value); setPostNotice(""); }}
-              maxLength={1000}
-              data-testid="input-artisan-feed-post"
-              aria-label={t("artisan.home.postPlaceholder")}
-              placeholder={t("artisan.home.postPlaceholder")}
-              className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-foreground/10"
-            />
-            <button
-              type="submit"
-              disabled={!caption.trim() || action.isPending}
-              data-testid="button-publish-artisan-feed-post"
-              className="flex h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-foreground px-3 text-background disabled:opacity-50"
-              aria-label={action.isPending ? t("artisan.home.publishing") : t("artisan.home.publish")}
-            >
-              {action.isPending ? <span className="text-[10px] font-bold">…</span> : <><Send className="size-4" /><span className="text-[11px] font-bold">{t("artisan.home.publish")}</span></>}
-            </button>
+          <form onSubmit={publishPost} className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <input
+                value={caption}
+                onChange={(event) => { setCaption(event.target.value); setPostNotice(""); }}
+                maxLength={1000}
+                data-testid="input-artisan-feed-post"
+                aria-label={t("artisan.home.postPlaceholder")}
+                placeholder={t("artisan.home.postPlaceholder")}
+                className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-foreground/10"
+              />
+              <label aria-label={t("artisan.post.addImage")} title={t("artisan.post.addImage")} className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-surface text-muted-foreground">
+                <ImagePlus className="size-4" />
+                <input type="file" accept="image/*" className="sr-only" data-testid="input-artisan-post-image" onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) return;
+                  if (!file.type.startsWith("image/") || file.size > 5_000_000) {
+                    setPostError(t("artisan.post.imageError"));
+                    return;
+                  }
+                  if (postImagePreview) URL.revokeObjectURL(postImagePreview);
+                  setPostImage(file);
+                  setPostImagePreview(URL.createObjectURL(file));
+                  setPostError("");
+                }} />
+              </label>
+              <button
+                type="submit"
+                disabled={!caption.trim() || action.isPending || requestUploadUrl.isPending}
+                data-testid="button-publish-artisan-feed-post"
+                className="flex h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-foreground px-3 text-background disabled:opacity-50"
+                aria-label={action.isPending || requestUploadUrl.isPending ? t("artisan.home.publishing") : t("artisan.home.publish")}
+              >
+                {action.isPending || requestUploadUrl.isPending ? <span className="text-[10px] font-bold">…</span> : <><Send className="size-4" /><span className="text-[11px] font-bold">{t("artisan.home.publish")}</span></>}
+              </button>
+            </div>
+            {postImagePreview ? <div className="relative mt-2 inline-block"><img src={postImagePreview} alt="" className="size-16 rounded-xl object-cover" /><button type="button" aria-label={t("artisan.post.removeImage")} onClick={() => { URL.revokeObjectURL(postImagePreview); setPostImage(null); setPostImagePreview(""); }} className="absolute -end-2 -top-2 flex size-6 items-center justify-center rounded-full bg-foreground text-background">×</button></div> : null}
           </form>
         </div>
         {postError ? <p role="alert" className="mt-2 px-1 text-[12px] font-semibold text-destructive">{postError}</p> : null}
@@ -286,12 +355,34 @@ export function ArtisanHomeScreen() {
             <div className="mb-4 space-y-3">
               {cloudState.posts.map((post) => (
                 <article key={post.id} className="rounded-2xl border border-border bg-card p-4 shadow-sm" data-testid={`card-artisan-post-${post.id}`}>
-                  <p className="text-[13px] leading-relaxed text-foreground">{post.caption}</p>
+                  {editingPostId === post.id ? (
+                    <div className="space-y-2">
+                      <textarea value={editingCaption} maxLength={1000} onChange={(event) => setEditingCaption(event.target.value)} className="min-h-20 w-full rounded-xl border border-border bg-surface p-3 text-sm" />
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => void savePostEdit(post.id)} disabled={action.isPending} className="rounded-lg bg-foreground px-3 py-2 text-xs font-bold text-background">{t("artisan.post.save")}</button>
+                        <button type="button" onClick={() => setEditingPostId("")} className="rounded-lg bg-surface px-3 py-2 text-xs font-bold">{t("artisan.post.cancel")}</button>
+                      </div>
+                    </div>
+                  ) : <p className="text-[13px] leading-relaxed text-foreground">{post.caption}</p>}
                   {post.mediaUrl ? post.mediaType === "video" ? (
                     <video src={post.mediaUrl} controls playsInline className="mt-3 max-h-64 w-full rounded-xl bg-black object-cover" />
                   ) : (
-                    <img src={post.mediaUrl} alt="" className="mt-3 max-h-64 w-full rounded-xl object-cover" />
+                    <img src={profileImageUrl(post.mediaUrl)} alt="" className="mt-3 max-h-64 w-full rounded-xl object-cover" />
                   ) : null}
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                    <button type="button" aria-pressed={post.likedByMe} onClick={() => void toggleLike(post.id)} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold ${post.likedByMe ? "bg-rose-100 text-rose-700" : "bg-surface text-secondary-foreground"}`}>
+                      <Heart className={`size-4 ${post.likedByMe ? "fill-current" : ""}`} />{t("artisan.post.like")} · {post.likeCount}
+                    </button>
+                    {cloudState.profile?.id === post.workerId ? (
+                      <>
+                        <button type="button" onClick={() => { setEditingPostId(post.id); setEditingCaption(post.caption); }} aria-label={t("artisan.post.edit")} className="flex size-9 items-center justify-center rounded-full bg-surface text-secondary-foreground"><Edit3 className="size-4" /></button>
+                        <button type="button" onClick={() => void deletePost(post.id)} aria-label={t("artisan.post.delete")} className="flex size-9 items-center justify-center rounded-full bg-rose-50 text-rose-700"><Trash2 className="size-4" /></button>
+                      </>
+                    ) : null}
+                    {cloudState.profile?.phone && cloudState.profile.id !== post.workerId ? (
+                      <a href={`tel:${cloudState.profile.phone.replace(/\s/g, "")}`} className="ms-auto inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-2 text-xs font-bold text-background"><Phone className="size-3.5" />{t("artisan.post.contact")}</a>
+                    ) : null}
+                  </div>
                 </article>
               ))}
             </div>

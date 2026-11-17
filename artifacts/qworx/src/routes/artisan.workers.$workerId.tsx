@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
-import { ArrowRight, Star } from "lucide-react";
+import { ArrowRight, Edit3, Heart, Phone, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { artisanAvatar, portfolioItems } from "@/lib/artisan";
@@ -18,6 +18,8 @@ function WorkerPublicProfile() {
   const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");
   const [reviewStatus, setReviewStatus] = useState("");
+  const [editingPostId, setEditingPostId] = useState("");
+  const [editingCaption, setEditingCaption] = useState("");
   const profile = state?.profile;
   const average = state?.reviews?.length
     ? state.reviews.reduce((sum, review) => sum + review.rating, 0) / state.reviews.length
@@ -42,6 +44,24 @@ function WorkerPublicProfile() {
       setReviewStatus("تم حفظ التقييم.");
     } catch {
       setReviewStatus("لا يمكن إضافة تقييم إلا لعامل مرتبط بورشتك.");
+    }
+  };
+  const toggleLike = (postId: string) =>
+    action.mutateAsync({ data: { action: "togglePostLike", data: { postId } } }).catch(() => setReviewStatus("تعذر تحديث الإعجاب."));
+  const savePost = async (postId: string) => {
+    try {
+      await action.mutateAsync({ data: { action: "updatePost", data: { postId, caption: editingCaption.trim() } } });
+      setEditingPostId("");
+    } catch {
+      setReviewStatus("تعذر تعديل المنشور.");
+    }
+  };
+  const deletePost = async (postId: string) => {
+    if (!window.confirm("هل تريد حذف هذا المنشور نهائياً؟")) return;
+    try {
+      await action.mutateAsync({ data: { action: "deletePost", data: { postId } } });
+    } catch {
+      setReviewStatus("تعذر حذف المنشور.");
     }
   };
 
@@ -70,8 +90,27 @@ function WorkerPublicProfile() {
           <article key={post.id} className="overflow-hidden rounded-2xl bg-card shadow-sm">
             <div className="flex items-center gap-2 p-3"><img src={profileImageUrl(profile.avatarUrl) || artisanAvatar} alt="" className="size-9 rounded-full object-cover" /><span className="text-sm font-bold">{profile.name}</span></div>
             {post.mediaUrl && post.mediaType === "video" ? <video controls playsInline className="aspect-video w-full bg-black object-cover" src={post.mediaUrl} /> :
-              post.mediaUrl ? <img src={post.mediaUrl} alt={post.caption} className="aspect-[4/3] w-full object-cover" /> : null}
-            <p className="p-3 text-sm text-secondary-foreground">{post.caption}</p>
+              post.mediaUrl ? <img src={profileImageUrl(post.mediaUrl)} alt={post.caption} className="aspect-[4/3] w-full object-cover" /> : null}
+            {editingPostId === post.id ? (
+              <div className="space-y-2 p-3">
+                <textarea value={editingCaption} maxLength={1000} onChange={(event) => setEditingCaption(event.target.value)} className="min-h-20 w-full rounded-xl border border-border p-3 text-sm" />
+                <button type="button" onClick={() => void savePost(post.id)} disabled={!editingCaption.trim() || action.isPending} className="rounded-lg bg-foreground px-3 py-2 text-xs font-bold text-background">حفظ</button>
+                <button type="button" onClick={() => setEditingPostId("")} className="ms-2 rounded-lg bg-surface px-3 py-2 text-xs font-bold">إلغاء</button>
+              </div>
+            ) : <p className="p-3 text-sm text-secondary-foreground">{post.caption}</p>}
+            {"workerId" in post ? (
+              <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
+                <button type="button" aria-pressed={post.likedByMe} onClick={() => void toggleLike(post.id)} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold ${post.likedByMe ? "bg-rose-100 text-rose-700" : "bg-surface"}`}>
+                  <Heart className={`size-4 ${post.likedByMe ? "fill-current" : ""}`} /> إعجاب · {post.likeCount}
+                </button>
+                {ownState?.profile?.id === post.workerId ? (
+                  <>
+                    <button type="button" onClick={() => { setEditingPostId(post.id); setEditingCaption(post.caption); }} aria-label="تعديل المنشور" className="flex size-9 items-center justify-center rounded-full bg-surface"><Edit3 className="size-4" /></button>
+                    <button type="button" onClick={() => void deletePost(post.id)} aria-label="حذف المنشور" className="flex size-9 items-center justify-center rounded-full bg-rose-50 text-rose-700"><Trash2 className="size-4" /></button>
+                  </>
+                ) : profile.phone ? <a href={`tel:${profile.phone.replace(/\s/g, "")}`} className="ms-auto inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-2 text-xs font-bold text-background"><Phone className="size-3.5" />اتصال</a> : null}
+              </div>
+            ) : null}
           </article>
         ))}
       </section>

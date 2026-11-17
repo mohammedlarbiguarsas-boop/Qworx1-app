@@ -84,6 +84,12 @@ export const qworxPosts = pgTable("qworx_posts", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const qworxPostLikes = pgTable("qworx_post_likes", {
+  postId: uuid("post_id").notNull().references(() => qworxPosts.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("qworx_post_likes_post_user_unique").on(table.postId, table.userId)]);
+
 export const qworxReviews = pgTable("qworx_reviews", {
   id: uuid("id").defaultRandom().primaryKey(),
   workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),

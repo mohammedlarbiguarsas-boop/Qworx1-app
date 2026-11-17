@@ -14,6 +14,7 @@ import {
   qworxSupplierOffers,
   qworxSupplierDebts,
   qworxPosts,
+  qworxPostLikes,
   qworxProfiles,
   qworxReviews,
   qworxTasks,
@@ -58,6 +59,19 @@ async function workshopForOwner(ownerId: string) {
   return workshop;
 }
 
+async function postsForWorker(workerId: string, viewerId: string) {
+  return db.select({
+    id: qworxPosts.id,
+    workerId: qworxPosts.workerId,
+    caption: qworxPosts.caption,
+    mediaUrl: qworxPosts.mediaUrl,
+    mediaType: qworxPosts.mediaType,
+    createdAt: qworxPosts.createdAt,
+    likeCount: sql<number>`(select count(*)::int from qworx_post_likes where post_id = ${qworxPosts.id})`,
+    likedByMe: sql<boolean>`exists (select 1 from qworx_post_likes where post_id = ${qworxPosts.id} and user_id = ${viewerId})`,
+  }).from(qworxPosts).where(eq(qworxPosts.workerId, workerId)).orderBy(desc(qworxPosts.createdAt));
+}
+
 router.get("/qworx/state", async (req, res): Promise<void> => {
   const userId = getAuth(req).userId;
   if (!userId) {
@@ -73,7 +87,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     const [posts, reviews] = await Promise.all([
-      db.select().from(qworxPosts).where(eq(qworxPosts.workerId, requestedProfile)).orderBy(desc(qworxPosts.createdAt)),
+      postsForWorker(requestedProfile, userId),
       db.select().from(qworxReviews).where(eq(qworxReviews.workerId, requestedProfile)).orderBy(desc(qworxReviews.createdAt)),
     ]);
     const memberships = await db.select({ workshopId: qworxMemberships.workshopId, joinedAt: qworxMemberships.joinedAt })
@@ -115,7 +129,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         return item ? { workshop: item, membership } : null;
       })).then((items) => items.filter(Boolean));
   const posts = profile?.role === "worker"
-    ? await db.select().from(qworxPosts).where(eq(qworxPosts.workerId, userId)).orderBy(desc(qworxPosts.createdAt))
+    ? await postsForWorker(userId, userId)
     : [];
   const applications = await db.select().from(qworxApplications).where(eq(qworxApplications.workerId, userId)).orderBy(desc(qworxApplications.createdAt));
   const payrollSource = profile?.role === "workshopOwner" ? ownTasks : workerTasks;
@@ -445,8 +459,64 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const caption = text(data.caption, 1000);
     const mediaUrl = text(data.mediaUrl, 2000) || null;
     const mediaType = data.mediaType === "video" ? "video" : "photo";
+    const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (profile?.role !== "worker" || !caption) {
+      res.status(400).json({ error: "A worker profile and post text are required" });
+      return;
+    }
     const [post] = await db.insert(qworxPosts).values({ workerId: userId, caption, mediaUrl, mediaType }).returning();
     result = { post };
+  } else if (action === "updatePost" || action === "deletePost" || action === "togglePostLike") {
+    const postId = text(data.postId, 36);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
+      res.status(400).json({ error: "Valid post ID required" });
+      return;
+    }
+    if (action === "updatePost") {
+      const caption = text(data.caption, 1000);
+      if (!caption) {
+        res.status(400).json({ error: "Post text is required" });
+        return;
+      }
+      const [post] = await db.update(qworxPosts).set({ caption })
+        .where(and(eq(qworxPosts.id, postId), eq(qworxPosts.workerId, userId))).returning();
+      if (!post) {
+        res.status(404).json({ error: "Post not found or not owned by user" });
+        return;
+      }
+      result = { post };
+    } else if (action === "deletePost") {
+      const [post] = await db.delete(qworxPosts)
+        .where(and(eq(qworxPosts.id, postId), eq(qworxPosts.workerId, userId))).returning({ id: qworxPosts.id });
+      if (!post) {
+        res.status(404).json({ error: "Post not found or not owned by user" });
+        return;
+      }
+      result = { post };
+    } else {
+      const [post] = await db.select({ id: qworxPosts.id }).from(qworxPosts).where(eq(qworxPosts.id, postId));
+      if (!post) {
+        res.status(404).json({ error: "Post not found" });
+        return;
+      }
+      const liked = await db.transaction(async (tx) => {
+        const [existing] = await tx.select().from(qworxPostLikes).where(and(
+          eq(qworxPostLikes.postId, postId),
+          eq(qworxPostLikes.userId, userId),
+        ));
+        if (existing) {
+          await tx.delete(qworxPostLikes).where(and(
+            eq(qworxPostLikes.postId, postId),
+            eq(qworxPostLikes.userId, userId),
+          ));
+          return false;
+        }
+        await tx.insert(qworxPostLikes).values({ postId, userId }).onConflictDoNothing();
+        return true;
+      });
+      const [likes] = await db.select({ count: sql<number>`count(*)::int` }).from(qworxPostLikes).where(eq(qworxPostLikes.postId, postId));
+      result = { postId, liked, likeCount: likes.count };
+    }
   } else if (action === "reviewWorker") {
     const workshopId = text(data.workshopId, 50);
     const workerId = text(data.workerId, 100);

@@ -92,7 +92,16 @@ export type QworxState = {
   tasks?: QworxTask[];
   availableTasks?: QworxTask[];
   applications?: Array<{ id: string; opportunityId: string; status: string }>;
-  posts?: Array<{ id: string; caption: string; mediaUrl: string | null; mediaType: string; createdAt: string }>;
+  posts?: Array<{
+    id: string;
+    workerId: string;
+    caption: string;
+    mediaUrl: string | null;
+    mediaType: string;
+    createdAt: string;
+    likeCount: number;
+    likedByMe: boolean;
+  }>;
   reviews?: Array<{ id: string; rating: number; comment: string; reviewerId: string; createdAt: string }>;
   payroll?: QworxTask[];
   workerDirectory?: Array<{ id: string; name: string }>;
