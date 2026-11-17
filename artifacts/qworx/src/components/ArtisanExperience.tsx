@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
+  Bell,
   BriefcaseBusiness,
   Boxes,
   Check,
@@ -45,7 +46,7 @@ import {
 } from "@/lib/artisan";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
-import { useQworxState } from "@/lib/qworx";
+import { useQworxNotifications, useQworxState } from "@/lib/qworx";
 import workSampleVideo from "@/assets/work-sample-loop.mp4";
 
 function Surface({
@@ -106,6 +107,8 @@ export function ArtisanHeader({
 export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "opportunities" | "connections" | "market" }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const { notifications } = useQworxNotifications();
+  const unreadNotifications = notifications.filter((item) => !item.readAt).length;
   const items = [
     { id: "home" as const, to: "/artisan", icon: Sparkles, label: t("artisan.nav.home") },
     { id: "profile" as const, to: "/artisan/profile", icon: UserRound, label: t("artisan.nav.profile") },
@@ -113,10 +116,11 @@ export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "
     { id: "opportunities" as const, to: "/artisan/opportunities", icon: BriefcaseBusiness, label: t("artisan.nav.opportunities") },
     { id: "market" as const, to: "/artisan/market", icon: Boxes, label: "سوق العمل" },
     { id: "connections" as const, to: "/artisan/connections", icon: UsersRound, label: t("artisan.nav.connections") },
+    { id: "notifications" as const, to: "/notifications", icon: Bell, label: t("nav.notifications") },
   ];
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-md items-center justify-around px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+      <div className="mx-auto flex max-w-md items-center justify-around px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
         {items.map(({ id, to, icon: Icon, label }) => (
           <button
             key={id}
@@ -125,10 +129,18 @@ export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "
               void navigate({ to });
             }}
             data-testid={`link-artisan-nav-${id}`}
-            className={`flex min-w-[64px] flex-col items-center gap-1.5 ${active === id ? "text-foreground" : "text-muted-foreground"}`}
+            aria-label={label}
+            className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 ${active === id ? "text-foreground" : "text-muted-foreground"}`}
           >
             <span className={`flex size-9 items-center justify-center rounded-2xl ${active === id ? "bg-foreground text-background" : ""}`}>
-              <Icon className="size-[17px]" />
+              <span className="relative flex">
+                <Icon className="size-[17px]" />
+                {id === "notifications" && unreadNotifications > 0 && (
+                  <span className="absolute -end-2 -top-2 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-4 text-white">
+                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                  </span>
+                )}
+              </span>
             </span>
             <span className="text-[10px] font-bold">{label}</span>
           </button>
