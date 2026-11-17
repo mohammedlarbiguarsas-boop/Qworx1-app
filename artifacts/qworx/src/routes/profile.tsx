@@ -1,12 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Bookmark, ImagePlus, Plus, Settings, Star, UserCog, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRequestUploadUrl } from "@workspace/api-client-react";
 
 import { LanguageSelector, ScreenHeader } from "@/components/LanguageSelector";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { professions, useProfession } from "@/lib/profession";
-import type { FeedPost } from "@/lib/feed";
-import { feedPosts } from "@/lib/feed";
 import coverImage from "@/assets/feed-workshop-sofa.jpg";
 import workshopAvatar from "@/assets/avatar-nour.jpg";
 import showroomImage from "@/assets/feed-showroom.jpg";
@@ -14,6 +13,7 @@ import woodImage from "@/assets/mat-wood.jpg";
 import customImage from "@/assets/feed-worker-sofa.jpg";
 import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import { useQworxState } from "@/lib/qworx";
+import { PostDeleteOptions } from "@/components/PostDeleteOptions";
 
 type WorkshopWork = {
   id: string;
@@ -51,31 +51,6 @@ function readWorkshopWorks() {
   }
 }
 
-function WorkshopPostTimeline({ post }: { post: FeedPost }) {
-  const { t } = useI18n();
-  const { state } = useQworxState();
-  const profile = state?.profile;
-  const [saved, setSaved] = useState(false);
-  return (
-    <article className="overflow-hidden rounded-3xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
-      <div className="flex items-center gap-3 px-4 py-4">
-        <img src={profileImageUrl(profile?.avatarUrl) || workshopAvatar} alt="" className="size-11 rounded-full object-cover" />
-        <div>
-          <p className="text-[14px] font-bold text-foreground">{profile?.name || t("workshop.name")}</p>
-          <p className="text-[11px] text-muted-foreground">{t(post.timeKey, { count: post.timeCount })}</p>
-        </div>
-      </div>
-      <img src={post.image} alt={post.imageAlt} className="aspect-[4/3] w-full object-cover" />
-      <p className="px-4 py-3 text-[13px] leading-relaxed text-secondary-foreground">{t(post.captionKey)}</p>
-      <div className="flex gap-2 px-3 pb-4">
-        <button type="button" onClick={() => setSaved((value) => !value)} aria-pressed={saved} className="rounded-full bg-surface px-4 py-2 text-[12px] font-semibold text-secondary-foreground">
-          {t(saved ? "feed.action.saved" : "feed.action.save")}
-        </button>
-      </div>
-    </article>
-  );
-}
-
 function OwnerWorkshopProfile() {
   const { t, dir, formatDate } = useI18n();
   const [tab, setTab] = useState<"posts" | "gallery">("posts");
@@ -86,9 +61,33 @@ function OwnerWorkshopProfile() {
   const [newCategory, setNewCategory] = useState("");
   const [image, setImage] = useState("");
   const [storageError, setStorageError] = useState(false);
-  const { state } = useQworxState();
+  const { state, action } = useQworxState();
   const profile = state?.profile;
-  const ownerPosts = feedPosts.filter((post) => post.role === "workshop");
+  const requestUploadUrl = useRequestUploadUrl();
+  const [postCaption, setPostCaption] = useState("");
+  const [postImage, setPostImage] = useState<File | null>(null);
+  const [postError, setPostError] = useState("");
+  const ownerPosts = state?.feedPosts?.filter((post) => post.workerId === profile?.id) ?? [];
+
+  const publishOwnerPost = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!postCaption.trim()) return;
+    setPostError("");
+    try {
+      let mediaUrl: string | undefined;
+      if (postImage) {
+        const upload = await requestUploadUrl.mutateAsync({ data: { name: postImage.name, size: postImage.size, contentType: postImage.type } });
+        const response = await fetch(upload.uploadURL, { method: "PUT", headers: { "Content-Type": postImage.type }, body: postImage });
+        if (!response.ok) throw new Error("Upload failed");
+        mediaUrl = upload.objectPath;
+      }
+      await action.mutateAsync({ data: { action: "publishPost", data: { caption: postCaption.trim(), ...(mediaUrl ? { mediaUrl } : {}) } } });
+      setPostCaption("");
+      setPostImage(null);
+    } catch {
+      setPostError("تعذر نشر المنشور. حاول مرة أخرى.");
+    }
+  };
 
   useEffect(() => setWorks(readWorkshopWorks()), []);
 
@@ -170,9 +169,28 @@ function OwnerWorkshopProfile() {
 
           {tab === "posts" ? (
             <section className="mt-4 space-y-4">
-              {ownerPosts.length
-                ? ownerPosts.map((post) => <WorkshopPostTimeline key={post.id} post={post} />)
-                : <p className="py-8 text-center text-[13px] text-muted-foreground">{t("supplier.noPosts")}</p>}
+              <form onSubmit={publishOwnerPost} className="space-y-2 rounded-2xl border border-border bg-card p-3">
+                <textarea value={postCaption} onChange={(event) => setPostCaption(event.target.value)} maxLength={1000} placeholder="اكتب منشوراً للورشة" className="min-h-20 w-full rounded-xl bg-surface p-3 text-sm" />
+                <div className="flex items-center gap-2">
+                  <input type="file" accept="image/*" onChange={(event) => setPostImage(event.currentTarget.files?.[0] ?? null)} className="min-w-0 flex-1 text-xs" />
+                  <button type="submit" disabled={!postCaption.trim() || action.isPending || requestUploadUrl.isPending} className="rounded-xl bg-foreground px-4 py-2 text-xs font-bold text-background">نشر</button>
+                </div>
+                {postImage ? <p className="text-xs text-muted-foreground">{postImage.name}</p> : null}
+                {postError ? <p role="alert" className="text-xs text-destructive">{postError}</p> : null}
+              </form>
+              {ownerPosts.length ? ownerPosts.map((post) => (
+                <article key={post.id} className="overflow-hidden rounded-3xl bg-card">
+                  <p className="p-4 text-sm">{post.caption || "صورة من الورشة"}</p>
+                  {post.mediaUrl ? <img src={profileImageUrl(post.mediaUrl)} alt="" className="max-h-80 w-full object-cover" /> : null}
+                  <div className="flex items-center justify-between p-3">
+                    <span className="text-xs text-muted-foreground">إعجاب · {post.likeCount}</span>
+                    <PostDeleteOptions hasImage={!!post.mediaUrl} hasText={!!post.caption.trim()} label="حذف المنشور" onDelete={(mode) => {
+                      if (mode === "all" && !window.confirm("هل تريد حذف المنشور بالكامل؟")) return;
+                      void action.mutateAsync({ data: { action: "deletePost", data: { postId: post.id, mode } } });
+                    }} />
+                  </div>
+                </article>
+              )) : <p className="py-4 text-center text-[13px] text-muted-foreground">{t("supplier.noPosts")}</p>}
             </section>
           ) : (
             <section className="mt-4">

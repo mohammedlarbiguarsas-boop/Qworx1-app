@@ -102,6 +102,21 @@ export type QworxState = {
     likeCount: number;
     likedByMe: boolean;
   }>;
+  feedPosts?: Array<{
+    id: string;
+    workerId: string;
+    caption: string;
+    mediaUrl: string | null;
+    mediaType: string;
+    createdAt: string;
+    authorName: string;
+    authorRole: string;
+    authorCity: string;
+    authorPhone: string;
+    authorAvatarUrl: string;
+    likeCount: number;
+    likedByMe: boolean;
+  }>;
   reviews?: Array<{ id: string; rating: number; comment: string; reviewerId: string; createdAt: string }>;
   payroll?: QworxTask[];
   workerDirectory?: Array<{ id: string; name: string }>;
@@ -161,7 +176,7 @@ export function useQworxState(profileId?: string) {
     query: {
       enabled: isLoaded && !!isSignedIn,
       queryKey: getGetQworxStateQueryKey(params),
-      refetchInterval: 15_000,
+      refetchInterval: 4_000,
     },
   });
   const action = useQworxAction({

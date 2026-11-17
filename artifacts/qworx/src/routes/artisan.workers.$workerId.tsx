@@ -6,6 +6,7 @@ import { artisanAvatar, portfolioItems } from "@/lib/artisan";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
+import { PostDeleteOptions } from "@/components/PostDeleteOptions";
 import workSampleVideo from "@/assets/work-sample-loop.mp4";
 
 export const Route = createFileRoute("/artisan/workers/$workerId")({ component: WorkerPublicProfile });
@@ -56,10 +57,10 @@ function WorkerPublicProfile() {
       setReviewStatus("تعذر تعديل المنشور.");
     }
   };
-  const deletePost = async (postId: string) => {
-    if (!window.confirm("هل تريد حذف هذا المنشور نهائياً؟")) return;
+  const deletePost = async (postId: string, mode: "image" | "text" | "all") => {
+    if (mode === "all" && !window.confirm("هل تريد حذف هذا المنشور نهائياً؟")) return;
     try {
-      await action.mutateAsync({ data: { action: "deletePost", data: { postId } } });
+      await action.mutateAsync({ data: { action: "deletePost", data: { postId, mode } } });
     } catch {
       setReviewStatus("تعذر حذف المنشور.");
     }
@@ -106,7 +107,7 @@ function WorkerPublicProfile() {
                 {ownState?.profile?.id === post.workerId ? (
                   <>
                     <button type="button" onClick={() => { setEditingPostId(post.id); setEditingCaption(post.caption); }} aria-label="تعديل المنشور" className="flex size-9 items-center justify-center rounded-full bg-surface"><Edit3 className="size-4" /></button>
-                    <button type="button" onClick={() => void deletePost(post.id)} aria-label="حذف المنشور" className="flex size-9 items-center justify-center rounded-full bg-rose-50 text-rose-700"><Trash2 className="size-4" /></button>
+                    <PostDeleteOptions hasImage={!!post.mediaUrl} hasText={!!post.caption.trim()} label="حذف المنشور" onDelete={(mode) => void deletePost(post.id, mode)} />
                   </>
                 ) : profile.phone ? <a href={`tel:${profile.phone.replace(/\s/g, "")}`} className="ms-auto inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-2 text-xs font-bold text-background"><Phone className="size-3.5" />اتصال</a> : null}
               </div>

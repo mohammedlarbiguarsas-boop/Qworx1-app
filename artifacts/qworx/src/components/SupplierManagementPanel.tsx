@@ -1,5 +1,5 @@
 import { Megaphone, Minus, Pencil, Plus, Send, Truck, Wallet, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Form } from "@/components/ui/form";
@@ -18,6 +18,7 @@ import {
 } from "@/lib/supplier-local";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
+import { useRequestUploadUrl } from "@workspace/api-client-react";
 
 type ProductDraft = {
   name: string;
@@ -94,10 +95,13 @@ export function SupplierManagementPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productImage, setProductImage] = useState<string | null>(null);
   const [postImages, setPostImages] = useState<string[]>([]);
+  const [postImageFile, setPostImageFile] = useState<File | null>(null);
+  const legacyMigrationStarted = useRef(false);
   const [mediaError, setMediaError] = useState("");
   const [storageError, setStorageError] = useState("");
   const [notice, setNotice] = useState("");
   const { state: cloudState, action: cloudAction } = useQworxState();
+  const requestUploadUrl = useRequestUploadUrl();
   const supplierOrders = cloudState?.supplierOrders ?? [];
   const supplierOffers = cloudState?.supplierOffers ?? [];
   const supplierDebts = cloudState?.supplierDebts ?? [];
@@ -120,6 +124,40 @@ export function SupplierManagementPanel({
     },
   });
   const postForm = useForm<PostDraft>({ defaultValues: { text: "", productId: "" } });
+  useEffect(() => {
+    if (legacyMigrationStarted.current || !posts.length) return;
+    legacyMigrationStarted.current = true;
+    const marker = `qworx.shared-post-migration.v1.${business.id}`;
+    if (localStorage.getItem(marker)) return;
+    void (async () => {
+      try {
+        const progressKey = `${marker}.progress`;
+        const migrated = new Set<string>(JSON.parse(localStorage.getItem(progressKey) ?? "[]"));
+        for (const post of posts) {
+          const images = post.images.filter((image) => image.startsWith("data:image/"));
+          for (const [index, image] of images.entries()) {
+            const migrationId = `${post.id}:${index}`;
+            if (migrated.has(migrationId)) continue;
+            const blob = await (await fetch(image)).blob();
+            const file = new File([blob], `legacy-${index + 1}.jpg`, { type: blob.type || "image/jpeg" });
+            const upload = await requestUploadUrl.mutateAsync({ data: { name: file.name, size: file.size, contentType: file.type } });
+            const response = await fetch(upload.uploadURL, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+            if (!response.ok) throw new Error("Legacy image upload failed");
+            const suffix = images.length > 1 ? ` (${index + 1}/${images.length})` : "";
+            await cloudAction.mutateAsync({ data: { action: "publishPost", data: { caption: `${post.text}${suffix}`, mediaUrl: upload.objectPath } } });
+            migrated.add(migrationId);
+            localStorage.setItem(progressKey, JSON.stringify([...migrated]));
+          }
+        }
+        localStorage.setItem(marker, "done");
+        localStorage.removeItem(progressKey);
+        saveSupplierPosts(business.id, []);
+        onPostsChange([]);
+      } catch {
+        setMediaError("تعذر مزامنة بعض المنشورات القديمة. أعد فتح إدارة المنشورات للمحاولة.");
+      }
+    })();
+  }, [business.id, posts, requestUploadUrl, cloudAction, onPostsChange]);
   const publishOffer = async (product: Material) => {
     if (product.priceHidden || typeof product.price !== "number") {
       setStorageError("أظهر السعر للتمكن من نشر العرض للموردين.");
@@ -307,8 +345,8 @@ export function SupplierManagementPanel({
   const choosePostImages = async (files: FileList | null) => {
     setMediaError("");
     if (!files?.length) return;
-    if (files.length > 3) {
-      setMediaError(t("supplier.maxPostImages"));
+    if (files.length > 1) {
+      setMediaError("اختر صورة واحدة لكل منشور.");
       return;
     }
     if ([...files].some((file) => !file.type.startsWith("image/"))) {
@@ -320,37 +358,35 @@ export function SupplierManagementPanel({
       return;
     }
     try {
+      const selectedFile = files.item(0);
+      if (!selectedFile) return;
+      setPostImageFile(selectedFile);
       setPostImages(await Promise.all([...files].map(readImage)));
     } catch {
       setMediaError(t("supplier.imageReadError"));
     }
   };
 
-  const publishPost = postForm.handleSubmit((values) => {
+  const publishPost = postForm.handleSubmit(async (values) => {
     if (!postImages.length) {
       setMediaError(t("supplier.imageRequired"));
       return;
     }
-    const post: SupplierPost = {
-      id: `supplier-post-${Date.now()}`,
-      supplierId: business.id,
-      text: values.text.trim(),
-      images: postImages,
-      createdAt: new Date().toISOString(),
-      ...(values.productId ? { productId: values.productId } : {}),
-    };
-    const next = [post, ...posts];
-    const result = saveSupplierPosts(business.id, next);
-    if (result !== "saved") {
-      setStorageError(t(result === "limit" ? "supplier.storageLimitError" : "supplier.storageError"));
-      return;
+    try {
+      if (!postImageFile) return;
+      const upload = await requestUploadUrl.mutateAsync({ data: { name: postImageFile.name, size: postImageFile.size, contentType: postImageFile.type } });
+      const response = await fetch(upload.uploadURL, { method: "PUT", headers: { "Content-Type": postImageFile.type }, body: postImageFile });
+      if (!response.ok) throw new Error("Image upload failed");
+      await cloudAction.mutateAsync({ data: { action: "publishPost", data: { caption: values.text.trim(), mediaUrl: upload.objectPath, mediaType: "photo" } } });
+      setNotice(t("supplier.postPublished"));
+      setPostImages([]);
+      setPostImageFile(null);
+      setMediaError("");
+      setStorageError("");
+      postForm.reset();
+    } catch {
+      setMediaError("تعذر نشر المنشور. حاول مرة أخرى.");
     }
-    onPostsChange(next);
-    setNotice(t("supplier.postPublished"));
-    setPostImages([]);
-    setMediaError("");
-    setStorageError("");
-    postForm.reset();
   });
 
   return (
@@ -551,7 +587,7 @@ export function SupplierManagementPanel({
                 </label>
                 <label className="grid gap-1.5 text-[11px] font-bold">
                   {t("supplier.postImages")}
-                  <input type="file" accept="image/*" multiple data-testid="input-supplier-post-images" onChange={(event) => void choosePostImages(event.currentTarget.files)} className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]" />
+                  <input type="file" accept="image/*" data-testid="input-supplier-post-images" onChange={(event) => void choosePostImages(event.currentTarget.files)} className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]" />
                 </label>
                 {postImages.length ? (
                   <div className="grid grid-cols-3 gap-2">

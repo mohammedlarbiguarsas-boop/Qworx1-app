@@ -51,6 +51,7 @@ import {
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { useQworxState } from "@/lib/qworx";
+import { PostDeleteOptions } from "@/components/PostDeleteOptions";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 import workSampleVideo from "@/assets/work-sample-loop.mp4";
 
@@ -286,10 +287,10 @@ export function ArtisanHomeScreen() {
       setPostError(t("artisan.post.actionError"));
     }
   };
-  const deletePost = async (postId: string) => {
-    if (!window.confirm(t("artisan.post.confirmDelete"))) return;
+  const deletePost = async (postId: string, mode: "image" | "text" | "all") => {
+    if (mode === "all" && !window.confirm(t("artisan.post.confirmDelete"))) return;
     try {
-      await action.mutateAsync({ data: { action: "deletePost", data: { postId } } });
+      await action.mutateAsync({ data: { action: "deletePost", data: { postId, mode } } });
       setPostError("");
     } catch {
       setPostError(t("artisan.post.actionError"));
@@ -376,7 +377,7 @@ export function ArtisanHomeScreen() {
                     {cloudState.profile?.id === post.workerId ? (
                       <>
                         <button type="button" onClick={() => { setEditingPostId(post.id); setEditingCaption(post.caption); }} aria-label={t("artisan.post.edit")} className="flex size-9 items-center justify-center rounded-full bg-surface text-secondary-foreground"><Edit3 className="size-4" /></button>
-                        <button type="button" onClick={() => void deletePost(post.id)} aria-label={t("artisan.post.delete")} className="flex size-9 items-center justify-center rounded-full bg-rose-50 text-rose-700"><Trash2 className="size-4" /></button>
+                        <PostDeleteOptions hasImage={!!post.mediaUrl} hasText={!!post.caption.trim()} label={t("artisan.post.delete")} onDelete={(mode) => void deletePost(post.id, mode)} />
                       </>
                     ) : null}
                     {cloudState.profile?.phone && cloudState.profile.id !== post.workerId ? (
