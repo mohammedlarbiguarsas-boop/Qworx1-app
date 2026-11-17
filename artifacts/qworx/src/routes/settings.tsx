@@ -1,7 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { LanguageSelector, ScreenHeader } from "@/components/LanguageSelector";
-import { ProfessionCards } from "@/components/ProfessionCards";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/settings")({
@@ -27,6 +26,7 @@ export const Route = createFileRoute("/settings")({
 
 function SettingsScreen() {
   const { t } = useI18n();
+  const navigate = useNavigate();
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -41,12 +41,17 @@ function SettingsScreen() {
             <LanguageSelector />
           </section>
 
-          <section className="space-y-3">
-            <h2 className="px-1 text-[13px] font-bold uppercase tracking-wide text-muted-foreground">
-              {t("profession.change")}
-            </h2>
-            <ProfessionCards compact />
-          </section>
+          <button
+            type="button"
+            data-testid="button-change-profession"
+            onClick={() => {
+              sessionStorage.setItem("qworx.forceRoleSelection", "true");
+              void navigate({ to: "/onboarding" });
+            }}
+            className="w-full rounded-2xl bg-foreground px-4 py-3.5 text-sm font-bold text-background"
+          >
+            {t("profession.change")}
+          </button>
         </main>
       </div>
     </div>

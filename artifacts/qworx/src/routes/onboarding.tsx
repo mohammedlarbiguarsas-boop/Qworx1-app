@@ -40,6 +40,10 @@ function OnboardingScreen() {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (isLoading) return;
+    if (sessionStorage.getItem("qworx.forceRoleSelection") === "true") {
+      sessionStorage.removeItem("qworx.forceRoleSelection");
+      return;
+    }
     if (state?.profile?.role === "workshopOwner") navigate({ to: "/management" });
     if (state?.profile?.role === "worker") navigate({ to: "/artisan" });
   }, [isLoading, navigate, state?.profile?.role]);
