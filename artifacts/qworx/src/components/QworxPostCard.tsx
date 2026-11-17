@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Edit3, Heart, ImagePlus, MessageCircle, Phone, Send, Trash2 } from "lucide-react";
+import { Edit3, Heart, ImagePlus, MessageCircle, Phone, Send, Trash2, X } from "lucide-react";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { PostDeleteOptions } from "@/components/PostDeleteOptions";
 import { useQworxState, type QworxState } from "@/lib/qworx";
@@ -76,6 +76,7 @@ export function QworxPostCard({
   const [busy, setBusy] = useState(false);
   const [commentImage, setCommentImage] = useState<File | null>(null);
   const [commentPreview, setCommentPreview] = useState("");
+  const [commentImageError, setCommentImageError] = useState("");
   const [editingCommentId, setEditingCommentId] = useState("");
   const [editingCommentBody, setEditingCommentBody] = useState("");
   const owner = currentUserId === post.workerId;
@@ -90,6 +91,7 @@ export function QworxPostCard({
       await onComment(post.id, body, commentImage);
       setComment("");
       setCommentImage(null);
+      setCommentImageError("");
       if (commentPreview) URL.revokeObjectURL(commentPreview);
       setCommentPreview("");
       setShowComments(true);
@@ -183,15 +185,21 @@ export function QworxPostCard({
               <input type="file" accept="image/*" className="sr-only" data-testid={`input-comment-image-${post.id}`} onChange={(event) => {
                 const file = event.currentTarget.files?.[0] ?? null;
                 if (!file) return;
-                if (!file.type.startsWith("image/") || file.size > 5_000_000) return;
+                if (!file.type.startsWith("image/") || file.size > 5_000_000) {
+                  setCommentImageError("اختر صورة لا يتجاوز حجمها 5 ميغابايت.");
+                  event.currentTarget.value = "";
+                  return;
+                }
                 if (commentPreview) URL.revokeObjectURL(commentPreview);
                 setCommentImage(file);
                 setCommentPreview(URL.createObjectURL(file));
+                setCommentImageError("");
                 event.currentTarget.value = "";
               }} />
             </label>
             <button type="submit" disabled={(!comment.trim() && !commentImage) || busy} aria-label="إرسال التعليق" data-testid={`button-send-comment-${post.id}`} className="flex size-10 items-center justify-center rounded-xl bg-foreground text-background disabled:opacity-50"><Send className="size-4" /></button>
-            {commentPreview ? <img src={commentPreview} alt="معاينة الصورة" className="size-12 rounded-lg object-cover" /> : null}
+            {commentPreview ? <div className="relative"><img src={commentPreview} alt="معاينة الصورة" className="size-12 rounded-lg object-cover" /><button type="button" aria-label="إزالة صورة التعليق" onClick={() => { URL.revokeObjectURL(commentPreview); setCommentImage(null); setCommentPreview(""); }} className="absolute -end-2 -top-2 flex size-5 items-center justify-center rounded-full bg-foreground text-background"><X className="size-3" /></button></div> : null}
+            {commentImageError ? <p role="alert" className="w-full text-xs text-destructive">{commentImageError}</p> : null}
           </form>
         </div>
       ) : null}

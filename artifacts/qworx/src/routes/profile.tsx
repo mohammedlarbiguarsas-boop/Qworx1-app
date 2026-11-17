@@ -14,6 +14,7 @@ import customImage from "@/assets/feed-worker-sofa.jpg";
 import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import { useQworxState } from "@/lib/qworx";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
+import { QworxBottomNav } from "@/components/QworxBottomNav";
 
 type WorkshopWork = {
   id: string;
@@ -117,7 +118,7 @@ function OwnerWorkshopProfile() {
   };
 
   return (
-    <div dir={dir} className="min-h-screen bg-background pb-16">
+    <div dir={dir} className="min-h-screen bg-background pb-28">
       <div className="mx-auto max-w-md">
         <header className="flex items-center justify-between px-6 pb-4 pt-8">
           <div className="flex items-center gap-3">
@@ -229,6 +230,7 @@ function OwnerWorkshopProfile() {
           )}
         </main>
       </div>
+      <QworxBottomNav active="profile" />
     </div>
   );
 }
@@ -266,7 +268,7 @@ function ProfileScreen() {
 
   if (profession !== "workshopOwner") {
     return (
-      <div className="min-h-screen bg-background pb-16">
+      <div className="min-h-screen bg-background pb-28">
         <div className="mx-auto max-w-md">
           <ScreenHeader title={t("profile.title")} backTo="/" />
           <main className="space-y-6 px-6">
@@ -310,6 +312,7 @@ function ProfileScreen() {
             </Link>
           </main>
         </div>
+        <QworxBottomNav active="profile" />
       </div>
     );
   }

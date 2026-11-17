@@ -48,7 +48,18 @@ function OnboardingScreen() {
     if (changeProfession) return;
     if (state?.profile?.role === "workshopOwner") navigate({ to: "/management" });
     if (state?.profile?.role === "worker") navigate({ to: "/artisan" });
-  }, [changeProfession, isLoading, navigate, state?.profile?.role]);
+    if (state?.profile?.role === "supplier" && user?.id) {
+      navigate({ to: "/suppliers/$supplierId", params: { supplierId: user.id } });
+    }
+    if (
+      state?.profile?.role &&
+      state.profile.role !== "workshopOwner" &&
+      state.profile.role !== "worker" &&
+      state.profile.role !== "supplier"
+    ) {
+      navigate({ to: "/" });
+    }
+  }, [changeProfession, isLoading, navigate, state?.profile?.role, user?.id]);
   const selectProfession = async (profession: Profession) => {
     if (profession === "supplier") {
       setSaving(true);

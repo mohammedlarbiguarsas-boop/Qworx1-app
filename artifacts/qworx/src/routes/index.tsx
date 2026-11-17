@@ -102,9 +102,11 @@ function HomeScreen() {
         <section className="mt-9">
           <div className="flex items-baseline justify-between">
             <h2 className="text-[17px] font-bold text-foreground">{t("home.orders")}</h2>
-            <button type="button" className="text-[13px] font-semibold text-muted-foreground">
-              {t("home.viewAll")}
-            </button>
+            {profession === "workshopOwner" ? (
+              <Link to="/management/orders" className="text-[13px] font-semibold text-muted-foreground">
+                {t("home.viewAll")}
+              </Link>
+            ) : null}
           </div>
           <div className="mt-4 space-y-2.5">
             {orders.map((order) => (
@@ -113,15 +115,17 @@ function HomeScreen() {
           </div>
         </section>
 
-        <button
-          type="button"
-          className="mt-8 flex w-full items-center justify-between gap-3 rounded-2xl bg-foreground px-5 py-4 text-start text-[14px] font-bold text-background shadow-sm transition-transform active:scale-[0.99]"
-        >
-          <span>{t("home.publishRequest")}</span>
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-background/15">
-            <Search className="size-4" />
-          </span>
-        </button>
+        {profession === "workshopOwner" ? (
+          <Link
+            to="/management/orders"
+            className="mt-8 flex w-full items-center justify-between gap-3 rounded-2xl bg-foreground px-5 py-4 text-start text-[14px] font-bold text-background shadow-sm transition-transform active:scale-[0.99]"
+          >
+            <span>{t("home.publishRequest")}</span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-background/15">
+              <Search className="size-4" />
+            </span>
+          </Link>
+        ) : null}
 
         <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>

@@ -14,7 +14,7 @@ import { publishableKeyFromHost } from "@clerk/react/internal";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { I18nProvider } from "../lib/i18n";
-import { ProfessionProvider, useProfession } from "../lib/profession";
+import { professions, ProfessionProvider, useProfession, type Profession } from "../lib/profession";
 import { useQworxState } from "../lib/qworx";
 import { saveSpecialties } from "../lib/artisan";
 
@@ -190,8 +190,8 @@ function CloudRoleSync() {
   const specialties = state?.profile?.specialties;
   const specialtiesKey = specialties?.join(",");
   useEffect(() => {
-    if ((role === "workshopOwner" || role === "worker") && role !== profession) {
-      setProfession(role);
+    if (professions.some((item) => item.id === role) && role !== profession) {
+      setProfession(role as Profession);
     }
     if (role === "worker" && specialtiesKey) {
       saveSpecialties(specialtiesKey.split(",") as Parameters<typeof saveSpecialties>[0]);

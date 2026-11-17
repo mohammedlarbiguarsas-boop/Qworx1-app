@@ -22,7 +22,7 @@ import {
   qworxWorkshops,
 } from "@workspace/db";
 import { QworxActionBody, QworxActionResponse, GetQworxStateResponse } from "@workspace/api-zod";
-import { ObjectStorageService } from "../lib/objectStorage";
+import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 
 const router: IRouter = Router();
 const objectStorage = new ObjectStorageService();
@@ -60,6 +60,15 @@ function currentWeekStart() {
 async function workshopForOwner(ownerId: string) {
   const [workshop] = await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.ownerId, ownerId));
   return workshop;
+}
+
+async function deleteStoredObjectIfPresent(objectPath: string | null | undefined) {
+  if (!objectPath?.startsWith("/objects/")) return;
+  try {
+    await objectStorage.deleteObjectEntity(objectPath);
+  } catch (error) {
+    if (!(error instanceof ObjectNotFoundError)) throw error;
+  }
 }
 
 async function postsForWorker(workerId: string, viewerId: string) {
@@ -533,8 +542,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
     const [post] = await db.select({ id: qworxPosts.id }).from(qworxPosts).where(eq(qworxPosts.id, postId));
-    if (!profile || (!body && !mediaUrl) || (mediaUrl && !mediaUrl.startsWith("/objects/")) || !post ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
+    if (!profile || (!body && !mediaUrl) || (mediaUrl && !mediaUrl.startsWith("/objects/")) || !post) {
       res.status(400).json({ error: "Valid post and comment content required" });
       return;
     }
@@ -569,14 +577,12 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       const [updated] = await db.update(qworxPostComments).set({ body }).where(eq(qworxPostComments.id, commentId)).returning();
       result = { comment: updated };
     } else {
-      if (comment.mediaUrl?.startsWith("/objects/")) {
-        try {
-          await objectStorage.deleteObjectEntity(comment.mediaUrl);
-        } catch (error) {
-          req.log.error({ error }, "Failed to remove comment image from storage");
-          res.status(502).json({ error: "Could not remove comment image" });
-          return;
-        }
+      try {
+        await deleteStoredObjectIfPresent(comment.mediaUrl);
+      } catch (error) {
+        req.log.error({ error }, "Failed to remove comment image from storage");
+        res.status(502).json({ error: "Could not remove comment image" });
+        return;
       }
       const [deleted] = await db.delete(qworxPostComments).where(eq(qworxPostComments.id, commentId)).returning();
       result = { comment: deleted };
@@ -608,6 +614,20 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         res.status(404).json({ error: "Post not found or not owned by user" });
         return;
       }
+      const deleteCommentImages = async () => {
+        const comments = await db.select({ mediaUrl: qworxPostComments.mediaUrl })
+          .from(qworxPostComments).where(eq(qworxPostComments.postId, postId));
+        for (const { mediaUrl } of comments) {
+          try {
+            await deleteStoredObjectIfPresent(mediaUrl);
+          } catch (error) {
+            req.log.error({ error }, "Failed to remove comment image while deleting post");
+            res.status(502).json({ error: "Could not remove a comment image" });
+            return false;
+          }
+        }
+        return true;
+      };
       if (mode === "image" || mode === "text") {
         if (mode === "image" && !ownedPost.mediaUrl) {
           res.status(400).json({ error: "Post has no image" });
@@ -617,16 +637,18 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           res.status(400).json({ error: "Post has no text" });
           return;
         }
-        if (mode === "image" && ownedPost.mediaUrl?.startsWith("/objects/")) {
+        if (mode === "image") {
           try {
-            await objectStorage.deleteObjectEntity(ownedPost.mediaUrl);
+            await deleteStoredObjectIfPresent(ownedPost.mediaUrl);
           } catch (error) {
             req.log.error({ error }, "Failed to remove post image from storage");
             res.status(502).json({ error: "Could not remove stored image" });
             return;
           }
         }
-        const [post] = !(mode === "image" ? ownedPost.caption.trim() : ownedPost.mediaUrl)
+        const deletesPost = !(mode === "image" ? ownedPost.caption.trim() : ownedPost.mediaUrl);
+        if (deletesPost && !(await deleteCommentImages())) return;
+        const [post] = deletesPost
           ? await db.delete(qworxPosts).where(eq(qworxPosts.id, postId)).returning()
           : await db.update(qworxPosts).set(mode === "image"
               ? { mediaUrl: null, mediaType: "photo" }
@@ -640,15 +662,14 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         res.status(400).json({ error: "Delete mode must be image, text, or all" });
         return;
       }
-      if (ownedPost.mediaUrl?.startsWith("/objects/")) {
-        try {
-          await objectStorage.deleteObjectEntity(ownedPost.mediaUrl);
-        } catch (error) {
-          req.log.error({ error }, "Failed to remove post image from storage");
-          res.status(502).json({ error: "Could not remove stored image" });
-          return;
-        }
+      try {
+        await deleteStoredObjectIfPresent(ownedPost.mediaUrl);
+      } catch (error) {
+        req.log.error({ error }, "Failed to remove post image from storage");
+        res.status(502).json({ error: "Could not remove stored image" });
+        return;
       }
+      if (!(await deleteCommentImages())) return;
       const [post] = await db.delete(qworxPosts)
         .where(and(eq(qworxPosts.id, postId), eq(qworxPosts.workerId, userId))).returning({ id: qworxPosts.id });
       if (!post) {
