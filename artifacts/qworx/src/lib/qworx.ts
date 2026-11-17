@@ -178,13 +178,13 @@ export function useQworxNotifications() {
 }
 
 export function useQworxState(profileId?: string) {
-  const { isLoaded, isSignedIn } = useUser();
+  const { isLoaded, isSignedIn, user } = useUser();
   const queryClient = useQueryClient();
   const params = profileId ? { profileId } : undefined;
   const query = useGetQworxState(params, {
     query: {
       enabled: isLoaded && !!isSignedIn,
-      queryKey: getGetQworxStateQueryKey(params),
+      queryKey: [...getGetQworxStateQueryKey(params), user?.id],
       refetchInterval: 4_000,
     },
   });

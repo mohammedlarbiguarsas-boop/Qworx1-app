@@ -1,13 +1,12 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
-import { ArrowRight, Edit3, Heart, Phone, Star, Trash2 } from "lucide-react";
+import { ArrowRight, Star } from "lucide-react";
 import { useState } from "react";
 
 import { artisanAvatar, portfolioItems } from "@/lib/artisan";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
-import { PostDeleteOptions } from "@/components/PostDeleteOptions";
-import workSampleVideo from "@/assets/work-sample-loop.mp4";
+import { ConnectedPostCard } from "@/components/QworxPostCard";
 
 export const Route = createFileRoute("/artisan/workers/$workerId")({ component: WorkerPublicProfile });
 
@@ -19,19 +18,11 @@ function WorkerPublicProfile() {
   const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");
   const [reviewStatus, setReviewStatus] = useState("");
-  const [editingPostId, setEditingPostId] = useState("");
-  const [editingCaption, setEditingCaption] = useState("");
   const profile = state?.profile;
   const average = state?.reviews?.length
     ? state.reviews.reduce((sum, review) => sum + review.rating, 0) / state.reviews.length
     : 0;
-  const wall = state?.posts?.length ? state.posts : portfolioItems.map((item) => ({
-    id: item.id,
-    caption: item.descriptionKey,
-    mediaUrl: item.media === "video" ? workSampleVideo : item.image,
-    mediaType: item.media,
-    createdAt: "",
-  }));
+  const wall = state?.posts ?? [];
   const submitReview = async () => {
     if (!ownState?.workshop?.id) return;
     try {
@@ -45,24 +36,6 @@ function WorkerPublicProfile() {
       setReviewStatus("تم حفظ التقييم.");
     } catch {
       setReviewStatus("لا يمكن إضافة تقييم إلا لعامل مرتبط بورشتك.");
-    }
-  };
-  const toggleLike = (postId: string) =>
-    action.mutateAsync({ data: { action: "togglePostLike", data: { postId } } }).catch(() => setReviewStatus("تعذر تحديث الإعجاب."));
-  const savePost = async (postId: string) => {
-    try {
-      await action.mutateAsync({ data: { action: "updatePost", data: { postId, caption: editingCaption.trim() } } });
-      setEditingPostId("");
-    } catch {
-      setReviewStatus("تعذر تعديل المنشور.");
-    }
-  };
-  const deletePost = async (postId: string, mode: "image" | "text" | "all") => {
-    if (mode === "all" && !window.confirm("هل تريد حذف هذا المنشور نهائياً؟")) return;
-    try {
-      await action.mutateAsync({ data: { action: "deletePost", data: { postId, mode } } });
-    } catch {
-      setReviewStatus("تعذر حذف المنشور.");
     }
   };
 
@@ -88,32 +61,9 @@ function WorkerPublicProfile() {
       <section className="mt-5 space-y-3 px-5">
         <h2 className="text-lg font-extrabold">جدار الأعمال</h2>
         {wall.map((post) => (
-          <article key={post.id} className="overflow-hidden rounded-2xl bg-card shadow-sm">
-            <div className="flex items-center gap-2 p-3"><img src={profileImageUrl(profile.avatarUrl) || artisanAvatar} alt="" className="size-9 rounded-full object-cover" /><span className="text-sm font-bold">{profile.name}</span></div>
-            {post.mediaUrl && post.mediaType === "video" ? <video controls playsInline className="aspect-video w-full bg-black object-cover" src={post.mediaUrl} /> :
-              post.mediaUrl ? <img src={profileImageUrl(post.mediaUrl)} alt={post.caption} className="aspect-[4/3] w-full object-cover" /> : null}
-            {editingPostId === post.id ? (
-              <div className="space-y-2 p-3">
-                <textarea value={editingCaption} maxLength={1000} onChange={(event) => setEditingCaption(event.target.value)} className="min-h-20 w-full rounded-xl border border-border p-3 text-sm" />
-                <button type="button" onClick={() => void savePost(post.id)} disabled={!editingCaption.trim() || action.isPending} className="rounded-lg bg-foreground px-3 py-2 text-xs font-bold text-background">حفظ</button>
-                <button type="button" onClick={() => setEditingPostId("")} className="ms-2 rounded-lg bg-surface px-3 py-2 text-xs font-bold">إلغاء</button>
-              </div>
-            ) : <p className="p-3 text-sm text-secondary-foreground">{post.caption}</p>}
-            {"workerId" in post ? (
-              <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
-                <button type="button" aria-pressed={post.likedByMe} onClick={() => void toggleLike(post.id)} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold ${post.likedByMe ? "bg-rose-100 text-rose-700" : "bg-surface"}`}>
-                  <Heart className={`size-4 ${post.likedByMe ? "fill-current" : ""}`} /> إعجاب · {post.likeCount}
-                </button>
-                {ownState?.profile?.id === post.workerId ? (
-                  <>
-                    <button type="button" onClick={() => { setEditingPostId(post.id); setEditingCaption(post.caption); }} aria-label="تعديل المنشور" className="flex size-9 items-center justify-center rounded-full bg-surface"><Edit3 className="size-4" /></button>
-                    <PostDeleteOptions hasImage={!!post.mediaUrl} hasText={!!post.caption.trim()} label="حذف المنشور" onDelete={(mode) => void deletePost(post.id, mode)} />
-                  </>
-                ) : profile.phone ? <a href={`tel:${profile.phone.replace(/\s/g, "")}`} className="ms-auto inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-2 text-xs font-bold text-background"><Phone className="size-3.5" />اتصال</a> : null}
-              </div>
-            ) : null}
-          </article>
+          <ConnectedPostCard key={post.id} post={post} />
         ))}
+        {!wall.length ? <p className="text-sm text-muted-foreground">لا توجد منشورات بعد.</p> : null}
       </section>
 
       <section className="mt-6 px-5">

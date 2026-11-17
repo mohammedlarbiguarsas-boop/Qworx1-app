@@ -18,8 +18,7 @@ import {
 
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
-import { profileImageUrl } from "@/components/ProfileEditor";
-import { QworxPostCard } from "@/components/QworxPostCard";
+import { ConnectedPostCard } from "@/components/QworxPostCard";
 import {
   contextAction,
   contextActionKey,
@@ -333,25 +332,11 @@ export function ProfessionalFeed({
 }) {
   const { t } = useI18n();
   const { profession } = useProfession();
-  const { state, action } = useQworxState();
+  const { state } = useQworxState();
   const { posts: localSupplierPosts } = useSupplierPosts();
 
   // Same feed for everyone — only the ordering is personalized.
-  const profile = state?.profile;
-  const currentFeedRole = profile?.role === "workshopOwner" ? "workshop" :
-    profile?.role === "worker" ? "worker" :
-      profile?.role === "supplier" ? "supplier" : null;
-  const allPosts = [...supplierPostsAsFeedPosts(localSupplierPosts), ...feedPosts].map((post) =>
-    profile && currentFeedRole === post.role && (post.profileId === profile.id || post.isDemo)
-      ? {
-          ...post,
-          author: profile.name,
-          location: profile.city || post.location,
-          phone: profile.phone || post.phone,
-          avatar: profileImageUrl(profile.avatarUrl) || post.avatar,
-        }
-      : post,
-  );
+  const allPosts = [...supplierPostsAsFeedPosts(localSupplierPosts), ...feedPosts];
   const sortedPosts = profession
     ? [...allPosts].sort(
         (a, b) =>
@@ -366,34 +351,19 @@ export function ProfessionalFeed({
         return true;
       })
     : sortedPosts;
-  const likePost = (postId: string) => {
-    void action.mutateAsync({ data: { action: "togglePostLike", data: { postId } } });
-  };
-  const commentOnPost = async (postId: string, body: string) => {
-    await action.mutateAsync({ data: { action: "addPostComment", data: { postId, body } } });
-  };
-  const editPost = async (postId: string, caption: string) => {
-    await action.mutateAsync({ data: { action: "updatePost", data: { postId, caption } } });
-  };
-  const deletePost = (postId: string, mode: "image" | "text" | "all") => {
-    if (mode === "all" && !window.confirm("هل تريد حذف المنشور بالكامل؟")) return;
-    void action.mutateAsync({ data: { action: "deletePost", data: { postId, mode } } });
-  };
 
   return (
     <section className="mt-10">
       {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
       <div className="mt-4 space-y-4">
         {state?.feedPosts?.filter((post) => {
-          if (post.workerId === state?.profile?.id && post.authorRole === state?.profile?.role) return false;
           if (!feedFilter || feedFilter === "all") return true;
           const role = post.authorRole === "workshopOwner" ? "workshop" : post.authorRole;
           if (feedFilter === "workshops") return role === "workshop";
           if (feedFilter === "partnerships") return role === "worker" || role === "transporter";
           return role === "supplier";
         }).map((post) => (
-          <QworxPostCard key={`cloud-${post.id}`} post={post} currentUserId={state?.profile?.id}
-            onLike={likePost} onComment={commentOnPost} onEdit={editPost} onDelete={deletePost} />
+          <ConnectedPostCard key={`cloud-${post.id}`} post={post} />
         ))}
         {posts.map((post) => (
           <PostCard key={post.id} post={post} />

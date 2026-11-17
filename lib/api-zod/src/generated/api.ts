@@ -31,7 +31,7 @@ export const GetQworxStateResponse = zod.record(zod.string(), zod.unknown())
  * @summary Perform one validated Qworx workflow action
  */
 export const QworxActionBody = zod.object({
-  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'updatePost', 'deletePost', 'togglePostLike', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer']),
+  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'updatePost', 'deletePost', 'togglePostLike', 'addPostComment', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer']),
   "data": zod.record(zod.string(), zod.unknown())
 })
 

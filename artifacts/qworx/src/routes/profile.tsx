@@ -13,7 +13,7 @@ import woodImage from "@/assets/mat-wood.jpg";
 import customImage from "@/assets/feed-worker-sofa.jpg";
 import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import { useQworxState } from "@/lib/qworx";
-import { PostDeleteOptions } from "@/components/PostDeleteOptions";
+import { ConnectedPostCard } from "@/components/QworxPostCard";
 
 type WorkshopWork = {
   id: string;
@@ -67,7 +67,7 @@ function OwnerWorkshopProfile() {
   const [postCaption, setPostCaption] = useState("");
   const [postImage, setPostImage] = useState<File | null>(null);
   const [postError, setPostError] = useState("");
-  const ownerPosts = state?.feedPosts?.filter((post) => post.workerId === profile?.id) ?? [];
+  const ownerPosts = state?.feedPosts?.filter((post) => post.workerId === profile?.id && post.authorRole === "workshopOwner") ?? [];
 
   const publishOwnerPost = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -179,17 +179,7 @@ function OwnerWorkshopProfile() {
                 {postError ? <p role="alert" className="text-xs text-destructive">{postError}</p> : null}
               </form>
               {ownerPosts.length ? ownerPosts.map((post) => (
-                <article key={post.id} className="overflow-hidden rounded-3xl bg-card">
-                  <p className="p-4 text-sm">{post.caption || "صورة من الورشة"}</p>
-                  {post.mediaUrl ? <img src={profileImageUrl(post.mediaUrl)} alt="" className="max-h-80 w-full object-cover" /> : null}
-                  <div className="flex items-center justify-between p-3">
-                    <span className="text-xs text-muted-foreground">إعجاب · {post.likeCount}</span>
-                    <PostDeleteOptions hasImage={!!post.mediaUrl} hasText={!!post.caption.trim()} label="حذف المنشور" onDelete={(mode) => {
-                      if (mode === "all" && !window.confirm("هل تريد حذف المنشور بالكامل؟")) return;
-                      void action.mutateAsync({ data: { action: "deletePost", data: { postId: post.id, mode } } });
-                    }} />
-                  </div>
-                </article>
+                <ConnectedPostCard key={post.id} post={post} />
               )) : <p className="py-4 text-center text-[13px] text-muted-foreground">{t("supplier.noPosts")}</p>}
             </section>
           ) : (

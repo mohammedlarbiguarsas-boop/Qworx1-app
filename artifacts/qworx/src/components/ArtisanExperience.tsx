@@ -16,8 +16,6 @@ import {
   Play,
   Plus,
   ImagePlus,
-  Phone,
-  Trash2,
   Send,
   Sparkles,
   SlidersHorizontal,
@@ -51,7 +49,7 @@ import {
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { useQworxState } from "@/lib/qworx";
-import { PostDeleteOptions } from "@/components/PostDeleteOptions";
+import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 import workSampleVideo from "@/assets/work-sample-loop.mp4";
 
@@ -234,8 +232,6 @@ export function ArtisanHomeScreen() {
   const [caption, setCaption] = useState("");
   const [postImage, setPostImage] = useState<File | null>(null);
   const [postImagePreview, setPostImagePreview] = useState("");
-  const [editingPostId, setEditingPostId] = useState("");
-  const [editingCaption, setEditingCaption] = useState("");
   const [postError, setPostError] = useState("");
   const [postNotice, setPostNotice] = useState("");
   const { state: cloudState, action } = useQworxState();
@@ -274,28 +270,6 @@ export function ArtisanHomeScreen() {
     }
   };
 
-  const toggleLike = (postId: string) =>
-    action.mutateAsync({ data: { action: "togglePostLike", data: { postId } } }).catch(() => setPostError(t("artisan.post.actionError")));
-  const savePostEdit = async (postId: string) => {
-    const text = editingCaption.trim();
-    if (!text) return;
-    try {
-      await action.mutateAsync({ data: { action: "updatePost", data: { postId, caption: text } } });
-      setEditingPostId("");
-      setPostError("");
-    } catch {
-      setPostError(t("artisan.post.actionError"));
-    }
-  };
-  const deletePost = async (postId: string, mode: "image" | "text" | "all") => {
-    if (mode === "all" && !window.confirm(t("artisan.post.confirmDelete"))) return;
-    try {
-      await action.mutateAsync({ data: { action: "deletePost", data: { postId, mode } } });
-      setPostError("");
-    } catch {
-      setPostError(t("artisan.post.actionError"));
-    }
-  };
 
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
@@ -352,42 +326,6 @@ export function ArtisanHomeScreen() {
         {postNotice ? <p role="status" className="mt-2 px-1 text-[12px] font-semibold text-emerald-700">{postNotice}</p> : null}
 
         <section className="mt-9">
-          {cloudState?.posts?.length ? (
-            <div className="mb-4 space-y-3">
-              {cloudState.posts.map((post) => (
-                <article key={post.id} className="rounded-2xl border border-border bg-card p-4 shadow-sm" data-testid={`card-artisan-post-${post.id}`}>
-                  {editingPostId === post.id ? (
-                    <div className="space-y-2">
-                      <textarea value={editingCaption} maxLength={1000} onChange={(event) => setEditingCaption(event.target.value)} className="min-h-20 w-full rounded-xl border border-border bg-surface p-3 text-sm" />
-                      <div className="flex gap-2">
-                        <button type="button" onClick={() => void savePostEdit(post.id)} disabled={action.isPending} className="rounded-lg bg-foreground px-3 py-2 text-xs font-bold text-background">{t("artisan.post.save")}</button>
-                        <button type="button" onClick={() => setEditingPostId("")} className="rounded-lg bg-surface px-3 py-2 text-xs font-bold">{t("artisan.post.cancel")}</button>
-                      </div>
-                    </div>
-                  ) : <p className="text-[13px] leading-relaxed text-foreground">{post.caption}</p>}
-                  {post.mediaUrl ? post.mediaType === "video" ? (
-                    <video src={post.mediaUrl} controls playsInline className="mt-3 max-h-64 w-full rounded-xl bg-black object-cover" />
-                  ) : (
-                    <img src={profileImageUrl(post.mediaUrl)} alt="" className="mt-3 max-h-64 w-full rounded-xl object-cover" />
-                  ) : null}
-                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                    <button type="button" aria-pressed={post.likedByMe} onClick={() => void toggleLike(post.id)} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold ${post.likedByMe ? "bg-rose-100 text-rose-700" : "bg-surface text-secondary-foreground"}`}>
-                      <Heart className={`size-4 ${post.likedByMe ? "fill-current" : ""}`} />{t("artisan.post.like")} · {post.likeCount}
-                    </button>
-                    {cloudState.profile?.id === post.workerId ? (
-                      <>
-                        <button type="button" onClick={() => { setEditingPostId(post.id); setEditingCaption(post.caption); }} aria-label={t("artisan.post.edit")} className="flex size-9 items-center justify-center rounded-full bg-surface text-secondary-foreground"><Edit3 className="size-4" /></button>
-                        <PostDeleteOptions hasImage={!!post.mediaUrl} hasText={!!post.caption.trim()} label={t("artisan.post.delete")} onDelete={(mode) => void deletePost(post.id, mode)} />
-                      </>
-                    ) : null}
-                    {cloudState.profile?.phone && cloudState.profile.id !== post.workerId ? (
-                      <a href={`tel:${cloudState.profile.phone.replace(/\s/g, "")}`} className="ms-auto inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-2 text-xs font-bold text-background"><Phone className="size-3.5" />{t("artisan.post.contact")}</a>
-                    ) : null}
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : null}
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-[17px] font-extrabold text-foreground">{t("artisan.home.feed")}</h2>
             <Heart className="size-[17px] text-muted-foreground" />
@@ -455,6 +393,11 @@ export function ArtisanProfileScreen() {
         <div className="space-y-6 px-5">
           {cloudState?.profile?.coverUrl ? <img src={profileImageUrl(cloudState.profile.coverUrl)} alt="" className="h-32 w-full rounded-3xl object-cover" /> : null}
           <ArtisanProfileCard profile={{ ...visibleProfile, name: cloudState?.profile?.name || visibleProfile.name }} compact avatarUrl={cloudState?.profile?.avatarUrl} phone={cloudState?.profile?.phone} />
+          <section className="space-y-3" data-testid="section-artisan-posts">
+            <h2 className="text-lg font-bold">منشوراتي</h2>
+            {(cloudState?.posts ?? []).map((post) => <ConnectedPostCard key={post.id} post={post} />)}
+            {!cloudState?.posts?.length ? <p className="text-sm text-muted-foreground">لا توجد منشورات بعد.</p> : null}
+          </section>
           <ProfileEditor onSaved={(next) => {
             const updated = { ...profile, name: next.name, city: next.city, description: next.bio };
             setProfile(updated);

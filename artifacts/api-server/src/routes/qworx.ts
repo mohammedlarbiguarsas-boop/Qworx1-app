@@ -66,12 +66,12 @@ async function postsForWorker(workerId: string, viewerId: string) {
   const posts = await db.select({
     id: qworxPosts.id,
     workerId: qworxPosts.workerId,
-    authorName: sql<string>`coalesce(nullif(${qworxPosts.authorName}, ''), ${qworxProfiles.name})`,
-    authorRole: sql<string>`coalesce(nullif(${qworxPosts.authorRole}, ''), ${qworxProfiles.role})`,
+    authorName: qworxPosts.authorName,
+    authorRole: qworxPosts.authorRole,
     authorSpecialties: qworxPosts.authorSpecialties,
-    authorAvatarUrl: sql<string>`coalesce(nullif(${qworxPosts.authorAvatarUrl}, ''), ${qworxProfiles.avatarUrl})`,
-    authorPhone: sql<string>`coalesce(nullif(${qworxPosts.authorPhone}, ''), ${qworxProfiles.phone})`,
-    authorCity: sql<string>`coalesce(nullif(${qworxPosts.authorCity}, ''), ${qworxProfiles.city})`,
+    authorAvatarUrl: qworxPosts.authorAvatarUrl,
+    authorPhone: qworxPosts.authorPhone,
+    authorCity: qworxPosts.authorCity,
     caption: qworxPosts.caption,
     mediaUrl: qworxPosts.mediaUrl,
     mediaType: qworxPosts.mediaType,
@@ -95,12 +95,12 @@ async function sharedPosts(viewerId: string) {
     mediaUrl: qworxPosts.mediaUrl,
     mediaType: qworxPosts.mediaType,
     createdAt: qworxPosts.createdAt,
-    authorName: sql<string>`coalesce(nullif(${qworxPosts.authorName}, ''), ${qworxProfiles.name})`,
-    authorRole: sql<string>`coalesce(nullif(${qworxPosts.authorRole}, ''), ${qworxProfiles.role})`,
+    authorName: qworxPosts.authorName,
+    authorRole: qworxPosts.authorRole,
     authorSpecialties: qworxPosts.authorSpecialties,
-    authorCity: sql<string>`coalesce(nullif(${qworxPosts.authorCity}, ''), ${qworxProfiles.city})`,
-    authorPhone: sql<string>`coalesce(nullif(${qworxPosts.authorPhone}, ''), ${qworxProfiles.phone})`,
-    authorAvatarUrl: sql<string>`coalesce(nullif(${qworxPosts.authorAvatarUrl}, ''), ${qworxProfiles.avatarUrl})`,
+    authorCity: qworxPosts.authorCity,
+    authorPhone: qworxPosts.authorPhone,
+    authorAvatarUrl: qworxPosts.authorAvatarUrl,
     likeCount: sql<number>`(select count(*)::int from qworx_post_likes where post_id = ${qworxPosts.id})`,
     likedByMe: sql<boolean>`exists (select 1 from qworx_post_likes where post_id = ${qworxPosts.id} and user_id = ${viewerId})`,
   }).from(qworxPosts)
@@ -174,9 +174,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         const [item] = await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.id, membership.workshopId));
         return item ? { workshop: item, membership } : null;
       })).then((items) => items.filter(Boolean));
-  const posts = profile?.role === "worker"
-    ? await postsForWorker(userId, userId)
-    : [];
+  const posts = await postsForWorker(userId, userId);
   const applications = await db.select().from(qworxApplications).where(eq(qworxApplications.workerId, userId)).orderBy(desc(qworxApplications.createdAt));
   const payrollSource = profile?.role === "workshopOwner" ? ownTasks : workerTasks;
   const payroll = payrollSource.filter((task) =>
