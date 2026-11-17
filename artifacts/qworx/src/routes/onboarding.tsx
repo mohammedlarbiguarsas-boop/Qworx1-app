@@ -56,7 +56,7 @@ function OnboardingScreen() {
       const name = user?.fullName || user?.username || user?.primaryEmailAddress?.emailAddress?.split("@")[0] || "Qworx Supplier";
       try {
         await saveProfile.mutateAsync({ data: { action: "saveProfile", data: { role: "supplier", name } } });
-        navigate({ to: "/suppliers/$supplierId", params: { supplierId: "messaoud" } });
+        navigate({ to: "/suppliers/$supplierId", params: { supplierId: user?.id ?? "messaoud" } });
       } catch {
         setError("تعذر حفظ حساب المورد.");
       } finally {

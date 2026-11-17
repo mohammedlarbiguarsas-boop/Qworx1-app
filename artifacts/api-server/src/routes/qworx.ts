@@ -12,6 +12,7 @@ import {
   qworxInventoryMovements,
   qworxPurchaseOrders,
   qworxSupplierOffers,
+  qworxSupplierDebts,
   qworxPosts,
   qworxProfiles,
   qworxReviews,
@@ -154,7 +155,33 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     : [];
   const supplierOffers = profile?.role === "workshopOwner"
     ? await db.select().from(qworxSupplierOffers).orderBy(desc(qworxSupplierOffers.createdAt))
+    : profile?.role === "supplier"
+      ? await db.select().from(qworxSupplierOffers).where(eq(qworxSupplierOffers.supplierId, userId)).orderBy(desc(qworxSupplierOffers.createdAt))
+      : [];
+  const supplierDebts = profile?.role === "supplier"
+    ? await db.select({
+        id: qworxSupplierDebts.id,
+        workshopId: qworxSupplierDebts.workshopId,
+        amount: qworxSupplierDebts.amount,
+        paidAmount: qworxSupplierDebts.paidAmount,
+        note: qworxSupplierDebts.note,
+        createdAt: qworxSupplierDebts.createdAt,
+        workshopName: qworxWorkshops.name,
+      }).from(qworxSupplierDebts)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxSupplierDebts.workshopId))
+        .where(eq(qworxSupplierDebts.supplierId, userId))
+        .orderBy(desc(qworxSupplierDebts.createdAt))
     : [];
+  const workshopDirectory = profile?.role === "supplier"
+    ? await db.select({ id: qworxWorkshops.id, name: qworxWorkshops.name }).from(qworxWorkshops)
+        .orderBy(desc(qworxWorkshops.createdAt)).limit(100)
+    : [];
+  const supplierDirectory = await db.select({
+    id: qworxProfiles.id,
+    name: qworxProfiles.name,
+    city: qworxProfiles.city,
+    bio: qworxProfiles.bio,
+  }).from(qworxProfiles).where(eq(qworxProfiles.role, "supplier"));
 
   res.json(GetQworxStateResponse.parse({
     profile: profile ?? null,
@@ -171,6 +198,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     purchaseOrders,
     supplierOrders,
     supplierOffers,
+    supplierDebts,
+    workshopDirectory,
+    supplierDirectory,
   }));
 });
 
@@ -513,12 +543,18 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       materialName: offer.materialName, category: offer.category, unit: offer.unit, itemId: item?.id ?? null,
       quantity: quantity.toFixed(2), totalPrice: totalPrice.toFixed(2), commissionAmount: "0",
     }).returning();
+    await db.insert(qworxNotifications).values({
+      userId: offer.supplierId, actorName: workshop.name, kind: "purchase_order",
+      title: "طلبية شراء جديدة",
+      body: `طلبت ورشة ${workshop.name} كمية ${quantity} من ${offer.materialName}.`,
+      href: `/suppliers/${encodeURIComponent(offer.supplierId)}`,
+    });
     result = { order };
   } else if (action === "updatePurchaseOrderStatus") {
     const workshop = await workshopForOwner(userId);
     const orderId = text(data.orderId, 50);
-    const status = data.status === "confirmed" ? "confirmed" : data.status === "received" ? "received" : "";
-    if (!workshop || !status) {
+    const status = data.status === "confirmed" ? "confirmed" : data.status === "received" ? "received" : data.status === "delivered" ? "delivered" : "";
+    if (!status) {
       res.status(400).json({ error: "Valid order status is required" });
       return;
     }
@@ -529,22 +565,27 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       const [actor] = await tx.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
       const isOwner = !!workshop && order?.workshopId === workshop.id;
       const isSupplier = actor?.role === "supplier" && order?.supplierId === userId;
+      const [destinationWorkshop] = order
+        ? await tx.select().from(qworxWorkshops).where(eq(qworxWorkshops.id, order.workshopId))
+        : [];
       if (!order || (status === "confirmed" && (!isSupplier || order.status !== "pending")) ||
-        (status === "received" && (!isOwner || order.status !== "confirmed"))) return null;
+        (status === "delivered" && (!isSupplier || order.status !== "confirmed")) ||
+        (status === "received" && (!isOwner || !["confirmed", "delivered"].includes(order.status))) ||
+        ((status === "delivered" || status === "received") && !destinationWorkshop)) return null;
       const [updated] = await tx.update(qworxPurchaseOrders).set({
-        status, receivedAt: status === "received" ? new Date() : null,
+        status, receivedAt: status === "received" || status === "delivered" ? new Date() : null,
       }).where(and(
         eq(qworxPurchaseOrders.id, order.id),
-        eq(qworxPurchaseOrders.status, status === "confirmed" ? "pending" : "confirmed"),
+        eq(qworxPurchaseOrders.status, status === "confirmed" ? "pending" : status === "delivered" ? "confirmed" : order.status),
       )).returning();
       if (!updated) return null;
-      if (status === "received") {
+      if ((status === "delivered" || status === "received") && order.status !== "delivered") {
         let [item] = order.itemId
           ? await tx.select().from(qworxInventoryItems).where(and(
-              eq(qworxInventoryItems.id, order.itemId), eq(qworxInventoryItems.workshopId, workshop.id),
+              eq(qworxInventoryItems.id, order.itemId), eq(qworxInventoryItems.workshopId, destinationWorkshop!.id),
             ))
           : await tx.select().from(qworxInventoryItems).where(and(
-              eq(qworxInventoryItems.workshopId, workshop.id),
+              eq(qworxInventoryItems.workshopId, destinationWorkshop!.id),
               eq(qworxInventoryItems.name, order.materialName),
               eq(qworxInventoryItems.category, order.category),
             )).limit(1);
@@ -554,13 +595,30 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           }).where(eq(qworxInventoryItems.id, item.id)).returning();
         } else {
           [item] = await tx.insert(qworxInventoryItems).values({
-            workshopId: workshop.id, name: order.materialName, category: order.category,
+            workshopId: destinationWorkshop!.id, name: order.materialName, category: order.category,
             unit: order.unit, quantity: order.quantity, minimumQuantity: "0",
           }).returning();
         }
         await tx.insert(qworxInventoryMovements).values({
-          workshopId: workshop.id, itemId: item.id, kind: "purchase", quantity: order.quantity,
+          workshopId: destinationWorkshop!.id, itemId: item.id, kind: "purchase", quantity: order.quantity,
           note: `استلام طلبية من ${order.supplierName}`,
+        });
+        if (status === "delivered") {
+          const [offer] = await tx.select().from(qworxSupplierOffers).where(and(
+            eq(qworxSupplierOffers.supplierId, order.supplierId),
+            eq(qworxSupplierOffers.materialName, order.materialName),
+          )).limit(1);
+          if (offer) await tx.update(qworxSupplierOffers).set({
+            quantity: sql`greatest(${qworxSupplierOffers.quantity} - ${order.quantity}, 0)`,
+          }).where(eq(qworxSupplierOffers.id, offer.id));
+        }
+      }
+      if (status === "confirmed" || status === "delivered") {
+        await tx.insert(qworxNotifications).values({
+          userId: destinationWorkshop!.ownerId, actorName: order.supplierName, kind: "purchase_order",
+          title: status === "delivered" ? "تم توصيل الطلبية" : "تم تأكيد الطلبية",
+          body: `طلبية ${order.materialName} · ${order.quantity}`,
+          href: "/management/orders",
         });
       }
       return updated;
@@ -583,11 +641,81 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "Valid supplier profile and offer details are required" });
       return;
     }
+    const quantity = Number(data.quantity ?? 0);
+    if (!Number.isFinite(quantity) || quantity < 0) {
+      res.status(400).json({ error: "Offer quantity must be zero or greater" });
+      return;
+    }
     const [offer] = await db.insert(qworxSupplierOffers).values({
       supplierId: userId, supplierName: profile.name, materialName, category, unit,
-      unitPrice: unitPrice.toFixed(2),
+      unitPrice: unitPrice.toFixed(2), quantity: quantity.toFixed(2),
     }).returning();
     result = { offer };
+  } else if (action === "adjustSupplierOffer") {
+    const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const offerId = text(data.offerId, 50);
+    const unitPrice = data.unitPrice === undefined ? undefined : Number(data.unitPrice);
+    const quantityDelta = data.quantityDelta === undefined ? undefined : Number(data.quantityDelta);
+    const [offer] = profile?.role === "supplier" ? await db.select().from(qworxSupplierOffers).where(and(
+      eq(qworxSupplierOffers.id, offerId), eq(qworxSupplierOffers.supplierId, userId),
+    )) : [];
+    if (!offer || (unitPrice !== undefined && (!Number.isFinite(unitPrice) || unitPrice < 0)) ||
+      (quantityDelta !== undefined && !Number.isFinite(quantityDelta))) {
+      res.status(400).json({ error: "Valid offer update is required" });
+      return;
+    }
+    const nextQuantity = Number(offer.quantity) + (quantityDelta ?? 0);
+    if (nextQuantity < 0) {
+      res.status(400).json({ error: "Offer stock cannot be negative" });
+      return;
+    }
+    const [updated] = await db.update(qworxSupplierOffers).set({
+      ...(unitPrice !== undefined ? { unitPrice: unitPrice.toFixed(2) } : {}),
+      quantity: nextQuantity.toFixed(2),
+    }).where(eq(qworxSupplierOffers.id, offer.id)).returning();
+    result = { offer: updated };
+  } else if (action === "createSupplierDebt") {
+    const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const workshopId = text(data.workshopId, 50);
+    const amount = Number(data.amount);
+    const note = text(data.note, 200);
+    const [workshop] = await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.id, workshopId));
+    if (profile?.role !== "supplier" || !workshop || !Number.isFinite(amount) || amount <= 0) {
+      res.status(400).json({ error: "Valid workshop and debt amount are required" });
+      return;
+    }
+    const [debt] = await db.insert(qworxSupplierDebts).values({
+      supplierId: userId, workshopId, amount: amount.toFixed(2), note,
+    }).returning();
+    result = { debt };
+  } else if (action === "settleSupplierDebt") {
+    const debtId = text(data.debtId, 50);
+    const amount = Number(data.amount);
+    const [debt] = await db.select().from(qworxSupplierDebts).where(and(
+      eq(qworxSupplierDebts.id, debtId), eq(qworxSupplierDebts.supplierId, userId),
+    ));
+    if (!debt || !Number.isFinite(amount) || amount <= 0) {
+      res.status(400).json({ error: "Valid debt and payment are required" });
+      return;
+    }
+    const paid = Math.min(Number(debt.amount), Number(debt.paidAmount) + amount);
+    const [updated] = await db.update(qworxSupplierDebts).set({ paidAmount: paid.toFixed(2) })
+      .where(eq(qworxSupplierDebts.id, debt.id)).returning();
+    result = { debt: updated };
+  } else if (action === "broadcastSupplierOffer") {
+    const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const message = text(data.message, 180);
+    if (profile?.role !== "supplier" || message.length < 4) {
+      res.status(400).json({ error: "A supplier profile and offer message are required" });
+      return;
+    }
+    const owners = await db.select({ id: qworxProfiles.id }).from(qworxProfiles)
+      .where(eq(qworxProfiles.role, "workshopOwner"));
+    if (owners.length) await db.insert(qworxNotifications).values(owners.map((owner) => ({
+      userId: owner.id, actorName: profile.name, kind: "supplier_offer",
+      title: "عرض جديد من مورد", body: message, href: "/",
+    })));
+    result = { notified: owners.length };
   } else if (action === "markNotificationsRead") {
     await db.update(qworxNotifications).set({ readAt: new Date() })
       .where(and(eq(qworxNotifications.userId, userId), isNull(qworxNotifications.readAt)));

@@ -89,7 +89,7 @@ components:
       properties:
         action:
           type: string
-          enum: [saveProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer]
+          enum: [saveProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, broadcastSupplierOffer]
         data:
           type: object
           additionalProperties: true

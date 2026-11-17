@@ -27,4 +27,8 @@ export const QworxActionAction = {
   createPurchaseOrder: 'createPurchaseOrder',
   updatePurchaseOrderStatus: 'updatePurchaseOrderStatus',
   publishSupplierOffer: 'publishSupplierOffer',
+  adjustSupplierOffer: 'adjustSupplierOffer',
+  createSupplierDebt: 'createSupplierDebt',
+  settleSupplierDebt: 'settleSupplierDebt',
+  broadcastSupplierOffer: 'broadcastSupplierOffer',
 } as const;

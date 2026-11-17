@@ -44,6 +44,17 @@ export type QworxSupplierOffer = {
   category: string;
   unit: string;
   unitPrice: string;
+  quantity: string;
+};
+
+export type QworxSupplierDebt = {
+  id: string;
+  workshopId: string;
+  workshopName: string;
+  amount: string;
+  paidAmount: string;
+  note: string;
+  createdAt: string;
 };
 
 export type QworxPurchaseOrder = {
@@ -85,6 +96,9 @@ export type QworxState = {
   inventory?: QworxInventoryItem[];
   inventoryMovements?: QworxInventoryMovement[];
   supplierOffers?: QworxSupplierOffer[];
+  supplierDebts?: QworxSupplierDebt[];
+  workshopDirectory?: Array<{ id: string; name: string }>;
+  supplierDirectory?: Array<{ id: string; name: string; city: string; bio: string }>;
   purchaseOrders?: QworxPurchaseOrder[];
   supplierOrders?: QworxPurchaseOrder[];
 };

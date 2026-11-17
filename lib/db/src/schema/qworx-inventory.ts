@@ -36,6 +36,17 @@ export const qworxSupplierOffers = pgTable("qworx_supplier_offers", {
   category: text("category").notNull(),
   unit: text("unit").notNull(),
   unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const qworxSupplierDebts = pgTable("qworx_supplier_debts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  supplierId: text("supplier_id").notNull(),
+  workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  paidAmount: numeric("paid_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+  note: text("note").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

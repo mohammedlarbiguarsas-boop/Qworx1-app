@@ -7,6 +7,7 @@ import {
   MapPin,
   MessageCircle,
   Settings,
+  ShoppingCart,
   Star,
 } from "lucide-react";
 
@@ -21,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useProfession } from "@/lib/profession";
+import { useQworxState } from "@/lib/qworx";
 import {
   supplierPostsAsFeedPosts,
   useSupplierFavorites,
@@ -56,7 +58,7 @@ export const Route = createFileRoute("/suppliers/$supplierId")({
     ],
   }),
   loader: ({ params }): { business: BusinessProfile; posts: FeedPost[] } => {
-    const business = getBusiness(params.supplierId);
+    const business = getBusiness(params.supplierId) ?? getBusiness("messaoud");
     if (!business) throw notFound();
     return { business, posts: businessPosts(business.id) };
   },
@@ -90,12 +92,15 @@ function MaterialCard({
   material,
   onOpen,
   phone,
+  onOrder,
 }: {
   material: Material;
   onOpen: () => void;
   phone: string;
+  onOrder?: (quantity: number) => void;
 }) {
   const { t, locale } = useI18n();
+  const [orderQuantity, setOrderQuantity] = useState("1");
   const price =
     material.price !== undefined && !material.priceHidden
       ? material.priceKey
@@ -130,12 +135,18 @@ function MaterialCard({
           </span>
           <span className="text-end text-[11px] font-bold text-foreground">{price}</span>
         </div>
-        <a
-          href={`tel:${phone.replace(/\s/g, "")}`}
-          className="mt-3 w-full rounded-full bg-foreground py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
-        >
-          {t("supplier.request")}
-        </a>
+        {onOrder ? (
+          <div className="mt-3 flex gap-1.5">
+            <input aria-label="الكمية المطلوبة" type="number" min="1" step="1" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="w-14 rounded-full border border-border bg-background text-center text-[11px]" />
+            <button type="button" onClick={() => onOrder(Math.max(1, Number(orderQuantity) || 1))} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-foreground py-2 text-[11px] font-semibold text-background active:scale-[0.98]">
+              <ShoppingCart className="size-3.5" />اطلب الكمية
+            </button>
+          </div>
+        ) : (
+          <a href={`tel:${phone.replace(/\s/g, "")}`} className="mt-3 block w-full rounded-full bg-foreground py-2 text-center text-[12.5px] font-semibold text-background active:scale-[0.98]">
+            {t("supplier.request")}
+          </a>
+        )}
       </div>
     </div>
   );
@@ -147,7 +158,9 @@ function SupplierProfile() {
     business: BusinessProfile;
     posts: FeedPost[];
   };
+  const { supplierId } = Route.useParams();
   const { profession } = useProfession();
+  const { state: cloudState, action: cloudAction } = useQworxState();
   const { products, setProducts } = useSupplierProducts(business.id);
   const { posts: localPosts, setPosts: setLocalPosts } = useSupplierPosts(business.id);
   const { isFavorite, toggleFavorite, ready: favoritesReady } = useSupplierFavorites();
@@ -155,16 +168,49 @@ function SupplierProfile() {
   const [selectedProduct, setSelectedProduct] = useState<Material | null>(null);
   const [activeTab, setActiveTab] = useState<"posts" | "store">("posts");
   const [activeCategory, setActiveCategory] = useState("");
+  const [orderNotice, setOrderNotice] = useState("");
   const favorite = isFavorite(business.id);
   const supplierPosts = [...supplierPostsAsFeedPosts(localPosts), ...posts];
   const phoneHref = `tel:${business.phone.replace(/\s/g, "")}`;
+  const listedSupplier = cloudState?.supplierDirectory?.find((supplier) => supplier.id === supplierId);
+  const matchingOffers = (cloudState?.supplierOffers ?? []).filter((offer) =>
+    cloudState?.profile?.role === "supplier"
+      ? offer.supplierId === cloudState.profile.id
+      : offer.supplierId === supplierId || offer.supplierName === business.name,
+  );
+  const storefrontProducts = [
+    ...products,
+    ...matchingOffers.filter((offer) => !products.some((product) => materialName(product, t).toLowerCase() === offer.materialName.toLowerCase()))
+      .map((offer): Material => ({
+        id: offer.id,
+        name: offer.materialName,
+        category: offer.category,
+        image: business.materials.find((item) => materialCategory(item, t).toLowerCase().includes(offer.category))?.image ?? business.logo,
+        availability: Number(offer.quantity) > 0 ? "inStock" : "onOrder",
+        price: Number(offer.unitPrice),
+        priceUnit: offer.unit,
+      })),
+  ];
   const categories = useMemo(
-    () => [...new Set(products.map((product) => materialCategory(product, t)).filter(Boolean))],
-    [products, t],
+    () => [...new Set(storefrontProducts.map((product) => materialCategory(product, t)).filter(Boolean))],
+    [storefrontProducts, t],
   );
   const visibleProducts = activeCategory
-    ? products.filter((product) => materialCategory(product, t) === activeCategory)
-    : products;
+    ? storefrontProducts.filter((product) => materialCategory(product, t) === activeCategory)
+    : storefrontProducts;
+  const requestOffer = (product: Material) => matchingOffers.find((offer) =>
+    offer.materialName.toLowerCase() === materialName(product, t).toLowerCase(),
+  );
+  const placeOrder = async (product: Material, quantity: number) => {
+    const offer = requestOffer(product);
+    if (!offer) return;
+    try {
+      await cloudAction.mutateAsync({ data: { action: "createPurchaseOrder", data: { offerId: offer.id, quantity } } });
+      setOrderNotice(`تم إرسال طلب ${offer.materialName} إلى المورد.`);
+    } catch {
+      setOrderNotice("تعذر إرسال الطلب. يرجى تسجيل الدخول كصاحب ورشة.");
+    }
+  };
 
   return (
     <div dir={dir} className="min-h-screen bg-background">
@@ -206,8 +252,8 @@ function SupplierProfile() {
               className="-mt-12 mx-auto size-24 rounded-full border-4 border-card object-cover"
             />
             <div className="mt-2 flex items-center justify-center gap-1.5">
-              <h1 className="text-[22px] font-extrabold text-foreground">{business.name}</h1>
-              {business.verified ? (
+              <h1 className="text-[22px] font-extrabold text-foreground">{listedSupplier?.name ?? (cloudState?.profile?.role === "supplier" ? cloudState.profile.name : business.name)}</h1>
+              {business.verified && !listedSupplier ? (
                 <BadgeCheck
                   aria-label={t("supplier.verified")}
                   className="size-[19px] text-primary"
@@ -219,16 +265,18 @@ function SupplierProfile() {
             </p>
             <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] text-muted-foreground">
               <MapPin className="size-[13px]" />
-              {business.city}
+              {listedSupplier?.city || (cloudState?.profile?.role === "supplier" ? cloudState.profile.city || business.city : business.city)}
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                <Star className="size-[13px] fill-rating text-rating" />
-                {business.rating.toFixed(1)}
-                <Stars rating={business.rating} />
-              </span>
-              <span>{t("supplier.followers", { count: business.followers })}</span>
-              <span>{t("supplier.memberSince", { year: business.memberSince })}</span>
+              {listedSupplier ? <span className="text-[12px] font-semibold text-foreground">مورد مسجل</span> : <>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                  <Star className="size-[13px] fill-rating text-rating" />
+                  {business.rating.toFixed(1)}
+                  <Stars rating={business.rating} />
+                </span>
+                <span>{t("supplier.followers", { count: business.followers })}</span>
+                <span>{t("supplier.memberSince", { year: business.memberSince })}</span>
+              </>}
             </div>
             <div className="mt-4 flex gap-2">
               <a href={phoneHref} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-foreground py-3 text-[13px] font-semibold text-background">
@@ -249,7 +297,7 @@ function SupplierProfile() {
           </div>
         </header>
 
-        {business.demoData ? (
+        {business.demoData && !listedSupplier ? (
           <p
             role="note"
             data-testid="supplier-demo-data-notice"
@@ -309,6 +357,7 @@ function SupplierProfile() {
 
         {activeTab === "store" ? (
           <section className="mt-4">
+            {orderNotice ? <p role="status" className="mb-2 rounded-xl bg-surface px-3 py-2 text-[11px] font-semibold">{orderNotice}</p> : null}
             <div className="flex gap-2 overflow-x-auto pb-2">
               {["", ...categories].map((category) => (
                 <button key={category || "all"} type="button" onClick={() => setActiveCategory(category)}
@@ -326,6 +375,7 @@ function SupplierProfile() {
                   material={m}
                   phone={business.phone}
                   onOpen={() => setSelectedProduct(m)}
+                  {...(requestOffer(m) && profession !== "supplier" ? { onOrder: (quantity: number) => void placeOrder(m, quantity) } : {})}
                 />
               ))}
               </div>
@@ -344,7 +394,7 @@ function SupplierProfile() {
         </section>
         )}
 
-        <section className="mt-9">
+        {!listedSupplier ? <section className="mt-9">
           <h2 className="text-[17px] font-bold text-foreground">{t("supplier.reviews")}</h2>
           <div
             className="mt-3 flex items-center gap-4 rounded-3xl bg-card px-5 py-4"
@@ -382,7 +432,7 @@ function SupplierProfile() {
               </div>
             ))}
           </div>
-        </section>
+        </section> : null}
       </main>
 
       {selectedProduct ? (
