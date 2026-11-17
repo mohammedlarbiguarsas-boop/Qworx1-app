@@ -27,21 +27,26 @@ function InventoryManagement() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState<(typeof categories)[number][0]>("fabric");
   const [unit, setUnit] = useState<(typeof units)[number][0]>("meter");
-  const [quantity, setQuantity] = useState("");
-  const [minimumQuantity, setMinimumQuantity] = useState("");
+  const [quantity, setQuantity] = useState("0");
+  const [minimumQuantity, setMinimumQuantity] = useState("0");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const addItem = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    setNotice("");
+    if (!name.trim()) {
+      setError("أدخل اسم المادة أولاً.");
+      return;
+    }
     try {
       await action.mutateAsync({ data: { action: "addInventoryItem", data: {
-        name, category, unit, quantity: Number(quantity), minimumQuantity: Number(minimumQuantity),
+        name: name.trim(), category, unit, quantity: Number(quantity), minimumQuantity: Number(minimumQuantity),
       } } });
       setName("");
-      setQuantity("");
-      setMinimumQuantity("");
+      setQuantity("0");
+      setMinimumQuantity("0");
       setNotice("تمت إضافة المادة إلى مخزون الورشة.");
     } catch {
       setError("تعذرت إضافة المادة. تحقق من البيانات والاتصال.");
@@ -110,7 +115,9 @@ function InventoryManagement() {
           <input required type="number" min="0" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="الكمية الحالية" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
           <input required type="number" min="0" step="0.01" value={minimumQuantity} onChange={(e) => setMinimumQuantity(e.target.value)} placeholder="حد التنبيه" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
         </div>
-        <button disabled={action.isPending} className="flex w-full items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-sm font-bold text-background"><Plus className="size-4" /> إضافة المادة</button>
+        <button type="submit" disabled={action.isPending} aria-busy={action.isPending} data-testid="button-add-inventory-item" className="flex w-full items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:cursor-wait disabled:opacity-60">
+          {action.isPending ? "جارٍ إضافة المادة…" : <><Plus className="size-4" /> إضافة المادة</>}
+        </button>
       </form>
 
       {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
