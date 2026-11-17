@@ -27,6 +27,46 @@ export type QworxTask = {
   completedAt: string | null;
 };
 
+export type QworxInventoryItem = {
+  id: string;
+  name: string;
+  category: string;
+  quantity: string;
+  unit: string;
+  minimumQuantity: string;
+};
+
+export type QworxSupplierOffer = {
+  id: string;
+  supplierId: string;
+  supplierName: string;
+  materialName: string;
+  category: string;
+  unit: string;
+  unitPrice: string;
+};
+
+export type QworxPurchaseOrder = {
+  id: string;
+  supplierName: string;
+  materialName: string;
+  quantity: string;
+  totalPrice: string;
+  commissionAmount: string;
+  status: string;
+  itemId: string | null;
+  workshopName?: string;
+};
+
+export type QworxInventoryMovement = {
+  id: string;
+  itemId: string;
+  kind: string;
+  quantity: string;
+  note: string;
+  createdAt: string;
+};
+
 export type QworxState = {
   profile?: QworxProfile | null;
   workshop?: { id: string; name: string } | null;
@@ -42,6 +82,11 @@ export type QworxState = {
   reviews?: Array<{ id: string; rating: number; comment: string; reviewerId: string; createdAt: string }>;
   payroll?: QworxTask[];
   workerDirectory?: Array<{ id: string; name: string }>;
+  inventory?: QworxInventoryItem[];
+  inventoryMovements?: QworxInventoryMovement[];
+  supplierOffers?: QworxSupplierOffer[];
+  purchaseOrders?: QworxPurchaseOrder[];
+  supplierOrders?: QworxPurchaseOrder[];
 };
 
 export type QworxNotification = {

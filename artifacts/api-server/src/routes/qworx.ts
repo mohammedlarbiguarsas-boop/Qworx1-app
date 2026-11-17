@@ -1,5 +1,5 @@
 import { getAuth } from "@clerk/express";
-import { and, desc, eq, gte, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { Router, type IRouter } from "express";
 import {
@@ -8,6 +8,10 @@ import {
   qworxInvites,
   qworxMemberships,
   qworxNotifications,
+  qworxInventoryItems,
+  qworxInventoryMovements,
+  qworxPurchaseOrders,
+  qworxSupplierOffers,
   qworxPosts,
   qworxProfiles,
   qworxReviews,
@@ -117,6 +121,40 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   const payroll = payrollSource.filter((task) =>
     task.status === "completed" && task.completedAt && task.completedAt >= currentWeekStart() && !task.settledAt,
   );
+  const inventory = workshop
+    ? await db.select().from(qworxInventoryItems).where(eq(qworxInventoryItems.workshopId, workshop.id))
+    : [];
+  const inventoryMovements = workshop
+    ? await db.select().from(qworxInventoryMovements).where(eq(qworxInventoryMovements.workshopId, workshop.id))
+      .orderBy(desc(qworxInventoryMovements.createdAt)).limit(30)
+    : [];
+  const purchaseOrders = workshop
+    ? await db.select().from(qworxPurchaseOrders).where(eq(qworxPurchaseOrders.workshopId, workshop.id)).orderBy(desc(qworxPurchaseOrders.createdAt))
+    : [];
+  const supplierOrders = profile?.role === "supplier"
+    ? await db.select({
+        id: qworxPurchaseOrders.id,
+        workshopId: qworxPurchaseOrders.workshopId,
+        supplierId: qworxPurchaseOrders.supplierId,
+        supplierName: qworxPurchaseOrders.supplierName,
+        itemId: qworxPurchaseOrders.itemId,
+        materialName: qworxPurchaseOrders.materialName,
+        quantity: qworxPurchaseOrders.quantity,
+        totalPrice: qworxPurchaseOrders.totalPrice,
+        commissionAmount: qworxPurchaseOrders.commissionAmount,
+        status: qworxPurchaseOrders.status,
+        createdAt: qworxPurchaseOrders.createdAt,
+        receivedAt: qworxPurchaseOrders.receivedAt,
+        workshopName: qworxWorkshops.name,
+      })
+        .from(qworxPurchaseOrders)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxPurchaseOrders.workshopId))
+        .where(eq(qworxPurchaseOrders.supplierId, userId))
+        .orderBy(desc(qworxPurchaseOrders.createdAt))
+    : [];
+  const supplierOffers = profile?.role === "workshopOwner"
+    ? await db.select().from(qworxSupplierOffers).orderBy(desc(qworxSupplierOffers.createdAt))
+    : [];
 
   res.json(GetQworxStateResponse.parse({
     profile: profile ?? null,
@@ -128,6 +166,11 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     posts,
     payroll,
     workerDirectory,
+    inventory,
+    inventoryMovements,
+    purchaseOrders,
+    supplierOrders,
+    supplierOffers,
   }));
 });
 
@@ -147,7 +190,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
   let result: Record<string, unknown> = {};
 
   if (action === "saveProfile") {
-    const role = data.role === "workshopOwner" ? "workshopOwner" : data.role === "worker" ? "worker" : null;
+    const role = data.role === "workshopOwner" || data.role === "worker" || data.role === "supplier" ? data.role : null;
     const name = text(data.name, 100);
     if (!role || !name) {
       res.status(400).json({ error: "Role and name are required" });
@@ -378,6 +421,173 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       isNull(qworxTasks.settledAt),
     )).returning({ payDzd: qworxTasks.payDzd });
     result = { settledCount: settled.length, totalDzd: settled.reduce((sum, task) => sum + task.payDzd, 0) };
+  } else if (action === "addInventoryItem") {
+    const workshop = await workshopForOwner(userId);
+    const name = text(data.name, 100);
+    const category = text(data.category, 40);
+    const unit = text(data.unit, 20);
+    const quantity = Number(data.quantity);
+    const minimumQuantity = Number(data.minimumQuantity);
+    if (!workshop || !name || !["fabric", "foam", "wood", "accessories"].includes(category) ||
+      !["meter", "board", "box", "piece", "kg"].includes(unit) ||
+      !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(minimumQuantity) || minimumQuantity < 0) {
+      res.status(400).json({ error: "Valid workshop inventory details are required" });
+      return;
+    }
+    const [item] = await db.insert(qworxInventoryItems).values({
+      workshopId: workshop.id, name, category, unit,
+      quantity: quantity.toFixed(2), minimumQuantity: minimumQuantity.toFixed(2),
+    }).returning();
+    if (quantity > 0) {
+      await db.insert(qworxInventoryMovements).values({
+        workshopId: workshop.id, itemId: item.id, kind: "initial", quantity: quantity.toFixed(2),
+        note: "الرصيد الافتتاحي",
+      });
+    }
+    if (quantity <= minimumQuantity) {
+      await db.insert(qworxNotifications).values({
+        userId, actorName: workshop.name, kind: "low_inventory",
+        title: "مخزون منخفض", body: `المادة «${name}» وصلت إلى حد التنبيه.`,
+        href: "/management/inventory",
+      });
+    }
+    result = { item };
+  } else if (action === "adjustInventory") {
+    const workshop = await workshopForOwner(userId);
+    const itemId = text(data.itemId, 50);
+    const kind = data.kind === "consumption" ? "consumption" : "manual";
+    const amount = Number(data.quantity);
+    const note = text(data.note, 200);
+    const [current] = workshop && Number.isFinite(amount) && amount > 0
+      ? await db.select().from(qworxInventoryItems).where(and(
+          eq(qworxInventoryItems.id, itemId), eq(qworxInventoryItems.workshopId, workshop.id),
+        ))
+      : [];
+    if (!workshop || !current || !Number.isFinite(amount) || amount <= 0) {
+      res.status(404).json({ error: "Inventory item not found or quantity is invalid" });
+      return;
+    }
+    const delta = kind === "consumption" ? -amount : amount;
+    const [item] = await db.transaction(async (tx) => {
+      const [updated] = await tx.update(qworxInventoryItems).set({
+        quantity: sql`${qworxInventoryItems.quantity} + ${delta}`,
+      }).where(and(
+        eq(qworxInventoryItems.id, itemId), eq(qworxInventoryItems.workshopId, workshop.id),
+        sql`${qworxInventoryItems.quantity} + ${delta} >= 0`,
+      )).returning();
+      if (!updated) return [];
+      await tx.insert(qworxInventoryMovements).values({
+        workshopId: workshop.id, itemId, kind, quantity: amount.toFixed(2), note,
+      });
+      if (Number(current.quantity) > Number(current.minimumQuantity) &&
+        Number(updated.quantity) <= Number(updated.minimumQuantity)) {
+        await tx.insert(qworxNotifications).values({
+          userId, actorName: workshop.name, kind: "low_inventory",
+          title: "مخزون منخفض", body: `المادة «${updated.name}» وصلت إلى حد التنبيه.`,
+          href: "/management/inventory",
+        });
+      }
+      return [updated];
+    });
+    if (!item) {
+      res.status(400).json({ error: "Insufficient inventory quantity" });
+      return;
+    }
+    result = { item };
+  } else if (action === "createPurchaseOrder") {
+    const workshop = await workshopForOwner(userId);
+    const offerId = text(data.offerId, 50);
+    const itemId = text(data.itemId, 50);
+    const quantity = Number(data.quantity);
+    const [offer] = workshop ? await db.select().from(qworxSupplierOffers).where(eq(qworxSupplierOffers.id, offerId)) : [];
+    const [item] = workshop && itemId ? await db.select().from(qworxInventoryItems).where(and(
+      eq(qworxInventoryItems.id, itemId), eq(qworxInventoryItems.workshopId, workshop.id),
+    )) : [];
+    if (!workshop || !offer || !Number.isFinite(quantity) || quantity <= 0 || (itemId && !item)) {
+      res.status(400).json({ error: "Valid supplier offer and quantity are required" });
+      return;
+    }
+    const totalPrice = Number(offer.unitPrice) * quantity;
+    const [order] = await db.insert(qworxPurchaseOrders).values({
+      workshopId: workshop.id, supplierId: offer.supplierId, supplierName: offer.supplierName,
+      materialName: offer.materialName, category: offer.category, unit: offer.unit, itemId: item?.id ?? null,
+      quantity: quantity.toFixed(2), totalPrice: totalPrice.toFixed(2), commissionAmount: "0",
+    }).returning();
+    result = { order };
+  } else if (action === "updatePurchaseOrderStatus") {
+    const workshop = await workshopForOwner(userId);
+    const orderId = text(data.orderId, 50);
+    const status = data.status === "confirmed" ? "confirmed" : data.status === "received" ? "received" : "";
+    if (!workshop || !status) {
+      res.status(400).json({ error: "Valid order status is required" });
+      return;
+    }
+    const updatedOrder = await db.transaction(async (tx) => {
+      const [order] = await tx.select().from(qworxPurchaseOrders).where(and(
+        eq(qworxPurchaseOrders.id, orderId),
+      ));
+      const [actor] = await tx.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+      const isOwner = !!workshop && order?.workshopId === workshop.id;
+      const isSupplier = actor?.role === "supplier" && order?.supplierId === userId;
+      if (!order || (status === "confirmed" && (!isSupplier || order.status !== "pending")) ||
+        (status === "received" && (!isOwner || order.status !== "confirmed"))) return null;
+      const [updated] = await tx.update(qworxPurchaseOrders).set({
+        status, receivedAt: status === "received" ? new Date() : null,
+      }).where(and(
+        eq(qworxPurchaseOrders.id, order.id),
+        eq(qworxPurchaseOrders.status, status === "confirmed" ? "pending" : "confirmed"),
+      )).returning();
+      if (!updated) return null;
+      if (status === "received") {
+        let [item] = order.itemId
+          ? await tx.select().from(qworxInventoryItems).where(and(
+              eq(qworxInventoryItems.id, order.itemId), eq(qworxInventoryItems.workshopId, workshop.id),
+            ))
+          : await tx.select().from(qworxInventoryItems).where(and(
+              eq(qworxInventoryItems.workshopId, workshop.id),
+              eq(qworxInventoryItems.name, order.materialName),
+              eq(qworxInventoryItems.category, order.category),
+            )).limit(1);
+        if (item) {
+          [item] = await tx.update(qworxInventoryItems).set({
+            quantity: sql`${qworxInventoryItems.quantity} + ${order.quantity}`,
+          }).where(eq(qworxInventoryItems.id, item.id)).returning();
+        } else {
+          [item] = await tx.insert(qworxInventoryItems).values({
+            workshopId: workshop.id, name: order.materialName, category: order.category,
+            unit: order.unit, quantity: order.quantity, minimumQuantity: "0",
+          }).returning();
+        }
+        await tx.insert(qworxInventoryMovements).values({
+          workshopId: workshop.id, itemId: item.id, kind: "purchase", quantity: order.quantity,
+          note: `استلام طلبية من ${order.supplierName}`,
+        });
+      }
+      return updated;
+    });
+    if (!updatedOrder) {
+      res.status(409).json({ error: "Order cannot move to this status" });
+      return;
+    }
+    result = { order: updatedOrder };
+  } else if (action === "publishSupplierOffer") {
+    const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const materialName = text(data.materialName, 100);
+    const category = text(data.category, 40);
+    const unit = text(data.unit, 20);
+    const unitPrice = Number(data.unitPrice);
+    if (profile?.role !== "supplier" || !materialName ||
+      !["fabric", "foam", "wood", "accessories"].includes(category) ||
+      !["meter", "board", "box", "piece", "kg"].includes(unit) ||
+      !Number.isFinite(unitPrice) || unitPrice < 0) {
+      res.status(400).json({ error: "Valid supplier profile and offer details are required" });
+      return;
+    }
+    const [offer] = await db.insert(qworxSupplierOffers).values({
+      supplierId: userId, supplierName: profile.name, materialName, category, unit,
+      unitPrice: unitPrice.toFixed(2),
+    }).returning();
+    result = { offer };
   } else if (action === "markNotificationsRead") {
     await db.update(qworxNotifications).set({ readAt: new Date() })
       .where(and(eq(qworxNotifications.userId, userId), isNull(qworxNotifications.readAt)));

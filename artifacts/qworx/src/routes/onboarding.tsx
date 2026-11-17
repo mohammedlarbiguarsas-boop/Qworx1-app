@@ -44,9 +44,22 @@ function OnboardingScreen() {
     if (state?.profile?.role === "worker") navigate({ to: "/artisan" });
   }, [isLoading, navigate, state?.profile?.role]);
   const selectProfession = async (profession: Profession) => {
+    if (profession === "supplier") {
+      setSaving(true);
+      setError("");
+      const name = user?.fullName || user?.username || user?.primaryEmailAddress?.emailAddress?.split("@")[0] || "Qworx Supplier";
+      try {
+        await saveProfile.mutateAsync({ data: { action: "saveProfile", data: { role: "supplier", name } } });
+        navigate({ to: "/suppliers/$supplierId", params: { supplierId: "messaoud" } });
+      } catch {
+        setError("تعذر حفظ حساب المورد.");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (profession !== "workshopOwner" && profession !== "worker") {
-      if (profession === "supplier") navigate({ to: "/suppliers/$supplierId", params: { supplierId: "messaoud" } });
-      else navigate({ to: "/" });
+      navigate({ to: "/" });
       return;
     }
     setSaving(true);

@@ -17,6 +17,7 @@ import {
   type SupplierPost,
 } from "@/lib/supplier-local";
 import { useI18n } from "@/lib/i18n";
+import { useQworxState } from "@/lib/qworx";
 
 type ProductDraft = {
   name: string;
@@ -56,6 +57,21 @@ function materialCategory(material: Material, t: (key: never) => string) {
   return material.categoryKey ? t(material.categoryKey as never) : "";
 }
 
+function offerCategory(category: string) {
+  const value = category.toLowerCase();
+  return /fabric|cloth|leather|قماش|جلد/.test(value) ? "fabric" :
+    /foam|اسفنج|إسفنج/.test(value) ? "foam" :
+    /wood|خشب/.test(value) ? "wood" : "accessories";
+}
+
+function offerUnit(unit: string) {
+  const value = unit.toLowerCase();
+  return /meter|metre|متر|\/m/.test(value) ? "meter" :
+    /board|لوح/.test(value) ? "board" :
+    /box|علبة/.test(value) ? "box" :
+    /kg|كغ|كيلو/.test(value) ? "kg" : "piece";
+}
+
 export function SupplierManagementPanel({
   business,
   products,
@@ -72,7 +88,8 @@ export function SupplierManagementPanel({
   onClose: () => void;
 }) {
   const { t, dir } = useI18n();
-  const [tab, setTab] = useState<"products" | "posts">("products");
+  const { action } = useQworxState();
+  const [tab, setTab] = useState<"products" | "posts" | "orders">("products");
   const [productFormOpen, setProductFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productImage, setProductImage] = useState<string | null>(null);
@@ -80,6 +97,8 @@ export function SupplierManagementPanel({
   const [mediaError, setMediaError] = useState("");
   const [storageError, setStorageError] = useState("");
   const [notice, setNotice] = useState("");
+  const { state: cloudState, action: cloudAction } = useQworxState();
+  const supplierOrders = cloudState?.supplierOrders ?? [];
 
   const productForm = useForm<ProductDraft>({
     defaultValues: {
@@ -94,6 +113,24 @@ export function SupplierManagementPanel({
     },
   });
   const postForm = useForm<PostDraft>({ defaultValues: { text: "", productId: "" } });
+  const publishOffer = async (product: Material) => {
+    if (product.priceHidden || typeof product.price !== "number") {
+      setStorageError("أظهر السعر للتمكن من نشر العرض للموردين.");
+      return;
+    }
+    try {
+      await action.mutateAsync({ data: { action: "publishSupplierOffer", data: {
+        materialName: materialName(product, t as (key: never) => string),
+        category: offerCategory(materialCategory(product, t as (key: never) => string)),
+        unit: offerUnit(product.priceUnit ?? ""),
+        unitPrice: product.price,
+      } } });
+      setNotice("تم نشر العرض في سوق الموردين.");
+      setStorageError("");
+    } catch {
+      setStorageError("تعذر نشر العرض. تأكد من إعداد حساب المورد.");
+    }
+  };
 
   const resetProductForm = () => {
     setProductFormOpen(false);
@@ -279,7 +316,7 @@ export function SupplierManagementPanel({
           </button>
         </header>
 
-        <div className="mt-5 grid grid-cols-2 gap-2 rounded-2xl bg-surface p-1">
+        <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-surface p-1">
           <button
             type="button"
             onClick={() => { setTab("products"); setNotice(""); setStorageError(""); }}
@@ -297,6 +334,9 @@ export function SupplierManagementPanel({
             className={`rounded-xl px-3 py-2.5 text-[12px] font-bold ${tab === "posts" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
           >
             {t("supplier.managePosts")} ({posts.length})
+          </button>
+          <button type="button" onClick={() => setTab("orders")} aria-pressed={tab === "orders"} className={`rounded-xl px-2 py-2.5 text-[11px] font-bold ${tab === "orders" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+            طلبيات ({supplierOrders.length})
           </button>
         </div>
 
@@ -323,6 +363,7 @@ export function SupplierManagementPanel({
                         <p className="truncate text-[12px] font-bold">{materialName(product, t as (key: never) => string)}</p>
                         <p className="truncate text-[10.5px] text-muted-foreground">{materialCategory(product, t as (key: never) => string)}</p>
                       </div>
+                      <button type="button" onClick={() => void publishOffer(product)} title="نشر العرض للموردين" className="rounded-xl bg-surface px-2 py-2 text-[10px] font-bold">نشر العرض</button>
                       <button
                         type="button"
                         onClick={() => editProduct(product)}
@@ -392,7 +433,7 @@ export function SupplierManagementPanel({
               </Form>
             )}
           </div>
-        ) : (
+        ) : tab === "posts" ? (
           <div className="mt-4">
             {posts.length ? (
               <div className="mb-4 space-y-2">
@@ -432,6 +473,16 @@ export function SupplierManagementPanel({
                 </button>
               </form>
             </Form>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-2">
+            {supplierOrders.length ? supplierOrders.map((order) => (
+              <article key={order.id} className="rounded-2xl border border-border p-3">
+                <div className="flex justify-between gap-2"><strong className="text-xs">{order.materialName} · {order.quantity}</strong><span className="text-[10px]">{order.status === "pending" ? "بانتظار التأكيد" : order.status === "confirmed" ? "تم التأكيد" : "تم الاستلام"}</span></div>
+                <p className="mt-1 text-[10px] text-muted-foreground">{order.workshopName} · {new Intl.NumberFormat("fr-DZ").format(Number(order.totalPrice))} دج</p>
+                {order.status === "pending" && <button type="button" disabled={cloudAction.isPending} onClick={() => void cloudAction.mutateAsync({ data: { action: "updatePurchaseOrderStatus", data: { orderId: order.id, status: "confirmed" } } }).then(() => setNotice("تم تأكيد الطلبية.")).catch(() => setStorageError("تعذر تأكيد الطلبية."))} className="mt-2 rounded-lg bg-foreground px-3 py-2 text-[10px] font-bold text-background">تأكيد الطلبية</button>}
+              </article>
+            )) : <p className="rounded-2xl bg-surface p-4 text-xs text-muted-foreground">لا توجد طلبيات واردة.</p>}
           </div>
         )}
       </section>

@@ -1,0 +1,57 @@
+import {
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { qworxWorkshops } from "./qworx";
+
+export const qworxInventoryItems = pgTable("qworx_inventory_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+  unit: text("unit").notNull(),
+  minimumQuantity: numeric("minimum_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const qworxInventoryMovements = pgTable("qworx_inventory_movements", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => qworxInventoryItems.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const qworxSupplierOffers = pgTable("qworx_supplier_offers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  supplierId: text("supplier_id").notNull(),
+  supplierName: text("supplier_name").notNull(),
+  materialName: text("material_name").notNull(),
+  category: text("category").notNull(),
+  unit: text("unit").notNull(),
+  unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const qworxPurchaseOrders = pgTable("qworx_purchase_orders", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  supplierId: text("supplier_id").notNull(),
+  supplierName: text("supplier_name").notNull(),
+  itemId: uuid("item_id").references(() => qworxInventoryItems.id, { onDelete: "set null" }),
+  materialName: text("material_name").notNull(),
+  category: text("category").notNull(),
+  unit: text("unit").notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+  totalPrice: numeric("total_price", { precision: 12, scale: 2 }).notNull(),
+  commissionAmount: numeric("commission_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+});

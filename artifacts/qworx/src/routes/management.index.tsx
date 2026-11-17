@@ -33,6 +33,12 @@ function ManagementDashboard() {
       note: "العمال · الحساب الأسبوعي",
     },
     {
+      to: "/management/inventory" as const,
+      icon: Boxes,
+      title: "إدارة المخزون والموردين",
+      note: "رصيد المواد · الطلبيات",
+    },
+    {
       to: "/management/orders" as const,
       icon: ClipboardList,
       title: "إدارة الطلبات وتتبعها",
@@ -67,18 +73,6 @@ function ManagementDashboard() {
             <ArrowRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
           </Link>
         ))}
-        <div
-          aria-disabled="true"
-          className="flex items-center gap-4 rounded-2xl border border-dashed border-border bg-card/60 p-5 text-muted-foreground"
-        >
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface">
-            <Boxes className="size-5" />
-          </span>
-          <span>
-            <span className="block font-bold">إدارة المخزون</span>
-            <span className="mt-1 block text-xs">قريباً</span>
-          </span>
-        </div>
       </section>
       <section className="mt-5 rounded-2xl border border-border bg-card p-4">
         <h2 className="font-bold text-foreground">دعوة عامل عبر QR</h2>

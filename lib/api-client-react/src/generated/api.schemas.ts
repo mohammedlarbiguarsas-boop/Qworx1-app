@@ -25,6 +25,11 @@ export const QworxActionAction = {
   publishPost: 'publishPost',
   settlePayroll: 'settlePayroll',
   markNotificationsRead: 'markNotificationsRead',
+  addInventoryItem: 'addInventoryItem',
+  adjustInventory: 'adjustInventory',
+  createPurchaseOrder: 'createPurchaseOrder',
+  updatePurchaseOrderStatus: 'updatePurchaseOrderStatus',
+  publishSupplierOffer: 'publishSupplierOffer',
 } as const;
 
 export type QworxActionData = { [key: string]: unknown };
