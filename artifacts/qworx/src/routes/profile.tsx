@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ImagePlus, Plus, Settings, Star, UserCog, Wrench } from "lucide-react";
+import { Bookmark, ImagePlus, Plus, Settings, Star, UserCog, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { LanguageSelector, ScreenHeader } from "@/components/LanguageSelector";
@@ -154,6 +154,10 @@ function OwnerWorkshopProfile() {
             <Wrench className="size-4" />
             إدارة الورشة
           </Link>
+          <Link to="/suppliers/favorites" className="mt-2 flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-[13px] font-bold text-foreground">
+            <Bookmark className="size-4 text-muted-foreground" />
+            {t("supplier.savedSuppliers")}
+          </Link>
 
           <div className="mt-5 grid grid-cols-2 rounded-2xl bg-surface p-1">
             {(["posts", "gallery"] as const).map((item) => (
@@ -270,6 +274,18 @@ function ProfileScreen() {
               {state?.profile?.phone ? <p className="mt-1 text-[12px] text-muted-foreground">{state.profile.phone}</p> : null}
             </section>
             <ProfileEditor />
+            <section className="grid gap-2">
+              <Link to="/suppliers/favorites" data-testid="link-account-saved-suppliers" className="flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-[13px] font-bold text-foreground">
+                <Bookmark className="size-4 text-muted-foreground" />
+                {t("supplier.savedSuppliers")}
+              </Link>
+              {state?.profile?.role === "supplier" ? (
+                <Link to="/suppliers/$supplierId" params={{ supplierId: state.profile.id }} data-testid="link-account-public-supplier-profile" className="flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-[13px] font-bold text-foreground">
+                  <UserCog className="size-4 text-muted-foreground" />
+                  {t("supplier.supplierProfile")}
+                </Link>
+              ) : null}
+            </section>
             <section className="space-y-3">
               <h2 className="px-1 text-[13px] font-bold uppercase tracking-wide text-muted-foreground">
                 {t("profile.language")}

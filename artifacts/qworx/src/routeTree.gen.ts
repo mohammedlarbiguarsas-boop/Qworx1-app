@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ArtisanRouteImport } from './routes/artisan'
 import { Route as ManagementRouteImport } from './routes/management'
+import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -51,6 +52,11 @@ const ArtisanRoute = ArtisanRouteImport.update({
 const ManagementRoute = ManagementRouteImport.update({
   id: '/management',
   path: '/management',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketplaceRoute = MarketplaceRouteImport.update({
+  id: '/marketplace',
+  path: '/marketplace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotificationsRoute = NotificationsRouteImport.update({
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/artisan': typeof ArtisanRouteWithChildren
   '/management': typeof ManagementRouteWithChildren
+  '/marketplace': typeof MarketplaceRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
@@ -215,6 +222,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/marketplace': typeof MarketplaceRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
@@ -244,6 +252,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/artisan': typeof ArtisanRouteWithChildren
   '/management': typeof ManagementRouteWithChildren
+  '/marketplace': typeof MarketplaceRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
@@ -276,6 +285,7 @@ export interface FileRouteTypes {
     | '/'
     | '/artisan'
     | '/management'
+    | '/marketplace'
     | '/notifications'
     | '/onboarding'
     | '/profile'
@@ -304,6 +314,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/marketplace'
     | '/notifications'
     | '/onboarding'
     | '/profile'
@@ -332,6 +343,7 @@ export interface FileRouteTypes {
     | '/'
     | '/artisan'
     | '/management'
+    | '/marketplace'
     | '/notifications'
     | '/onboarding'
     | '/profile'
@@ -363,6 +375,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ArtisanRoute: typeof ArtisanRouteWithChildren
   ManagementRoute: typeof ManagementRouteWithChildren
+  MarketplaceRoute: typeof MarketplaceRoute
   NotificationsRoute: typeof NotificationsRoute
   OnboardingRoute: typeof OnboardingRoute
   ProfileRoute: typeof ProfileRoute
@@ -394,6 +407,13 @@ declare module '@tanstack/react-router' {
       path: '/management'
       fullPath: '/management'
       preLoaderRoute: typeof ManagementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace': {
+      id: '/marketplace'
+      path: '/marketplace'
+      fullPath: '/marketplace'
+      preLoaderRoute: typeof MarketplaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notifications': {
@@ -655,6 +675,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ArtisanRoute: ArtisanRouteWithChildren,
   ManagementRoute: ManagementRouteWithChildren,
+  MarketplaceRoute: MarketplaceRoute,
   NotificationsRoute: NotificationsRoute,
   OnboardingRoute: OnboardingRoute,
   ProfileRoute: ProfileRoute,

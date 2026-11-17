@@ -1,21 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import {
-  Bell,
-  Search,
-  Home,
-  Heart,
-  User,
-  ChevronRight,
-  Flame,
-  TriangleAlert,
-} from "lucide-react";
+import { Search, ChevronRight, Flame, TriangleAlert } from "lucide-react";
 
 import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
-import { useI18n, type TranslationKey } from "@/lib/i18n";
+import { QworxBottomNav } from "@/components/QworxBottomNav";
+import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
-import { useQworxNotifications } from "@/lib/qworx";
-import { useQworxState } from "@/lib/qworx";
 import { orders, stageColor, stageKey, type Order, type Urgency } from "@/lib/orders";
 
 export const Route = createFileRoute("/")({
@@ -92,8 +82,6 @@ function HomeScreen() {
   const { profession, ready: professionReady } = useProfession();
   const navigate = useNavigate();
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
-  const { notifications } = useQworxNotifications();
-  const unreadNotifications = notifications.filter((item) => !item.readAt).length;
 
   // Returning artisans can choose their account again from the existing selector.
   useEffect(() => {
@@ -138,47 +126,7 @@ function HomeScreen() {
         <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 border-t border-border bg-card/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-md items-center justify-between px-8 pb-6 pt-3">
-          {[
-            { icon: Home, key: "nav.home" as TranslationKey, active: true, to: undefined },
-            { icon: Heart, key: "nav.favorites" as TranslationKey, active: false, to: undefined },
-            {
-              icon: Bell,
-              key: "nav.notifications" as TranslationKey,
-              active: false,
-              to: "/notifications" as const,
-            },
-            { icon: User, key: "nav.profile" as TranslationKey, active: false, to: "/profile" },
-          ].map(({ icon: Icon, key, active, to }) => {
-            const className = `flex flex-col items-center gap-1 ${
-              active ? "text-foreground" : "text-muted-foreground"
-            }`;
-            const inner = (
-              <>
-                <span className="relative">
-                  <Icon className="size-[19px]" />
-                  {key === "nav.notifications" && unreadNotifications > 0 && (
-                    <span className="absolute -end-2 -top-2 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-4 text-white">
-                      {unreadNotifications > 99 ? "99+" : unreadNotifications}
-                    </span>
-                  )}
-                </span>
-                <span className="text-[10px] font-semibold">{t(key)}</span>
-              </>
-            );
-            return to ? (
-              <Link key={key} to={to} aria-label={t(key)} className={className}>
-                {inner}
-              </Link>
-            ) : (
-              <button key={key} type="button" aria-label={t(key)} className={className}>
-                {inner}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <QworxBottomNav active="home" />
     </div>
   );
 }
@@ -186,7 +134,6 @@ function HomeScreen() {
 function SupplierHomeFeedScreen() {
   const { dir, t } = useI18n();
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
-  const { state } = useQworxState();
   return (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-28">
@@ -197,22 +144,7 @@ function SupplierHomeFeedScreen() {
         </header>
         <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>
-      <nav className="fixed inset-x-0 bottom-0 border-t border-border bg-card/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-md items-center justify-between px-8 pb-6 pt-3">
-          <Link to="/" aria-label={t("nav.home")} className="flex flex-col items-center gap-1 text-foreground">
-            <Home className="size-[19px]" />
-            <span className="text-[10px] font-semibold">{t("nav.home")}</span>
-          </Link>
-          <Link to="/suppliers/favorites" aria-label={t("supplier.savedSuppliers")} className="flex flex-col items-center gap-1 text-muted-foreground">
-            <Heart className="size-[19px]" />
-            <span className="text-[10px] font-semibold">{t("nav.favorites")}</span>
-          </Link>
-          <Link to="/suppliers/$supplierId" params={{ supplierId: state?.profile?.role === "supplier" ? state.profile.id : "messaoud" }} aria-label={t("nav.profile")} className="flex flex-col items-center gap-1 text-muted-foreground">
-            <User className="size-[19px]" />
-            <span className="text-[10px] font-semibold">{t("nav.profile")}</span>
-          </Link>
-        </div>
-      </nav>
+      <QworxBottomNav active="home" />
     </div>
   );
 }

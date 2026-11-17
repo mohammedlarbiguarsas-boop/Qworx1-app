@@ -4,9 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
-  Bell,
   BriefcaseBusiness,
-  Boxes,
   Check,
   ChevronRight,
   Clock3,
@@ -27,6 +25,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
+import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { ArtisanWorkPortfolio } from "@/components/ArtisanWorkPortfolio";
 import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import {
@@ -47,7 +46,7 @@ import {
 } from "@/lib/artisan";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
-import { useQworxNotifications, useQworxState } from "@/lib/qworx";
+import { useQworxState } from "@/lib/qworx";
 import workSampleVideo from "@/assets/work-sample-loop.mp4";
 
 function Surface({
@@ -106,49 +105,8 @@ export function ArtisanHeader({
 }
 
 export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "opportunities" | "connections" | "market" }) {
-  const { t } = useI18n();
-  const navigate = useNavigate();
-  const { notifications } = useQworxNotifications();
-  const unreadNotifications = notifications.filter((item) => !item.readAt).length;
-  const items = [
-    { id: "home" as const, to: "/artisan", icon: Sparkles, label: t("artisan.nav.home") },
-    { id: "profile" as const, to: "/artisan/profile", icon: UserRound, label: t("artisan.nav.profile") },
-    { id: "work" as const, to: "/artisan/work", icon: BriefcaseBusiness, label: t("artisan.nav.work") },
-    { id: "opportunities" as const, to: "/artisan/opportunities", icon: BriefcaseBusiness, label: t("artisan.nav.opportunities") },
-    { id: "market" as const, to: "/artisan/market", icon: Boxes, label: "سوق العمل" },
-    { id: "connections" as const, to: "/artisan/connections", icon: UsersRound, label: t("artisan.nav.connections") },
-    { id: "notifications" as const, to: "/notifications", icon: Bell, label: t("nav.notifications") },
-  ];
-  return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-md items-center justify-around px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-        {items.map(({ id, to, icon: Icon, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              void navigate({ to });
-            }}
-            data-testid={`link-artisan-nav-${id}`}
-            aria-label={label}
-            className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 ${active === id ? "text-foreground" : "text-muted-foreground"}`}
-          >
-            <span className={`flex size-9 items-center justify-center rounded-2xl ${active === id ? "bg-foreground text-background" : ""}`}>
-              <span className="relative flex">
-                <Icon className="size-[17px]" />
-                {id === "notifications" && unreadNotifications > 0 && (
-                  <span className="absolute -end-2 -top-2 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-4 text-white">
-                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
-                  </span>
-                )}
-              </span>
-            </span>
-            <span className="text-[10px] font-bold">{label}</span>
-          </button>
-        ))}
-      </div>
-    </nav>
-  );
+  const selected = active === "home" ? "home" : active === "market" ? "marketplace" : "profile";
+  return <QworxBottomNav active={selected} homeTo="/artisan" marketplaceTo="/artisan/market" profileTo="/artisan/profile" />;
 }
 
 function SpecialtyPill({ specialty }: { specialty: ArtisanSpecialty }) {
@@ -413,6 +371,24 @@ export function ArtisanProfileScreen() {
             setProfile(updated);
             saveArtisanProfile(updated);
           }} />
+
+          <section className="space-y-3">
+            <h2 className="px-1 text-[13px] font-extrabold text-muted-foreground">{t("artisan.profile.sections")}</h2>
+            <div className="grid grid-cols-2 gap-2">
+              <Link to="/artisan/work" data-testid="link-account-my-work" className="flex min-h-14 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-3 text-[12px] font-bold text-foreground">
+                <BriefcaseBusiness className="size-4 shrink-0 text-muted-foreground" />{t("artisan.nav.work")}
+              </Link>
+              <Link to="/artisan/opportunities" data-testid="link-account-opportunities" className="flex min-h-14 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-3 text-[12px] font-bold text-foreground">
+                <BadgeCheck className="size-4 shrink-0 text-muted-foreground" />{t("artisan.nav.opportunities")}
+              </Link>
+              <Link to="/artisan/connections" data-testid="link-account-connections" className="flex min-h-14 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-3 text-[12px] font-bold text-foreground">
+                <UsersRound className="size-4 shrink-0 text-muted-foreground" />{t("artisan.nav.connections")}
+              </Link>
+              <Link to="/artisan/specialty" data-testid="link-account-specialties" className="flex min-h-14 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-3 text-[12px] font-bold text-foreground">
+                <SlidersHorizontal className="size-4 shrink-0 text-muted-foreground" />{t("artisan.profile.specialties")}
+              </Link>
+            </div>
+          </section>
 
           <Surface className="p-5">
             <div className="flex items-center justify-between">

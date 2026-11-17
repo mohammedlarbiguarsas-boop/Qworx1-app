@@ -1,0 +1,66 @@
+import { useNavigate } from "@tanstack/react-router";
+import { Bell, Boxes, House, UserRound, type LucideIcon } from "lucide-react";
+
+import { useI18n } from "@/lib/i18n";
+import { useQworxNotifications } from "@/lib/qworx";
+
+type NavPath = "/" | "/artisan" | "/marketplace" | "/artisan/market" | "/profile" | "/artisan/profile";
+type NavItem = {
+  id: "home" | "marketplace" | "notifications" | "profile";
+  to: NavPath | "/notifications";
+  icon: LucideIcon;
+  label: string;
+};
+
+export function QworxBottomNav({
+  active,
+  homeTo = "/",
+  marketplaceTo = "/marketplace",
+  profileTo = "/profile",
+}: {
+  active: NavItem["id"];
+  homeTo?: "/" | "/artisan";
+  marketplaceTo?: "/marketplace" | "/artisan/market";
+  profileTo?: "/profile" | "/artisan/profile";
+}) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const { notifications } = useQworxNotifications();
+  const unreadCount = notifications.filter((notification) => !notification.readAt).length;
+  const items: NavItem[] = [
+    { id: "home", to: homeTo, icon: House, label: t("nav.home") },
+    { id: "marketplace", to: marketplaceTo, icon: Boxes, label: t("nav.marketplace") },
+    { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
+    { id: "profile", to: profileTo, icon: UserRound, label: t("nav.profile") },
+  ];
+
+  return (
+    <nav aria-label={t("nav.primary")} className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl">
+      <div className="mx-auto grid max-w-md grid-cols-4 gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
+        {items.map(({ id, to, icon: Icon, label }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => void navigate({ to })}
+            aria-label={label}
+            aria-current={active === id ? "page" : undefined}
+            data-testid={`link-qworx-nav-${id}`}
+            className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 ${
+              active === id ? "text-foreground" : "text-muted-foreground"
+            }`}
+          >
+            <span className={`relative flex size-8 items-center justify-center rounded-xl ${active === id ? "bg-foreground text-background" : ""}`}>
+              <Icon className="size-[18px]" />
+              {id === "notifications" && unreadCount > 0 ? (
+                <span className="absolute -end-2 -top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-4 text-white">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              ) : null}
+            </span>
+            <span className="truncate text-[10px] font-bold">{label}</span>
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
