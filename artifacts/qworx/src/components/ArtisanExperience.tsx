@@ -28,6 +28,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
 import { ArtisanWorkPortfolio } from "@/components/ArtisanWorkPortfolio";
+import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import {
   artisanAvatar,
   artisanConnections,
@@ -236,19 +237,19 @@ export function ArtisanSpecialtyScreen() {
   );
 }
 
-function ArtisanProfileCard({ profile, compact = false }: { profile: ArtisanProfile; compact?: boolean }) {
+function ArtisanProfileCard({ profile, compact = false, avatarUrl, phone }: { profile: ArtisanProfile; compact?: boolean; avatarUrl?: string | undefined; phone?: string | undefined }) {
   const { t } = useI18n();
   const specialties = profile.specialties.length ? profile.specialties : defaultArtisanProfile.specialties;
   return (
     <Surface className={compact ? "p-4" : "overflow-hidden"}>
       <div className={`flex items-center gap-3 ${compact ? "" : "bg-foreground px-5 py-5 text-background"}`}>
-        <img src={artisanAvatar} alt={profile.name} className="size-14 rounded-2xl object-cover" />
+        <img src={profileImageUrl(avatarUrl) || artisanAvatar} alt={profile.name} className="size-14 rounded-2xl object-cover" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p className="truncate text-[17px] font-extrabold">{profile.name}</p>
             <BadgeCheck className={`size-4 shrink-0 ${compact ? "text-primary" : "text-background"}`} />
           </div>
-          <p className={`mt-0.5 text-[12px] font-medium ${compact ? "text-muted-foreground" : "text-background/70"}`}>{t("artisan.profile.location")}</p>
+          <p className={`mt-0.5 text-[12px] font-medium ${compact ? "text-muted-foreground" : "text-background/70"}`}>{profile.city || t("artisan.profile.location")}</p>
         </div>
         {!compact ? <Link to="/artisan/profile" data-testid="link-edit-artisan-profile" className="flex size-9 items-center justify-center rounded-full bg-background/15"><Edit3 className="size-4" /></Link> : null}
       </div>
@@ -256,7 +257,8 @@ function ArtisanProfileCard({ profile, compact = false }: { profile: ArtisanProf
         <div className="flex flex-wrap gap-1.5">
           {specialties.slice(0, 3).map((specialty) => <SpecialtyPill key={specialty} specialty={specialty} />)}
         </div>
-        {!compact ? <p className="mt-4 text-[13px] leading-relaxed text-secondary-foreground">{profile.description}</p> : null}
+        {profile.description ? <p className={`${compact ? "pt-2" : "mt-4"} text-[13px] leading-relaxed text-secondary-foreground`}>{profile.description}</p> : null}
+        {phone ? <a href={`tel:${phone.replace(/\s/g, "")}`} className="mt-2 inline-block text-[12px] font-semibold text-primary">{phone}</a> : null}
       </div>
     </Surface>
   );
@@ -287,6 +289,7 @@ export function ArtisanHomeScreen() {
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const [profile] = useState<ArtisanProfile>(() => readArtisanProfile());
   const [specialties] = useState<ArtisanSpecialty[]>(() => readSpecialties());
+  const { state: cloudState } = useQworxState();
   const activeProfile = {
     ...(specialties.length ? { ...profile, specialties } : profile),
     description: profile.description === defaultArtisanProfile.description ? t("artisan.profile.bio") : profile.description,
@@ -305,12 +308,12 @@ export function ArtisanHomeScreen() {
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{t("artisan.home.subtitle")}</p>
           </div>
           <Link to="/artisan/profile" data-testid="link-artisan-avatar" className="rounded-full ring-4 ring-card">
-            <img src={artisanAvatar} alt={activeProfile.name} className="size-12 rounded-full object-cover" />
+            <img src={profileImageUrl(cloudState?.profile?.avatarUrl) || artisanAvatar} alt={cloudState?.profile?.name || activeProfile.name} className="size-12 rounded-full object-cover" />
           </Link>
         </header>
 
         <div className="mt-8">
-          <ArtisanProfileCard profile={activeProfile} />
+          <ArtisanProfileCard profile={{ ...activeProfile, name: cloudState?.profile?.name || activeProfile.name }} avatarUrl={cloudState?.profile?.avatarUrl} phone={cloudState?.profile?.phone} />
         </div>
 
         <section className="mt-5 grid grid-cols-2 gap-2.5">
@@ -354,7 +357,7 @@ export function ArtisanProfileScreen() {
   const { t, dir } = useI18n();
   const { clearProfession } = useProfession();
   const { signOut } = useClerk();
-  const { action } = useQworxState();
+  const { state: cloudState, action } = useQworxState();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<ArtisanProfile>(() => readArtisanProfile());
   const [editing, setEditing] = useState(false);
@@ -403,7 +406,13 @@ export function ArtisanProfileScreen() {
       <main className="mx-auto max-w-md">
         <ArtisanHeader title={t("artisan.profile.title")} action={<div className="flex items-center gap-1"><Link to="/settings" aria-label={t("profile.settings")} title={t("profile.settings")} className="flex size-9 items-center justify-center rounded-full bg-surface"><Settings className="size-4" /></Link><button type="button" onClick={() => setEditing((value) => !value)} data-testid="button-edit-artisan-profile" className="flex size-9 items-center justify-center rounded-full bg-surface"><Edit3 className="size-4" /></button></div>} />
         <div className="space-y-6 px-5">
-          <ArtisanProfileCard profile={visibleProfile} compact />
+          {cloudState?.profile?.coverUrl ? <img src={profileImageUrl(cloudState.profile.coverUrl)} alt="" className="h-32 w-full rounded-3xl object-cover" /> : null}
+          <ArtisanProfileCard profile={{ ...visibleProfile, name: cloudState?.profile?.name || visibleProfile.name }} compact avatarUrl={cloudState?.profile?.avatarUrl} phone={cloudState?.profile?.phone} />
+          <ProfileEditor onSaved={(next) => {
+            const updated = { ...profile, name: next.name, city: next.city, description: next.bio };
+            setProfile(updated);
+            saveArtisanProfile(updated);
+          }} />
 
           <Surface className="p-5">
             <div className="flex items-center justify-between">

@@ -11,6 +11,7 @@ export type QworxActionAction = typeof QworxActionAction[keyof typeof QworxActio
 
 export const QworxActionAction = {
   saveProfile: 'saveProfile',
+  editProfile: 'editProfile',
   createWorkshop: 'createWorkshop',
   createInvite: 'createInvite',
   joinWorkshop: 'joinWorkshop',

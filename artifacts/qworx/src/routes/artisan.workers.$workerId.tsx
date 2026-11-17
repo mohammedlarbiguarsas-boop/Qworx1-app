@@ -3,6 +3,7 @@ import { ArrowRight, Star } from "lucide-react";
 import { useState } from "react";
 
 import { artisanAvatar, portfolioItems } from "@/lib/artisan";
+import { profileImageUrl } from "@/components/ProfileEditor";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 import workSampleVideo from "@/assets/work-sample-loop.mp4";
@@ -50,12 +51,14 @@ function WorkerPublicProfile() {
   return (
     <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background pb-12">
       <header className="relative">
-        <div className="h-36 bg-gradient-to-br from-stone-300 to-stone-100" />
+        <div className="h-36 bg-gradient-to-br from-stone-300 to-stone-100">{profile.coverUrl ? <img src={profileImageUrl(profile.coverUrl)} alt="" className="size-full object-cover" /> : null}</div>
         <Link to="/management/workers" className="absolute start-4 top-4 flex size-9 items-center justify-center rounded-full bg-card/90"><ArrowRight className="size-4 rtl:rotate-180" /></Link>
         <div className="px-5">
-          <img src={artisanAvatar} alt="" className="-mt-12 size-24 rounded-full border-4 border-background object-cover" />
+          <img src={profileImageUrl(profile.avatarUrl) || artisanAvatar} alt="" className="-mt-12 size-24 rounded-full border-4 border-background object-cover" />
           <h1 className="mt-2 text-2xl font-extrabold text-foreground">{profile.name}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{profile.city || "حرفي أثاث"}</p>
+          {profile.bio ? <p className="mt-2 text-sm leading-relaxed text-secondary-foreground">{profile.bio}</p> : null}
+          {profile.phone ? <a href={`tel:${profile.phone.replace(/\s/g, "")}`} className="mt-2 inline-block text-sm font-semibold text-primary">{profile.phone}</a> : null}
           <div className="mt-2 flex items-center gap-1 text-sm font-bold text-amber-700"><Star className="size-4 fill-current" />{average ? average.toFixed(1) : "—"} <span className="font-normal text-muted-foreground">({state?.reviews?.length ?? 0} تقييم)</span></div>
           <div className="mt-4 grid grid-cols-2 rounded-xl bg-surface p-1 text-center text-xs font-bold"><span className="rounded-lg bg-card py-2">المنشورات</span><span className="py-2 text-muted-foreground">معرض الأعمال</span></div>
         </div>
@@ -65,7 +68,7 @@ function WorkerPublicProfile() {
         <h2 className="text-lg font-extrabold">جدار الأعمال</h2>
         {wall.map((post) => (
           <article key={post.id} className="overflow-hidden rounded-2xl bg-card shadow-sm">
-            <div className="flex items-center gap-2 p-3"><img src={artisanAvatar} alt="" className="size-9 rounded-full object-cover" /><span className="text-sm font-bold">{profile.name}</span></div>
+            <div className="flex items-center gap-2 p-3"><img src={profileImageUrl(profile.avatarUrl) || artisanAvatar} alt="" className="size-9 rounded-full object-cover" /><span className="text-sm font-bold">{profile.name}</span></div>
             {post.mediaUrl && post.mediaType === "video" ? <video controls playsInline className="aspect-video w-full bg-black object-cover" src={post.mediaUrl} /> :
               post.mediaUrl ? <img src={post.mediaUrl} alt={post.caption} className="aspect-[4/3] w-full object-cover" /> : null}
             <p className="p-3 text-sm text-secondary-foreground">{post.caption}</p>

@@ -15,6 +15,7 @@ import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/component
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { useQworxNotifications } from "@/lib/qworx";
+import { useQworxState } from "@/lib/qworx";
 import { orders, stageColor, stageKey, type Order, type Urgency } from "@/lib/orders";
 
 export const Route = createFileRoute("/")({
@@ -185,6 +186,7 @@ function HomeScreen() {
 function SupplierHomeFeedScreen() {
   const { dir, t } = useI18n();
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+  const { state } = useQworxState();
   return (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-28">
@@ -205,7 +207,7 @@ function SupplierHomeFeedScreen() {
             <Heart className="size-[19px]" />
             <span className="text-[10px] font-semibold">{t("nav.favorites")}</span>
           </Link>
-          <Link to="/suppliers/$supplierId" params={{ supplierId: "messaoud" }} aria-label={t("nav.profile")} className="flex flex-col items-center gap-1 text-muted-foreground">
+          <Link to="/suppliers/$supplierId" params={{ supplierId: state?.profile?.role === "supplier" ? state.profile.id : "messaoud" }} aria-label={t("nav.profile")} className="flex flex-col items-center gap-1 text-muted-foreground">
             <User className="size-[19px]" />
             <span className="text-[10px] font-semibold">{t("nav.profile")}</span>
           </Link>

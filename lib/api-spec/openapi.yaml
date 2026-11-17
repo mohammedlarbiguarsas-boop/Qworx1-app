@@ -74,6 +74,42 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/QworxNotificationList" }
         "401": { description: Authentication required }
+  /storage/uploads/request-url:
+    post:
+      tags: [qworx]
+      operationId: requestUploadUrl
+      summary: Request a signed image upload URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UploadUrlRequest" }
+      responses:
+        "200":
+          description: Upload URL generated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadUrlResponse" }
+        "400": { description: Invalid upload metadata }
+        "401": { description: Authentication required }
+        "500": { description: Upload URL generation failed }
+  /storage/objects/{objectPath}:
+    get:
+      tags: [qworx]
+      operationId: getStorageObject
+      summary: Serve a stored profile image
+      parameters:
+        - name: objectPath
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Stored image content
+          content:
+            "*/*":
+              schema: { type: string, format: binary }
+        "404": { description: Image not found }
 components:
   schemas:
     HealthStatus:
@@ -89,10 +125,23 @@ components:
       properties:
         action:
           type: string
-          enum: [saveProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, broadcastSupplierOffer]
+          enum: [saveProfile, editProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, broadcastSupplierOffer]
         data:
           type: object
           additionalProperties: true
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name: { type: string, minLength: 1 }
+        size: { type: number, minimum: 1 }
+        contentType: { type: string, minLength: 1 }
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL: { type: string }
+        objectPath: { type: string }
     QworxActionResult:
       type: object
       required: [ok]

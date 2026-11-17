@@ -181,6 +181,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     name: qworxProfiles.name,
     city: qworxProfiles.city,
     bio: qworxProfiles.bio,
+    phone: qworxProfiles.phone,
+    avatarUrl: qworxProfiles.avatarUrl,
+    coverUrl: qworxProfiles.coverUrl,
   }).from(qworxProfiles).where(eq(qworxProfiles.role, "supplier"));
 
   res.json(GetQworxStateResponse.parse({
@@ -239,6 +242,34 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       target: qworxProfiles.id,
       set: { role, name, bio: profile.bio, city: profile.city, specialties: profile.specialties, updatedAt: profile.updatedAt },
     }).returning();
+    result = { profile: saved };
+  } else if (action === "editProfile") {
+    const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (!profile) {
+      res.status(404).json({ error: "Profile not found" });
+      return;
+    }
+    const name = text(data.name, 100);
+    const phone = text(data.phone, 40);
+    if (!name) {
+      res.status(400).json({ error: "Name is required" });
+      return;
+    }
+    const [saved] = await db.update(qworxProfiles).set({
+      name,
+      bio: text(data.bio, 800),
+      city: text(data.city, 120),
+      phone,
+      avatarUrl: text(data.avatarUrl, 500),
+      coverUrl: text(data.coverUrl, 500),
+      updatedAt: new Date(),
+    }).where(eq(qworxProfiles.id, userId)).returning();
+    if (profile.role === "workshopOwner") {
+      await db.update(qworxWorkshops).set({ name }).where(eq(qworxWorkshops.ownerId, userId));
+    }
+    if (profile.role === "supplier") {
+      await db.update(qworxSupplierOffers).set({ supplierName: name }).where(eq(qworxSupplierOffers.supplierId, userId));
+    }
     result = { profile: saved };
   } else if (action === "createWorkshop") {
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));

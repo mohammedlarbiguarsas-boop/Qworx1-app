@@ -12,6 +12,8 @@ import workshopAvatar from "@/assets/avatar-nour.jpg";
 import showroomImage from "@/assets/feed-showroom.jpg";
 import woodImage from "@/assets/mat-wood.jpg";
 import customImage from "@/assets/feed-worker-sofa.jpg";
+import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
+import { useQworxState } from "@/lib/qworx";
 
 type WorkshopWork = {
   id: string;
@@ -51,13 +53,15 @@ function readWorkshopWorks() {
 
 function WorkshopPostTimeline({ post }: { post: FeedPost }) {
   const { t } = useI18n();
+  const { state } = useQworxState();
+  const profile = state?.profile;
   const [saved, setSaved] = useState(false);
   return (
     <article className="overflow-hidden rounded-3xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
       <div className="flex items-center gap-3 px-4 py-4">
-        <img src={workshopAvatar} alt="" className="size-11 rounded-full object-cover" />
+        <img src={profileImageUrl(profile?.avatarUrl) || workshopAvatar} alt="" className="size-11 rounded-full object-cover" />
         <div>
-          <p className="text-[14px] font-bold text-foreground">{t("workshop.name")}</p>
+          <p className="text-[14px] font-bold text-foreground">{profile?.name || t("workshop.name")}</p>
           <p className="text-[11px] text-muted-foreground">{t(post.timeKey, { count: post.timeCount })}</p>
         </div>
       </div>
@@ -82,6 +86,8 @@ function OwnerWorkshopProfile() {
   const [newCategory, setNewCategory] = useState("");
   const [image, setImage] = useState("");
   const [storageError, setStorageError] = useState(false);
+  const { state } = useQworxState();
+  const profile = state?.profile;
   const ownerPosts = feedPosts.filter((post) => post.role === "workshop");
 
   useEffect(() => setWorks(readWorkshopWorks()), []);
@@ -129,17 +135,21 @@ function OwnerWorkshopProfile() {
         <main className="px-5">
           <section className="overflow-hidden rounded-3xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
             <div className="h-32 overflow-hidden bg-surface">
-              <img src={coverImage} alt="" className="size-full object-cover" />
+              <img src={profileImageUrl(profile?.coverUrl) || coverImage} alt="" className="size-full object-cover" />
             </div>
             <div className="px-4 pb-5 text-center">
-              <img src={workshopAvatar} alt="" className="-mt-12 mx-auto size-24 rounded-full border-4 border-card object-cover" />
-              <h2 className="mt-2 text-[22px] font-extrabold text-foreground">{t("workshop.name")}</h2>
+              <img src={profileImageUrl(profile?.avatarUrl) || workshopAvatar} alt="" className="-mt-12 mx-auto size-24 rounded-full border-4 border-card object-cover" />
+              <h2 className="mt-2 text-[22px] font-extrabold text-foreground">{profile?.name || t("workshop.name")}</h2>
+              {profile?.bio ? <p className="mx-auto mt-1 max-w-sm text-[12px] text-muted-foreground">{profile.bio}</p> : null}
+              {profile?.city ? <p className="mt-1 text-[12px] text-muted-foreground">{profile.city}</p> : null}
+              {profile?.phone ? <p className="mt-1 text-[12px] text-muted-foreground">{profile.phone}</p> : null}
               <p className="mt-2 inline-flex items-center gap-2 text-[13px] font-semibold text-foreground">
                 <span>4.8</span><OwnerStars />
               </p>
             </div>
           </section>
 
+          <ProfileEditor />
           <Link to="/management" className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-[14px] font-bold text-primary-foreground shadow-sm">
             <Wrench className="size-4" />
             إدارة الورشة
@@ -235,6 +245,7 @@ export const Route = createFileRoute("/profile")({
 function ProfileScreen() {
   const { t } = useI18n();
   const { profession } = useProfession();
+  const { state } = useQworxState();
   const navigate = useNavigate();
   const current = professions.find((p) => p.id === profession);
   useEffect(() => {
@@ -248,11 +259,17 @@ function ProfileScreen() {
           <ScreenHeader title={t("profile.title")} backTo="/" />
           <main className="space-y-6 px-6">
             <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-              <p className="text-[17px] font-bold text-foreground">{t("workshop.name")}</p>
+              {state?.profile?.coverUrl ? <img src={profileImageUrl(state.profile.coverUrl)} alt="" className="mb-4 h-24 w-full rounded-2xl object-cover" /> : null}
+              {state?.profile?.avatarUrl ? <img src={profileImageUrl(state.profile.avatarUrl)} alt="" className="size-16 rounded-2xl object-cover" /> : null}
+              <p className="mt-2 text-[17px] font-bold text-foreground">{state?.profile?.name || t("workshop.name")}</p>
               <p className="mt-1 text-[13px] text-muted-foreground">
                 {current ? `${current.emoji} ${t(current.titleKey)}` : t("profile.account")}
               </p>
+              {state?.profile?.bio ? <p className="mt-2 text-[12px] leading-relaxed text-secondary-foreground">{state.profile.bio}</p> : null}
+              {state?.profile?.city ? <p className="mt-1 text-[12px] text-muted-foreground">{state.profile.city}</p> : null}
+              {state?.profile?.phone ? <p className="mt-1 text-[12px] text-muted-foreground">{state.profile.phone}</p> : null}
             </section>
+            <ProfileEditor />
             <section className="space-y-3">
               <h2 className="px-1 text-[13px] font-bold uppercase tracking-wide text-muted-foreground">
                 {t("profile.language")}

@@ -14,6 +14,9 @@ export type QworxProfile = {
   name: string;
   bio: string;
   city: string;
+  phone: string;
+  avatarUrl: string;
+  coverUrl: string;
   specialties: string[];
 };
 
@@ -98,7 +101,15 @@ export type QworxState = {
   supplierOffers?: QworxSupplierOffer[];
   supplierDebts?: QworxSupplierDebt[];
   workshopDirectory?: Array<{ id: string; name: string }>;
-  supplierDirectory?: Array<{ id: string; name: string; city: string; bio: string }>;
+  supplierDirectory?: Array<{
+    id: string;
+    name: string;
+    city: string;
+    bio: string;
+    phone: string;
+    avatarUrl: string;
+    coverUrl: string;
+  }>;
   purchaseOrders?: QworxPurchaseOrder[];
   supplierOrders?: QworxPurchaseOrder[];
 };

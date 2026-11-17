@@ -14,6 +14,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { PostCard } from "@/components/ProfessionalFeed";
 import { SupplierManagementPanel } from "@/components/SupplierManagementPanel";
+import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import {
   Dialog,
   DialogContent,
@@ -171,8 +172,16 @@ function SupplierProfile() {
   const [orderNotice, setOrderNotice] = useState("");
   const favorite = isFavorite(business.id);
   const supplierPosts = [...supplierPostsAsFeedPosts(localPosts), ...posts];
-  const phoneHref = `tel:${business.phone.replace(/\s/g, "")}`;
   const listedSupplier = cloudState?.supplierDirectory?.find((supplier) => supplier.id === supplierId);
+  const ownProfile = cloudState?.profile?.role === "supplier" && cloudState.profile.id === supplierId
+    ? cloudState.profile
+    : undefined;
+  const profileName = ownProfile?.name ?? listedSupplier?.name ?? business.name;
+  const profileAvatar = profileImageUrl(ownProfile?.avatarUrl ?? listedSupplier?.avatarUrl) || business.logo;
+  const profileCover = profileImageUrl(ownProfile?.coverUrl ?? listedSupplier?.coverUrl) || business.materials[0]?.image || business.logo;
+  const profileCity = ownProfile?.city ?? listedSupplier?.city ?? business.city;
+  const profilePhone = ownProfile?.phone ?? listedSupplier?.phone ?? business.phone;
+  const phoneHref = `tel:${profilePhone.replace(/\s/g, "")}`;
   const matchingOffers = (cloudState?.supplierOffers ?? []).filter((offer) =>
     cloudState?.profile?.role === "supplier"
       ? offer.supplierId === cloudState.profile.id
@@ -238,21 +247,21 @@ function SupplierProfile() {
         <header className="mt-5 overflow-hidden rounded-3xl bg-card" style={{ boxShadow: "var(--shadow-soft)" }}>
           <div className="h-32 overflow-hidden bg-surface sm:h-44">
             <img
-              src={business.materials[0]?.image ?? business.logo}
+              src={profileCover}
               alt=""
               className="h-full w-full object-cover"
             />
           </div>
           <div className="px-4 pb-4 text-center">
             <img
-              src={business.logo}
-              alt={business.name}
+              src={profileAvatar}
+              alt={profileName}
               width={512}
               height={512}
               className="-mt-12 mx-auto size-24 rounded-full border-4 border-card object-cover"
             />
             <div className="mt-2 flex items-center justify-center gap-1.5">
-              <h1 className="text-[22px] font-extrabold text-foreground">{listedSupplier?.name ?? (cloudState?.profile?.role === "supplier" ? cloudState.profile.name : business.name)}</h1>
+              <h1 className="text-[22px] font-extrabold text-foreground">{profileName}</h1>
               {business.verified && !listedSupplier ? (
                 <BadgeCheck
                   aria-label={t("supplier.verified")}
@@ -265,7 +274,7 @@ function SupplierProfile() {
             </p>
             <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] text-muted-foreground">
               <MapPin className="size-[13px]" />
-              {listedSupplier?.city || (cloudState?.profile?.role === "supplier" ? cloudState.profile.city || business.city : business.city)}
+              {profileCity}
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
               {listedSupplier ? <span className="text-[12px] font-semibold text-foreground">مورد مسجل</span> : <>
@@ -296,6 +305,9 @@ function SupplierProfile() {
             </div>
           </div>
         </header>
+
+        {ownProfile ? <ProfileEditor /> : null}
+        {(ownProfile?.bio ?? listedSupplier?.bio) ? <p className="mt-3 rounded-2xl bg-card px-4 py-3 text-[12px] leading-relaxed text-secondary-foreground">{ownProfile?.bio ?? listedSupplier?.bio}</p> : null}
 
         {business.demoData && !listedSupplier ? (
           <p

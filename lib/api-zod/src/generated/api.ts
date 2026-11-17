@@ -31,7 +31,7 @@ export const GetQworxStateResponse = zod.record(zod.string(), zod.unknown())
  * @summary Perform one validated Qworx workflow action
  */
 export const QworxActionBody = zod.object({
-  "action": zod.enum(['saveProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer']),
+  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer']),
   "data": zod.record(zod.string(), zod.unknown())
 })
 
@@ -56,5 +56,35 @@ export const GetQworxNotificationsResponse = zod.object({
   "readAt": zod.coerce.date().nullable()
 }))
 })
+
+
+/**
+ * @summary Request a signed image upload URL
+ */
+
+
+
+
+
+export const RequestUploadUrlBody = zod.object({
+  "name": zod.string().min(1),
+  "size": zod.number().min(1),
+  "contentType": zod.string().min(1)
+})
+
+export const RequestUploadUrlResponse = zod.object({
+  "uploadURL": zod.string(),
+  "objectPath": zod.string()
+})
+
+
+/**
+ * @summary Serve a stored profile image
+ */
+export const GetStorageObjectParams = zod.object({
+  "objectPath": zod.coerce.string()
+})
+
+export const GetStorageObjectResponse = zod.unknown()
 
 

@@ -15,6 +15,9 @@ export const qworxProfiles = pgTable("qworx_profiles", {
   name: text("name").notNull(),
   bio: text("bio").notNull().default(""),
   city: text("city").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  avatarUrl: text("avatar_url").notNull().default(""),
+  coverUrl: text("cover_url").notNull().default(""),
   specialties: jsonb("specialties").$type<string[]>().notNull().default([]),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

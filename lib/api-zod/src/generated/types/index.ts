@@ -16,3 +16,5 @@ export * from './qworxActionResultResult';
 export * from './qworxNotification';
 export * from './qworxNotificationList';
 export * from './qworxState';
+export * from './uploadUrlRequest';
+export * from './uploadUrlResponse';

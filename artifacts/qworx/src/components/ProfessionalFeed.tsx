@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
+import { useQworxState } from "@/lib/qworx";
+import { profileImageUrl } from "@/components/ProfileEditor";
 import {
   contextAction,
   contextActionKey,
@@ -330,10 +332,25 @@ export function ProfessionalFeed({
 }) {
   const { t } = useI18n();
   const { profession } = useProfession();
+  const { state } = useQworxState();
   const { posts: localSupplierPosts } = useSupplierPosts();
 
   // Same feed for everyone — only the ordering is personalized.
-  const allPosts = [...supplierPostsAsFeedPosts(localSupplierPosts), ...feedPosts];
+  const profile = state?.profile;
+  const currentFeedRole = profile?.role === "workshopOwner" ? "workshop" :
+    profile?.role === "worker" ? "worker" :
+      profile?.role === "supplier" ? "supplier" : null;
+  const allPosts = [...supplierPostsAsFeedPosts(localSupplierPosts), ...feedPosts].map((post) =>
+    profile && currentFeedRole === post.role && (post.profileId === profile.id || post.isDemo)
+      ? {
+          ...post,
+          author: profile.name,
+          location: profile.city || post.location,
+          phone: profile.phone || post.phone,
+          avatar: profileImageUrl(profile.avatarUrl) || post.avatar,
+        }
+      : post,
+  );
   const sortedPosts = profession
     ? [...allPosts].sort(
         (a, b) =>
