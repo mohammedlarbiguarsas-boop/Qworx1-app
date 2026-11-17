@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Play,
   Plus,
+  Send,
   Sparkles,
   SlidersHorizontal,
   Settings,
@@ -22,7 +23,7 @@ import {
   UsersRound,
   Wrench,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
@@ -222,36 +223,29 @@ function ArtisanProfileCard({ profile, compact = false, avatarUrl, phone }: { pr
   );
 }
 
-function WorkPreview() {
-  const { t } = useI18n();
-  return (
-    <section className="mt-8">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-[17px] font-extrabold text-foreground">{t("artisan.home.recentWork")}</h2>
-        <Link to="/artisan/profile" data-testid="link-artisan-see-work" className="text-[12px] font-bold text-muted-foreground">{t("artisan.home.seeAll")}</Link>
-      </div>
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        {portfolioItems.map((item) => (
-          <Link key={item.id} to="/artisan/profile" data-testid={`link-artisan-work-${item.id}`} className="group relative overflow-hidden rounded-2xl bg-muted">
-            <img src={item.image} alt={t(item.titleKey)} className="aspect-square w-full object-cover transition-transform duration-300 group-active:scale-95" />
-            {item.media === "video" ? <span className="absolute bottom-2 end-2 flex size-6 items-center justify-center rounded-full bg-background/85"><Play className="size-3 fill-foreground" /></span> : null}
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 export function ArtisanHomeScreen() {
   const { t, dir } = useI18n();
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
-  const [profile] = useState<ArtisanProfile>(() => readArtisanProfile());
-  const [specialties] = useState<ArtisanSpecialty[]>(() => readSpecialties());
-  const { state: cloudState } = useQworxState();
-  const activeProfile = {
-    ...(specialties.length ? { ...profile, specialties } : profile),
-    description: profile.description === defaultArtisanProfile.description ? t("artisan.profile.bio") : profile.description,
+  const [caption, setCaption] = useState("");
+  const [postError, setPostError] = useState("");
+  const [postNotice, setPostNotice] = useState("");
+  const { state: cloudState, action } = useQworxState();
+
+  const publishPost = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = caption.trim();
+    if (!text || action.isPending) return;
+    setPostError("");
+    setPostNotice("");
+    try {
+      await action.mutateAsync({ data: { action: "publishPost", data: { caption: text } } });
+      setCaption("");
+      setPostNotice(t("artisan.home.posted"));
+    } catch {
+      setPostError(t("artisan.home.postError"));
+    }
   };
+
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
       <main className="mx-auto max-w-md px-5 pb-10">
@@ -259,46 +253,49 @@ export function ArtisanHomeScreen() {
           <p className="text-[20px] font-extrabold text-foreground">Qworx</p>
           <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
         </div>
-        <header className="flex items-start justify-between">
-          <div>
-            <p className="text-[10px] font-extrabold tracking-[0.18em] text-muted-foreground">{t("artisan.home.eyebrow")}</p>
-            <h1 className="mt-2 max-w-[290px] text-[29px] font-extrabold leading-[1.06] tracking-[-0.05em] text-foreground">{t("artisan.home.greeting")}</h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{t("artisan.home.subtitle")}</p>
-          </div>
-          <Link to="/artisan/profile" data-testid="link-artisan-avatar" className="rounded-full ring-4 ring-card">
-            <img src={profileImageUrl(cloudState?.profile?.avatarUrl) || artisanAvatar} alt={cloudState?.profile?.name || activeProfile.name} className="size-12 rounded-full object-cover" />
+        <div className="mt-4 flex items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm">
+          <Link to="/artisan/profile" data-testid="link-artisan-avatar" aria-label={t("artisan.nav.profile")} className="shrink-0 rounded-full ring-2 ring-surface">
+            <img src={profileImageUrl(cloudState?.profile?.avatarUrl) || artisanAvatar} alt={cloudState?.profile?.name || t("artisan.nav.profile")} className="size-11 rounded-full object-cover" />
           </Link>
-        </header>
-
-        <div className="mt-8">
-          <ArtisanProfileCard profile={{ ...activeProfile, name: cloudState?.profile?.name || activeProfile.name }} avatarUrl={cloudState?.profile?.avatarUrl} phone={cloudState?.profile?.phone} />
+          <form onSubmit={publishPost} className="flex min-w-0 flex-1 items-center gap-2">
+            <input
+              value={caption}
+              onChange={(event) => { setCaption(event.target.value); setPostNotice(""); }}
+              maxLength={1000}
+              data-testid="input-artisan-feed-post"
+              aria-label={t("artisan.home.postPlaceholder")}
+              placeholder={t("artisan.home.postPlaceholder")}
+              className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-foreground/10"
+            />
+            <button
+              type="submit"
+              disabled={!caption.trim() || action.isPending}
+              data-testid="button-publish-artisan-feed-post"
+              className="flex h-11 shrink-0 items-center justify-center gap-1 rounded-xl bg-foreground px-3 text-background disabled:opacity-50"
+              aria-label={action.isPending ? t("artisan.home.publishing") : t("artisan.home.publish")}
+            >
+              {action.isPending ? <span className="text-[10px] font-bold">…</span> : <><Send className="size-4" /><span className="text-[11px] font-bold">{t("artisan.home.publish")}</span></>}
+            </button>
+          </form>
         </div>
-
-        <section className="mt-5 grid grid-cols-2 gap-2.5">
-          <Link to="/artisan/profile" data-testid="link-artisan-skills" className="rounded-2xl border border-border bg-surface p-4 transition-transform active:scale-[0.98]">
-            <Wrench className="size-5 text-foreground" />
-            <p className="mt-6 text-[13px] font-extrabold text-foreground">{t("artisan.home.skills")}</p>
-            <p className="mt-1 text-[11px] font-medium text-muted-foreground">{t("artisan.home.available")}</p>
-          </Link>
-          <Link to="/artisan/opportunities" data-testid="link-artisan-opportunities" className="rounded-2xl bg-foreground p-4 text-background transition-transform active:scale-[0.98]">
-            <BriefcaseBusiness className="size-5" />
-            <p className="mt-6 text-[13px] font-extrabold">{t("artisan.home.opportunities")}</p>
-            <p className="mt-1 text-[11px] font-medium text-background/65">{t("artisan.home.nearYou")}</p>
-          </Link>
-        </section>
-
-        <WorkPreview />
-
-        <Link to="/artisan/opportunities" data-testid="link-artisan-explore" className="mt-8 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-4">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-surface"><Sparkles className="size-[18px]" /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-extrabold text-foreground">{t("artisan.home.complete")}</span>
-            <span className="mt-0.5 block text-[11.5px] leading-relaxed text-muted-foreground">{t("artisan.home.completeText")}</span>
-          </span>
-          <ChevronRight className="size-4 text-muted-foreground rtl:rotate-180" />
-        </Link>
+        {postError ? <p role="alert" className="mt-2 px-1 text-[12px] font-semibold text-destructive">{postError}</p> : null}
+        {postNotice ? <p role="status" className="mt-2 px-1 text-[12px] font-semibold text-emerald-700">{postNotice}</p> : null}
 
         <section className="mt-9">
+          {cloudState?.posts?.length ? (
+            <div className="mb-4 space-y-3">
+              {cloudState.posts.map((post) => (
+                <article key={post.id} className="rounded-2xl border border-border bg-card p-4 shadow-sm" data-testid={`card-artisan-post-${post.id}`}>
+                  <p className="text-[13px] leading-relaxed text-foreground">{post.caption}</p>
+                  {post.mediaUrl ? post.mediaType === "video" ? (
+                    <video src={post.mediaUrl} controls playsInline className="mt-3 max-h-64 w-full rounded-xl bg-black object-cover" />
+                  ) : (
+                    <img src={post.mediaUrl} alt="" className="mt-3 max-h-64 w-full rounded-xl object-cover" />
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          ) : null}
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-[17px] font-extrabold text-foreground">{t("artisan.home.feed")}</h2>
             <Heart className="size-[17px] text-muted-foreground" />
