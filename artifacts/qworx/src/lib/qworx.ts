@@ -81,6 +81,28 @@ export type QworxInventoryMovement = {
   createdAt: string;
 };
 
+export type QworxDirectoryProfile = {
+  id: string;
+  role: string;
+  name: string;
+  city: string;
+  bio: string;
+  avatarUrl: string;
+};
+
+export type QworxStory = {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  authorAvatarUrl: string;
+  caption: string;
+  mediaUrl: string;
+  mediaType: "photo" | "video";
+  createdAt: string;
+  expiresAt: string;
+};
+
 export type QworxState = {
   profile?: QworxProfile | null;
   workshop?: { id: string; name: string } | null;
@@ -104,6 +126,7 @@ export type QworxState = {
     caption: string;
     mediaUrl: string | null;
     mediaType: string;
+    isSponsored?: boolean;
     createdAt: string;
     likeCount: number;
     likedByMe: boolean;
@@ -115,6 +138,7 @@ export type QworxState = {
     caption: string;
     mediaUrl: string | null;
     mediaType: string;
+    isSponsored?: boolean;
     createdAt: string;
     authorName: string;
     authorRole: string;
@@ -145,6 +169,9 @@ export type QworxState = {
   }>;
   purchaseOrders?: QworxPurchaseOrder[];
   supplierOrders?: QworxPurchaseOrder[];
+  profileDirectory?: QworxDirectoryProfile[];
+  savedProfiles?: Array<Pick<QworxDirectoryProfile, "id" | "role" | "name" | "city" | "avatarUrl">>;
+  activeStories?: QworxStory[];
 };
 
 export type QworxNotification = {

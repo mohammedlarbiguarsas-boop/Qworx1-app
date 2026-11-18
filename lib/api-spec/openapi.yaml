@@ -74,11 +74,100 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/QworxNotificationList" }
         "401": { description: Authentication required }
+  /qworx/conversations:
+    get:
+      operationId: getQworxConversations
+      tags: [qworx]
+      summary: List conversations for the signed-in user
+      responses:
+        "200":
+          description: Conversations and unread counts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QworxConversationList" }
+        "401": { description: Authentication required }
+    post:
+      operationId: createQworxConversation
+      tags: [qworx]
+      summary: Open or create a direct conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QworxConversationInput" }
+      responses:
+        "200":
+          description: Existing or new conversation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QworxConversationResponse" }
+        "400": { description: Invalid participant }
+        "401": { description: Authentication required }
+        "404": { description: Participant not found }
+  /qworx/conversations/{conversationId}/messages:
+    get:
+      operationId: getQworxConversationMessages
+      tags: [qworx]
+      summary: Read a conversation's messages
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Messages in chronological order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QworxMessageList" }
+        "401": { description: Authentication required }
+        "404": { description: Conversation not found }
+    post:
+      operationId: sendQworxMessage
+      tags: [qworx]
+      summary: Send a direct message
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QworxMessageInput" }
+      responses:
+        "201":
+          description: Message sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QworxMessageResponse" }
+        "400": { description: Invalid message }
+        "401": { description: Authentication required }
+        "404": { description: Conversation not found }
+  /qworx/conversations/{conversationId}/read:
+    patch:
+      operationId: markQworxConversationRead
+      tags: [qworx]
+      summary: Mark received messages in a conversation as read
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Read state updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QworxConversationReadResponse" }
+        "401": { description: Authentication required }
+        "404": { description: Conversation not found }
   /storage/uploads/request-url:
     post:
       tags: [qworx]
       operationId: requestUploadUrl
-      summary: Request a signed image upload URL
+      summary: Request a signed image or short-video upload URL
       requestBody:
         required: true
         content:
@@ -125,7 +214,7 @@ components:
       properties:
         action:
           type: string
-          enum: [saveProfile, editProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, updatePost, deletePost, togglePostLike, addPostComment, editPostComment, deletePostComment, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, broadcastSupplierOffer]
+          enum: [saveProfile, editProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, updatePost, deletePost, togglePostLike, addPostComment, editPostComment, deletePostComment, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, broadcastSupplierOffer, toggleSavedProfile, publishStory, deleteStory, createSupportRequest]
         data:
           type: object
           additionalProperties: true
@@ -172,4 +261,72 @@ components:
         notifications:
           type: array
           items: { $ref: "#/components/schemas/QworxNotification" }
+    QworxConversationParticipant:
+      type: object
+      required: [id, role, name, avatarUrl, city]
+      properties:
+        id: { type: string }
+        role: { type: string }
+        name: { type: string }
+        avatarUrl: { type: string }
+        city: { type: string }
+    QworxMessage:
+      type: object
+      required: [id, conversationId, senderId, body, createdAt, readAt]
+      properties:
+        id: { type: string }
+        conversationId: { type: string }
+        senderId: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: ["string", "null"], format: date-time }
+    QworxConversation:
+      type: object
+      required: [id, participant, lastMessage, unreadCount, updatedAt]
+      properties:
+        id: { type: string }
+        participant: { $ref: "#/components/schemas/QworxConversationParticipant" }
+        lastMessage: { anyOf: [{ $ref: "#/components/schemas/QworxMessage" }, { type: "null" }] }
+        unreadCount: { type: number, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+    QworxConversationList:
+      type: object
+      required: [conversations]
+      properties:
+        conversations:
+          type: array
+          items: { $ref: "#/components/schemas/QworxConversation" }
+    QworxConversationInput:
+      type: object
+      required: [profileId]
+      properties:
+        profileId: { type: string, minLength: 1 }
+    QworxConversationResponse:
+      type: object
+      required: [conversation]
+      properties:
+        conversation: { $ref: "#/components/schemas/QworxConversation" }
+    QworxMessageInput:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 2000 }
+    QworxMessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message: { $ref: "#/components/schemas/QworxMessage" }
+    QworxMessageList:
+      type: object
+      required: [conversationId, messages]
+      properties:
+        conversationId: { type: string }
+        messages:
+          type: array
+          items: { $ref: "#/components/schemas/QworxMessage" }
+    QworxConversationReadResponse:
+      type: object
+      required: [read]
+      properties:
+        read: { type: boolean }
 

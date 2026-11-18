@@ -24,6 +24,13 @@ import type {
   HealthStatus,
   QworxAction,
   QworxActionResult,
+  QworxConversationInput,
+  QworxConversationList,
+  QworxConversationReadResponse,
+  QworxConversationResponse,
+  QworxMessageInput,
+  QworxMessageList,
+  QworxMessageResponse,
   QworxNotificationList,
   QworxState,
   UploadUrlRequest,
@@ -367,6 +374,374 @@ export function useGetQworxNotifications<TData = Awaited<ReturnType<typeof getQw
 
 
 
+export const getGetQworxConversationsUrl = () => {
+
+
+
+
+  return `/api/qworx/conversations`
+}
+
+/**
+ * @summary List conversations for the signed-in user
+ */
+export const getQworxConversations = async ( options?: Parameters<typeof customFetch>[1]): Promise<QworxConversationList> => {
+
+  return customFetch<QworxConversationList>(getGetQworxConversationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetQworxConversationsQueryKey = () => {
+    return [
+    `/api/qworx/conversations`
+    ] as const;
+    }
+
+
+export const getGetQworxConversationsQueryOptions = <TData = Awaited<ReturnType<typeof getQworxConversations>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getQworxConversations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetQworxConversationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQworxConversations>>> = ({ signal }) => getQworxConversations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getQworxConversations>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetQworxConversationsQueryResult = NonNullable<Awaited<ReturnType<typeof getQworxConversations>>>
+export type GetQworxConversationsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List conversations for the signed-in user
+ */
+
+export function useGetQworxConversations<TData = Awaited<ReturnType<typeof getQworxConversations>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getQworxConversations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetQworxConversationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateQworxConversationUrl = () => {
+
+
+
+
+  return `/api/qworx/conversations`
+}
+
+/**
+ * @summary Open or create a direct conversation
+ */
+export const createQworxConversation = async (qworxConversationInput: QworxConversationInput, options?: Parameters<typeof customFetch>[1]): Promise<QworxConversationResponse> => {
+
+  return customFetch<QworxConversationResponse>(getCreateQworxConversationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(qworxConversationInput)
+  }
+);}
+
+
+
+
+
+export const getCreateQworxConversationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createQworxConversation>>, TError,{data: BodyType<QworxConversationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createQworxConversation>>, TError,{data: BodyType<QworxConversationInput>}, TContext> => {
+
+const mutationKey = ['createQworxConversation'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createQworxConversation>>, {data: BodyType<QworxConversationInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createQworxConversation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateQworxConversationMutationResult = NonNullable<Awaited<ReturnType<typeof createQworxConversation>>>
+    export type CreateQworxConversationMutationBody = BodyType<QworxConversationInput>
+    export type CreateQworxConversationMutationError = ErrorType<void>
+
+    /**
+ * @summary Open or create a direct conversation
+ */
+export const useCreateQworxConversation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createQworxConversation>>, TError,{data: BodyType<QworxConversationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createQworxConversation>>,
+        TError,
+        {data: BodyType<QworxConversationInput>},
+        TContext
+      > => {
+      return useMutation(getCreateQworxConversationMutationOptions(options));
+    }
+
+export const getGetQworxConversationMessagesUrl = (conversationId: string,) => {
+
+
+
+
+  return `/api/qworx/conversations/${conversationId}/messages`
+}
+
+/**
+ * @summary Read a conversation's messages
+ */
+export const getQworxConversationMessages = async (conversationId: string, options?: Parameters<typeof customFetch>[1]): Promise<QworxMessageList> => {
+
+  return customFetch<QworxMessageList>(getGetQworxConversationMessagesUrl(conversationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetQworxConversationMessagesQueryKey = (conversationId: string,) => {
+    return [
+    `/api/qworx/conversations/${conversationId}/messages`
+    ] as const;
+    }
+
+
+export const getGetQworxConversationMessagesQueryOptions = <TData = Awaited<ReturnType<typeof getQworxConversationMessages>>, TError = ErrorType<void>>(conversationId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getQworxConversationMessages>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetQworxConversationMessagesQueryKey(conversationId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQworxConversationMessages>>> = ({ signal }) => getQworxConversationMessages(conversationId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: conversationId !== null && conversationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getQworxConversationMessages>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetQworxConversationMessagesQueryResult = NonNullable<Awaited<ReturnType<typeof getQworxConversationMessages>>>
+export type GetQworxConversationMessagesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read a conversation's messages
+ */
+
+export function useGetQworxConversationMessages<TData = Awaited<ReturnType<typeof getQworxConversationMessages>>, TError = ErrorType<void>>(
+ conversationId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getQworxConversationMessages>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetQworxConversationMessagesQueryOptions(conversationId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSendQworxMessageUrl = (conversationId: string,) => {
+
+
+
+
+  return `/api/qworx/conversations/${conversationId}/messages`
+}
+
+/**
+ * @summary Send a direct message
+ */
+export const sendQworxMessage = async (conversationId: string,
+    qworxMessageInput: QworxMessageInput, options?: Parameters<typeof customFetch>[1]): Promise<QworxMessageResponse> => {
+
+  return customFetch<QworxMessageResponse>(getSendQworxMessageUrl(conversationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(qworxMessageInput)
+  }
+);}
+
+
+
+
+
+export const getSendQworxMessageMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendQworxMessage>>, TError,{conversationId: string;data: BodyType<QworxMessageInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendQworxMessage>>, TError,{conversationId: string;data: BodyType<QworxMessageInput>}, TContext> => {
+
+const mutationKey = ['sendQworxMessage'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendQworxMessage>>, {conversationId: string;data: BodyType<QworxMessageInput>}> = (props) => {
+          const {conversationId,data} = props ?? {};
+
+          return  sendQworxMessage(conversationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendQworxMessageMutationResult = NonNullable<Awaited<ReturnType<typeof sendQworxMessage>>>
+    export type SendQworxMessageMutationBody = BodyType<QworxMessageInput>
+    export type SendQworxMessageMutationError = ErrorType<void>
+
+    /**
+ * @summary Send a direct message
+ */
+export const useSendQworxMessage = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendQworxMessage>>, TError,{conversationId: string;data: BodyType<QworxMessageInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendQworxMessage>>,
+        TError,
+        {conversationId: string;data: BodyType<QworxMessageInput>},
+        TContext
+      > => {
+      return useMutation(getSendQworxMessageMutationOptions(options));
+    }
+
+export const getMarkQworxConversationReadUrl = (conversationId: string,) => {
+
+
+
+
+  return `/api/qworx/conversations/${conversationId}/read`
+}
+
+/**
+ * @summary Mark received messages in a conversation as read
+ */
+export const markQworxConversationRead = async (conversationId: string, options?: Parameters<typeof customFetch>[1]): Promise<QworxConversationReadResponse> => {
+
+  return customFetch<QworxConversationReadResponse>(getMarkQworxConversationReadUrl(conversationId),
+  {
+    ...options,
+    method: 'PATCH'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkQworxConversationReadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markQworxConversationRead>>, TError,{conversationId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markQworxConversationRead>>, TError,{conversationId: string}, TContext> => {
+
+const mutationKey = ['markQworxConversationRead'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markQworxConversationRead>>, {conversationId: string}> = (props) => {
+          const {conversationId} = props ?? {};
+
+          return  markQworxConversationRead(conversationId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkQworxConversationReadMutationResult = NonNullable<Awaited<ReturnType<typeof markQworxConversationRead>>>
+
+    export type MarkQworxConversationReadMutationError = ErrorType<void>
+
+    /**
+ * @summary Mark received messages in a conversation as read
+ */
+export const useMarkQworxConversationRead = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markQworxConversationRead>>, TError,{conversationId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markQworxConversationRead>>,
+        TError,
+        {conversationId: string},
+        TContext
+      > => {
+      return useMutation(getMarkQworxConversationReadMutationOptions(options));
+    }
+
 export const getRequestUploadUrlUrl = () => {
 
 
@@ -376,7 +751,7 @@ export const getRequestUploadUrlUrl = () => {
 }
 
 /**
- * @summary Request a signed image upload URL
+ * @summary Request a signed image or short-video upload URL
  */
 export const requestUploadUrl = async (uploadUrlRequest: UploadUrlRequest, options?: Parameters<typeof customFetch>[1]): Promise<UploadUrlResponse> => {
 
@@ -425,7 +800,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RequestUploadUrlMutationError = ErrorType<void>
 
     /**
- * @summary Request a signed image upload URL
+ * @summary Request a signed image or short-video upload URL
  */
 export const useRequestUploadUrl = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestUploadUrl>>, TError,{data: BodyType<UploadUrlRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}

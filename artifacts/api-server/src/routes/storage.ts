@@ -32,7 +32,13 @@ router.post(
     }
 
     const parsed = RequestUploadUrlBody.safeParse(req.body);
-    if (!parsed.success || parsed.data.size > 5_000_000 || !parsed.data.contentType.startsWith("image/")) {
+    const validImage = parsed.success &&
+      parsed.data.contentType.startsWith("image/") &&
+      parsed.data.size <= 5_000_000;
+    const validVideo = parsed.success &&
+      ["video/mp4", "video/webm", "video/quicktime"].includes(parsed.data.contentType) &&
+      parsed.data.size <= 30_000_000;
+    if (!parsed.success || (!validImage && !validVideo)) {
       res.status(400).json({ error: 'Missing or invalid required fields' });
       return;
     }

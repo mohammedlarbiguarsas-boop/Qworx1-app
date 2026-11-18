@@ -13,10 +13,14 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ArtisanRouteImport } from './routes/artisan'
 import { Route as ManagementRouteImport } from './routes/management'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
+import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ReelsRouteImport } from './routes/reels'
+import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SupportRouteImport } from './routes/support'
 import { Route as ArtisanIndexRouteImport } from './routes/artisan.index'
 import { Route as ArtisanConnectionsRouteImport } from './routes/artisan.connections'
 import { Route as ArtisanJoinRouteImport } from './routes/artisan.join'
@@ -59,6 +63,11 @@ const MarketplaceRoute = MarketplaceRouteImport.update({
   path: '/marketplace',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MessagesRoute = MessagesRouteImport.update({
+  id: '/messages',
+  path: '/messages',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotificationsRoute = NotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
@@ -74,9 +83,24 @@ const ProfileRoute = ProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReelsRoute = ReelsRouteImport.update({
+  id: '/reels',
+  path: '/reels',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArtisanIndexRoute = ArtisanIndexRouteImport.update({
@@ -194,10 +218,14 @@ export interface FileRoutesByFullPath {
   '/artisan': typeof ArtisanRouteWithChildren
   '/management': typeof ManagementRouteWithChildren
   '/marketplace': typeof MarketplaceRoute
+  '/messages': typeof MessagesRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
+  '/reels': typeof ReelsRoute
+  '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/support': typeof SupportRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
   '/artisan/join': typeof ArtisanJoinRoute
   '/artisan/market': typeof ArtisanMarketRoute
@@ -223,10 +251,14 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/marketplace': typeof MarketplaceRoute
+  '/messages': typeof MessagesRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
+  '/reels': typeof ReelsRoute
+  '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/support': typeof SupportRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
   '/artisan/join': typeof ArtisanJoinRoute
   '/artisan/market': typeof ArtisanMarketRoute
@@ -253,10 +285,14 @@ export interface FileRoutesById {
   '/artisan': typeof ArtisanRouteWithChildren
   '/management': typeof ManagementRouteWithChildren
   '/marketplace': typeof MarketplaceRoute
+  '/messages': typeof MessagesRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
+  '/reels': typeof ReelsRoute
+  '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/support': typeof SupportRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
   '/artisan/join': typeof ArtisanJoinRoute
   '/artisan/market': typeof ArtisanMarketRoute
@@ -286,10 +322,14 @@ export interface FileRouteTypes {
     | '/artisan'
     | '/management'
     | '/marketplace'
+    | '/messages'
     | '/notifications'
     | '/onboarding'
     | '/profile'
+    | '/reels'
+    | '/search'
     | '/settings'
+    | '/support'
     | '/artisan/connections'
     | '/artisan/join'
     | '/artisan/market'
@@ -315,10 +355,14 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/marketplace'
+    | '/messages'
     | '/notifications'
     | '/onboarding'
     | '/profile'
+    | '/reels'
+    | '/search'
     | '/settings'
+    | '/support'
     | '/artisan/connections'
     | '/artisan/join'
     | '/artisan/market'
@@ -344,10 +388,14 @@ export interface FileRouteTypes {
     | '/artisan'
     | '/management'
     | '/marketplace'
+    | '/messages'
     | '/notifications'
     | '/onboarding'
     | '/profile'
+    | '/reels'
+    | '/search'
     | '/settings'
+    | '/support'
     | '/artisan/connections'
     | '/artisan/join'
     | '/artisan/market'
@@ -376,10 +424,14 @@ export interface RootRouteChildren {
   ArtisanRoute: typeof ArtisanRouteWithChildren
   ManagementRoute: typeof ManagementRouteWithChildren
   MarketplaceRoute: typeof MarketplaceRoute
+  MessagesRoute: typeof MessagesRoute
   NotificationsRoute: typeof NotificationsRoute
   OnboardingRoute: typeof OnboardingRoute
   ProfileRoute: typeof ProfileRoute
+  ReelsRoute: typeof ReelsRoute
+  SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
+  SupportRoute: typeof SupportRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
   PostsPostIdRoute: typeof PostsPostIdRoute
   SuppliersSupplierIdRoute: typeof SuppliersSupplierIdRoute
@@ -416,6 +468,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MarketplaceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/messages': {
+      id: '/messages'
+      path: '/messages'
+      fullPath: '/messages'
+      preLoaderRoute: typeof MessagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notifications': {
       id: '/notifications'
       path: '/notifications'
@@ -437,11 +496,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reels': {
+      id: '/reels'
+      path: '/reels'
+      fullPath: '/reels'
+      preLoaderRoute: typeof ReelsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/artisan/': {
@@ -676,10 +756,14 @@ const rootRouteChildren: RootRouteChildren = {
   ArtisanRoute: ArtisanRouteWithChildren,
   ManagementRoute: ManagementRouteWithChildren,
   MarketplaceRoute: MarketplaceRoute,
+  MessagesRoute: MessagesRoute,
   NotificationsRoute: NotificationsRoute,
   OnboardingRoute: OnboardingRoute,
   ProfileRoute: ProfileRoute,
+  ReelsRoute: ReelsRoute,
+  SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
+  SupportRoute: SupportRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
   PostsPostIdRoute: PostsPostIdRoute,
   SuppliersSupplierIdRoute: SuppliersSupplierIdRoute,

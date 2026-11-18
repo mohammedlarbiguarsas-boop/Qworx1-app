@@ -31,7 +31,7 @@ export const GetQworxStateResponse = zod.record(zod.string(), zod.unknown())
  * @summary Perform one validated Qworx workflow action
  */
 export const QworxActionBody = zod.object({
-  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'updatePost', 'deletePost', 'togglePostLike', 'addPostComment', 'editPostComment', 'deletePostComment', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer']),
+  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'updatePost', 'deletePost', 'togglePostLike', 'addPostComment', 'editPostComment', 'deletePostComment', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer', 'toggleSavedProfile', 'publishStory', 'deleteStory', 'createSupportRequest']),
   "data": zod.record(zod.string(), zod.unknown())
 })
 
@@ -59,7 +59,135 @@ export const GetQworxNotificationsResponse = zod.object({
 
 
 /**
- * @summary Request a signed image upload URL
+ * @summary List conversations for the signed-in user
+ */
+export const getQworxConversationsResponseConversationsItemUnreadCountMin = 0;
+
+
+
+export const GetQworxConversationsResponse = zod.object({
+  "conversations": zod.array(zod.object({
+  "id": zod.string(),
+  "participant": zod.object({
+  "id": zod.string(),
+  "role": zod.string(),
+  "name": zod.string(),
+  "avatarUrl": zod.string(),
+  "city": zod.string()
+}),
+  "lastMessage": zod.union([zod.object({
+  "id": zod.string(),
+  "conversationId": zod.string(),
+  "senderId": zod.string(),
+  "body": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "readAt": zod.coerce.date().nullable()
+}),zod.null()]),
+  "unreadCount": zod.number().min(getQworxConversationsResponseConversationsItemUnreadCountMin),
+  "updatedAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Open or create a direct conversation
+ */
+
+
+
+export const CreateQworxConversationBody = zod.object({
+  "profileId": zod.string().min(1)
+})
+
+export const createQworxConversationResponseConversationUnreadCountMin = 0;
+
+
+
+export const CreateQworxConversationResponse = zod.object({
+  "conversation": zod.object({
+  "id": zod.string(),
+  "participant": zod.object({
+  "id": zod.string(),
+  "role": zod.string(),
+  "name": zod.string(),
+  "avatarUrl": zod.string(),
+  "city": zod.string()
+}),
+  "lastMessage": zod.union([zod.object({
+  "id": zod.string(),
+  "conversationId": zod.string(),
+  "senderId": zod.string(),
+  "body": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "readAt": zod.coerce.date().nullable()
+}),zod.null()]),
+  "unreadCount": zod.number().min(createQworxConversationResponseConversationUnreadCountMin),
+  "updatedAt": zod.coerce.date()
+})
+})
+
+
+/**
+ * @summary Read a conversation's messages
+ */
+export const GetQworxConversationMessagesParams = zod.object({
+  "conversationId": zod.coerce.string()
+})
+
+export const GetQworxConversationMessagesResponse = zod.object({
+  "conversationId": zod.string(),
+  "messages": zod.array(zod.object({
+  "id": zod.string(),
+  "conversationId": zod.string(),
+  "senderId": zod.string(),
+  "body": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "readAt": zod.coerce.date().nullable()
+}))
+})
+
+
+/**
+ * @summary Send a direct message
+ */
+export const SendQworxMessageParams = zod.object({
+  "conversationId": zod.coerce.string()
+})
+
+export const sendQworxMessageBodyBodyMax = 2000;
+
+
+
+export const SendQworxMessageBody = zod.object({
+  "body": zod.string().min(1).max(sendQworxMessageBodyBodyMax)
+})
+
+export const SendQworxMessageResponse = zod.object({
+  "message": zod.object({
+  "id": zod.string(),
+  "conversationId": zod.string(),
+  "senderId": zod.string(),
+  "body": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "readAt": zod.coerce.date().nullable()
+})
+})
+
+
+/**
+ * @summary Mark received messages in a conversation as read
+ */
+export const MarkQworxConversationReadParams = zod.object({
+  "conversationId": zod.coerce.string()
+})
+
+export const MarkQworxConversationReadResponse = zod.object({
+  "read": zod.boolean()
+})
+
+
+/**
+ * @summary Request a signed image or short-video upload URL
  */
 
 

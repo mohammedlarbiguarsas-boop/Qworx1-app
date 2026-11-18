@@ -38,4 +38,8 @@ export const QworxActionAction = {
   createSupplierDebt: 'createSupplierDebt',
   settleSupplierDebt: 'settleSupplierDebt',
   broadcastSupplierOffer: 'broadcastSupplierOffer',
+  toggleSavedProfile: 'toggleSavedProfile',
+  publishStory: 'publishStory',
+  deleteStory: 'deleteStory',
+  createSupportRequest: 'createSupportRequest',
 } as const;

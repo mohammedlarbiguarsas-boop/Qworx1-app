@@ -29,6 +29,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
 import { useQworxFeedFilter } from "@/components/QworxHeader";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
+import { QworxStoriesRail } from "@/components/QworxStoriesRail";
 import { ArtisanWorkPortfolio } from "@/components/ArtisanWorkPortfolio";
 import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import {
@@ -275,6 +276,7 @@ export function ArtisanHomeScreen() {
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
       <main className="mx-auto max-w-md px-5 pb-10">
+        <QworxStoriesRail />
         <div className="mt-4 flex items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm">
           <Link to="/artisan/profile" data-testid="link-artisan-avatar" aria-label={t("artisan.nav.profile")} className="shrink-0 rounded-full ring-2 ring-surface">
             <img src={profileImageUrl(cloudState?.profile?.avatarUrl) || artisanAvatar} alt={cloudState?.profile?.name || t("artisan.nav.profile")} className="size-11 rounded-full object-cover" />

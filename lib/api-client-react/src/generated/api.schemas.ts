@@ -41,6 +41,10 @@ export const QworxActionAction = {
   createSupplierDebt: 'createSupplierDebt',
   settleSupplierDebt: 'settleSupplierDebt',
   broadcastSupplierOffer: 'broadcastSupplierOffer',
+  toggleSavedProfile: 'toggleSavedProfile',
+  publishStory: 'publishStory',
+  deleteStory: 'deleteStory',
+  createSupportRequest: 'createSupportRequest',
 } as const;
 
 export type QworxActionData = { [key: string]: unknown };
@@ -87,6 +91,67 @@ export interface QworxNotification {
 
 export interface QworxNotificationList {
   notifications: QworxNotification[];
+}
+
+export interface QworxConversationParticipant {
+  id: string;
+  role: string;
+  name: string;
+  avatarUrl: string;
+  city: string;
+}
+
+export interface QworxMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  body: string;
+  createdAt: string;
+  /** @nullable */
+  readAt: string | null;
+}
+
+export interface QworxConversation {
+  id: string;
+  participant: QworxConversationParticipant;
+  lastMessage: QworxMessage | null;
+  /** @minimum 0 */
+  unreadCount: number;
+  updatedAt: string;
+}
+
+export interface QworxConversationList {
+  conversations: QworxConversation[];
+}
+
+export interface QworxConversationInput {
+  /** @minLength 1 */
+  profileId: string;
+}
+
+export interface QworxConversationResponse {
+  conversation: QworxConversation;
+}
+
+export interface QworxMessageInput {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  body: string;
+}
+
+export interface QworxMessageResponse {
+  message: QworxMessage;
+}
+
+export interface QworxMessageList {
+  conversationId: string;
+  messages: QworxMessage[];
+}
+
+export interface QworxConversationReadResponse {
+  read: boolean;
 }
 
 export type GetQworxStateParams = {

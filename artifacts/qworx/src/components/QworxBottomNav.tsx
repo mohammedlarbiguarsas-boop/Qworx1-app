@@ -1,12 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Bell, Boxes, House, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, Boxes, Clapperboard, House, UserRound, type LucideIcon } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
-import { useQworxNotifications } from "@/lib/qworx";
+import { useQworxNotifications, useQworxState } from "@/lib/qworx";
+import { useScrollVisibility } from "@/hooks/useScrollVisibility";
 
-type NavPath = "/" | "/artisan" | "/marketplace" | "/artisan/market" | "/profile" | "/artisan/profile";
+type NavPath = "/" | "/artisan" | "/marketplace" | "/artisan/market" | "/profile" | "/artisan/profile" | "/reels";
 type NavItem = {
-  id: "home" | "marketplace" | "notifications" | "profile";
+  id: "home" | "marketplace" | "reels" | "notifications" | "profile";
   to: NavPath | "/notifications";
   icon: LucideIcon;
   label: string;
@@ -26,17 +27,25 @@ export function QworxBottomNav({
   const { t } = useI18n();
   const navigate = useNavigate();
   const { notifications } = useQworxNotifications();
+  const { state } = useQworxState();
+  const visible = useScrollVisibility();
+  const isOwner = state?.profile?.role === "workshopOwner";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const items: NavItem[] = [
     { id: "home", to: homeTo, icon: House, label: t("nav.home") },
-    { id: "marketplace", to: marketplaceTo, icon: Boxes, label: t("nav.marketplace") },
+    isOwner
+      ? { id: "reels", to: "/reels", icon: Clapperboard, label: "Reels" }
+      : { id: "marketplace", to: marketplaceTo, icon: Boxes, label: t("nav.marketplace") },
     { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
     { id: "profile", to: profileTo, icon: UserRound, label: t("nav.profile") },
   ];
 
   return (
-    <nav aria-label={t("nav.primary")} className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl">
-      <div className="mx-auto grid max-w-md grid-cols-4 gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
+    <nav
+      aria-label={t("nav.primary")}
+      className={`fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl transition-transform duration-200 ${visible ? "translate-y-0" : "translate-y-full"}`}
+    >
+      <div className="mx-auto grid max-w-md grid-cols-4 gap-1 px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1">
         {items.map(({ id, to, icon: Icon, label }) => (
           <button
             key={id}
@@ -45,19 +54,19 @@ export function QworxBottomNav({
             aria-label={label}
             aria-current={active === id ? "page" : undefined}
             data-testid={`link-qworx-nav-${id}`}
-            className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 ${
+            className={`flex min-h-10 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 ${
               active === id ? "text-foreground" : "text-muted-foreground"
             }`}
           >
-            <span className={`relative flex size-8 items-center justify-center rounded-xl ${active === id ? "bg-foreground text-background" : ""}`}>
-              <Icon className="size-[18px]" />
+            <span className={`relative flex size-6 items-center justify-center rounded-lg ${active === id ? "bg-foreground text-background" : ""}`}>
+              <Icon className="size-4" />
               {id === "notifications" && unreadCount > 0 ? (
                 <span className="absolute -end-2 -top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-4 text-white">
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
               ) : null}
             </span>
-            <span className="truncate text-[10px] font-bold">{label}</span>
+            <span className="truncate text-[9px] font-bold">{label}</span>
           </button>
         ))}
       </div>

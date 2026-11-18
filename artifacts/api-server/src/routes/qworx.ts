@@ -20,6 +20,9 @@ import {
   qworxReviews,
   qworxTasks,
   qworxWorkshops,
+  qworxSavedProfiles,
+  qworxStories,
+  qworxSupportRequests,
 } from "@workspace/db";
 import { QworxActionBody, QworxActionResponse, GetQworxStateResponse } from "@workspace/api-zod";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
@@ -84,6 +87,7 @@ async function postsForWorker(workerId: string, viewerId: string) {
     caption: qworxPosts.caption,
     mediaUrl: qworxPosts.mediaUrl,
     mediaType: qworxPosts.mediaType,
+    isSponsored: qworxPosts.isSponsored,
     createdAt: qworxPosts.createdAt,
     likeCount: sql<number>`(select count(*)::int from qworx_post_likes where post_id = ${qworxPosts.id})`,
     likedByMe: sql<boolean>`exists (select 1 from qworx_post_likes where post_id = ${qworxPosts.id} and user_id = ${viewerId})`,
@@ -103,6 +107,7 @@ async function sharedPosts(viewerId: string) {
     caption: qworxPosts.caption,
     mediaUrl: qworxPosts.mediaUrl,
     mediaType: qworxPosts.mediaType,
+    isSponsored: qworxPosts.isSponsored,
     createdAt: qworxPosts.createdAt,
     authorName: qworxPosts.authorName,
     authorRole: qworxPosts.authorRole,
@@ -252,6 +257,41 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     avatarUrl: qworxProfiles.avatarUrl,
     coverUrl: qworxProfiles.coverUrl,
   }).from(qworxProfiles).where(eq(qworxProfiles.role, "supplier"));
+  const profileDirectory = await db.select({
+    id: qworxProfiles.id,
+    role: qworxProfiles.role,
+    name: qworxProfiles.name,
+    city: qworxProfiles.city,
+    bio: qworxProfiles.bio,
+    avatarUrl: qworxProfiles.avatarUrl,
+  }).from(qworxProfiles)
+    .where(inArray(qworxProfiles.role, ["supplier", "worker", "customer", "showroom"]))
+    .orderBy(desc(qworxProfiles.updatedAt)).limit(200);
+  const savedProfiles = await db.select({
+    id: qworxProfiles.id,
+    role: qworxProfiles.role,
+    name: qworxProfiles.name,
+    avatarUrl: qworxProfiles.avatarUrl,
+    city: qworxProfiles.city,
+  }).from(qworxSavedProfiles)
+    .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxSavedProfiles.profileId))
+    .where(eq(qworxSavedProfiles.userId, userId))
+    .orderBy(desc(qworxSavedProfiles.createdAt));
+  const activeStories = await db.select({
+    id: qworxStories.id,
+    authorId: qworxStories.authorId,
+    authorName: qworxProfiles.name,
+    authorRole: qworxProfiles.role,
+    authorAvatarUrl: qworxProfiles.avatarUrl,
+    caption: qworxStories.caption,
+    mediaUrl: qworxStories.mediaUrl,
+    mediaType: qworxStories.mediaType,
+    createdAt: qworxStories.createdAt,
+    expiresAt: qworxStories.expiresAt,
+  }).from(qworxStories)
+    .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxStories.authorId))
+    .where(gte(qworxStories.expiresAt, new Date()))
+    .orderBy(desc(qworxStories.createdAt)).limit(40);
 
   res.json(GetQworxStateResponse.parse({
     profile: profile ?? null,
@@ -272,6 +312,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     supplierDebts,
     workshopDirectory,
     supplierDirectory,
+    profileDirectory,
+    savedProfiles,
+    activeStories,
   }));
 });
 
@@ -291,7 +334,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
   let result: Record<string, unknown> = {};
 
   if (action === "saveProfile") {
-    const role = ["workshopOwner", "worker", "supplier", "transporter", "showroom", "sewing", "wood", "metal"]
+    const role = ["workshopOwner", "worker", "supplier", "transporter", "showroom", "customer", "sewing", "wood", "metal"]
       .includes(String(data.role)) ? String(data.role) : null;
     const name = text(data.name, 100);
     if (!role || !name) {
@@ -514,6 +557,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const caption = text(data.caption, 1000);
     const mediaUrl = text(data.mediaUrl, 2000) || null;
     const mediaType = data.mediaType === "video" ? "video" : "photo";
+    const isSponsored = data.isSponsored === true;
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
     if (!profile || !caption) {
       res.status(400).json({ error: "A profile and post text are required" });
@@ -530,6 +574,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       caption,
       mediaUrl,
       mediaType,
+      isSponsored,
     }).returning();
     result = { post };
   } else if (action === "addPostComment") {
@@ -1001,6 +1046,68 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       title: "عرض جديد من مورد", body: message, href: "/",
     })));
     result = { notified: owners.length };
+  } else if (action === "toggleSavedProfile") {
+    const profileId = text(data.profileId, 100);
+    if (!profileId || profileId === userId) {
+      res.status(400).json({ error: "A different profile is required" });
+      return;
+    }
+    const [target] = await db.select({ id: qworxProfiles.id, role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, profileId));
+    if (!target || !["supplier", "worker", "customer", "showroom"].includes(target.role)) {
+      res.status(404).json({ error: "Saveable profile not found" });
+      return;
+    }
+    const [saved] = await db.select().from(qworxSavedProfiles).where(and(
+      eq(qworxSavedProfiles.userId, userId),
+      eq(qworxSavedProfiles.profileId, profileId),
+    ));
+    if (saved) {
+      await db.delete(qworxSavedProfiles).where(and(
+        eq(qworxSavedProfiles.userId, userId),
+        eq(qworxSavedProfiles.profileId, profileId),
+      ));
+    } else {
+      await db.insert(qworxSavedProfiles).values({ userId, profileId }).onConflictDoNothing();
+    }
+    result = { saved: !saved, profileId };
+  } else if (action === "publishStory") {
+    const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const mediaUrl = text(data.mediaUrl, 500);
+    const mediaType = data.mediaType === "video" ? "video" : "photo";
+    const caption = text(data.caption, 240);
+    if (!profile || !mediaUrl.startsWith("/objects/")) {
+      res.status(400).json({ error: "A saved profile and uploaded story media are required" });
+      return;
+    }
+    const [story] = await db.insert(qworxStories).values({
+      authorId: userId,
+      caption,
+      mediaUrl,
+      mediaType,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    }).returning();
+    result = { story };
+  } else if (action === "deleteStory") {
+    const storyId = text(data.storyId, 50);
+    const [story] = await db.delete(qworxStories).where(and(
+      eq(qworxStories.id, storyId),
+      eq(qworxStories.authorId, userId),
+    )).returning({ id: qworxStories.id, mediaUrl: qworxStories.mediaUrl });
+    if (!story) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+    await deleteStoredObjectIfPresent(story.mediaUrl);
+    result = { deleted: true };
+  } else if (action === "createSupportRequest") {
+    const body = text(data.body, 2000);
+    if (body.length < 10) {
+      res.status(400).json({ error: "Please describe the issue in at least 10 characters" });
+      return;
+    }
+    const [request] = await db.insert(qworxSupportRequests).values({ userId, body }).returning();
+    result = { request };
   } else if (action === "markNotificationsRead") {
     await db.update(qworxNotifications).set({ readAt: new Date() })
       .where(and(eq(qworxNotifications.userId, userId), isNull(qworxNotifications.readAt)));

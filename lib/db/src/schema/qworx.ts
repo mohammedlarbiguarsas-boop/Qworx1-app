@@ -1,4 +1,5 @@
 import {
+  boolean,
   integer,
   jsonb,
   pgTable,
@@ -87,6 +88,7 @@ export const qworxPosts = pgTable("qworx_posts", {
   caption: text("caption").notNull().default(""),
   mediaUrl: text("media_url"),
   mediaType: text("media_type").notNull().default("photo"),
+  isSponsored: boolean("is_sponsored").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
