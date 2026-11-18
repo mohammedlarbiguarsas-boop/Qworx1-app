@@ -274,7 +274,7 @@ export function ArtisanHomeScreen() {
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
       <main className="mx-auto max-w-md px-5 pb-10">
-        <div className="sticky top-0 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-5 shadow-sm">
+        <div className="sticky top-14 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-5 shadow-sm">
           <p className="text-[20px] font-extrabold text-foreground">Qworx</p>
           <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
         </div>

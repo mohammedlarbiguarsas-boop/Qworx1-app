@@ -93,7 +93,7 @@ function HomeScreen() {
     profession === "supplier" ? <SupplierHomeFeedScreen /> :
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-32">
-        <header className="sticky top-0 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-10 shadow-sm">
+        <header className="sticky top-14 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-10 shadow-sm">
           <h1 className="text-[26px] font-extrabold text-foreground">Qworx</h1>
           <p className="mt-0.5 text-[13px] font-medium text-muted-foreground">{formatDate(new Date())}</p>
           <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
@@ -141,7 +141,7 @@ function SupplierHomeFeedScreen() {
   return (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-28">
-        <header className="sticky top-0 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-10 shadow-sm">
+        <header className="sticky top-14 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-10 shadow-sm">
           <h1 className="text-[24px] font-extrabold text-foreground">Qworx</h1>
           <p className="mt-0.5 text-[13px] text-muted-foreground">{t("feed.title")}</p>
           <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
