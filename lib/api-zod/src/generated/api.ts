@@ -21,7 +21,9 @@ export const HealthCheckResponse = zod.object({
  * @summary Read the signed-in user's Qworx state
  */
 export const GetQworxStateQueryParams = zod.object({
-  "profileId": zod.coerce.string().optional()
+  "profileId": zod.coerce.string().optional(),
+  "authorRole": zod.coerce.string().optional(),
+  "postId": zod.coerce.string().optional()
 })
 
 export const GetQworxStateResponse = zod.record(zod.string(), zod.unknown())
@@ -187,7 +189,7 @@ export const MarkQworxConversationReadResponse = zod.object({
 
 
 /**
- * @summary Request a signed image or short-video upload URL
+ * @summary Request a signed image, audio or short-video upload URL
  */
 
 

@@ -83,7 +83,7 @@ export function QworxPostCard({
   busy = false,
 }: {
   post: SharedPost;
-  currentUserId?: string;
+  currentUserId?: string | undefined;
   onLike: (postId: string) => void;
   onEdit: (postId: string, caption: string) => Promise<void>;
   onEditImage: (file: File) => Promise<void>;
@@ -104,8 +104,9 @@ export function QworxPostCard({
         ? "حرفي"
         : post.authorRole;
   const authorProfile = {
-    to: "/profiles/$profileId" as never,
-    params: { profileId: post.workerId } as never,
+    to: "/profiles/$profileId" as const,
+    params: { profileId: post.workerId },
+    search: { role: post.authorRole },
   };
 
   const chooseImage = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -290,7 +291,7 @@ export function QworxPostCard({
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={!caption.trim() || busy}
+              disabled={(!caption.trim() && !post.mediaUrl) || busy}
               onClick={() => void saveCaption()}
               data-testid={`button-save-post-${post.id}`}
               className="inline-flex items-center gap-1.5 bg-foreground px-4 py-2 text-xs font-bold text-background disabled:opacity-50"
@@ -334,6 +335,7 @@ export function QworxPostCard({
         <button
           type="button"
           aria-pressed={post.likedByMe}
+          disabled={busy}
           data-testid={`button-like-post-${post.id}`}
           onClick={() => onLike(post.id)}
           className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition-colors active:scale-[0.98] ${
@@ -346,8 +348,8 @@ export function QworxPostCard({
           إعجاب · {post.likeCount}
         </button>
         <Link
-          to={"/post-comments/$postId" as never}
-          params={{ postId: post.id } as never}
+          to="/post-comments/$postId"
+          params={{ postId: post.id }}
           data-testid={`link-comments-post-${post.id}`}
           className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-secondary-foreground transition-colors hover:bg-surface"
         >

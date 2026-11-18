@@ -100,8 +100,8 @@ async function postsForWorker(workerId: string, viewerId: string) {
   return posts.map((post) => ({ ...post, comments: comments.filter((comment) => comment.postId === post.id) }));
 }
 
-async function sharedPosts(viewerId: string, profileId?: string) {
-  const query = db.select({
+async function sharedPosts(viewerId: string, filters: { profileId?: string; authorRole?: string; postId?: string } = {}) {
+  return db.select({
     id: qworxPosts.id,
     workerId: qworxPosts.workerId,
     caption: qworxPosts.caption,
@@ -118,10 +118,13 @@ async function sharedPosts(viewerId: string, profileId?: string) {
     likeCount: sql<number>`(select count(*)::int from qworx_post_likes where post_id = ${qworxPosts.id})`,
     likedByMe: sql<boolean>`exists (select 1 from qworx_post_likes where post_id = ${qworxPosts.id} and user_id = ${viewerId})`,
   }).from(qworxPosts)
-    .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxPosts.workerId));
-  return profileId
-    ? query.where(eq(qworxPosts.workerId, profileId)).orderBy(desc(qworxPosts.createdAt)).limit(100)
-    : query.orderBy(desc(qworxPosts.createdAt)).limit(100);
+    .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxPosts.workerId))
+    .where(and(
+      filters.profileId ? eq(qworxPosts.workerId, filters.profileId) : undefined,
+      filters.authorRole ? eq(qworxPosts.authorRole, filters.authorRole) : undefined,
+      filters.postId ? eq(qworxPosts.id, filters.postId) : undefined,
+    ))
+    .orderBy(desc(qworxPosts.createdAt)).limit(100);
 }
 
 router.get("/qworx/state", async (req, res): Promise<void> => {
@@ -133,12 +136,28 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
 
   const requestedProfile = text(req.query.profileId);
   if (requestedProfile) {
-    const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, requestedProfile));
+    let [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, requestedProfile));
     if (!profile) {
       res.status(404).json({ error: "Profile not found" });
       return;
     }
-    const rawPosts = await sharedPosts(userId, requestedProfile);
+    const authorRole = text(req.query.authorRole, 50) || profile.role;
+    const rawPosts = await sharedPosts(userId, { profileId: requestedProfile, authorRole });
+    const originalAuthor = rawPosts[0];
+    if (profile.role !== authorRole && originalAuthor) {
+      profile = {
+        ...profile,
+        role: originalAuthor.authorRole,
+        name: originalAuthor.authorName,
+        avatarUrl: originalAuthor.authorAvatarUrl,
+        specialties: originalAuthor.authorSpecialties,
+        city: originalAuthor.authorCity,
+        phone: originalAuthor.authorPhone,
+      };
+    } else if (profile.role !== authorRole) {
+      res.status(404).json({ error: "Profile not found for this profession" });
+      return;
+    }
     const postIds = rawPosts.map((post) => post.id);
     const comments = postIds.length
       ? await db.select().from(qworxPostComments).where(inArray(qworxPostComments.postId, postIds)).orderBy(desc(qworxPostComments.createdAt))
@@ -160,7 +179,12 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   }
 
   const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
-  const rawFeedPosts = await sharedPosts(userId);
+  const requestedPostId = text(req.query.postId, 36);
+  if (requestedPostId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedPostId)) {
+    res.status(400).json({ error: "Valid post ID required" });
+    return;
+  }
+  const rawFeedPosts = await sharedPosts(userId, requestedPostId ? { postId: requestedPostId } : {});
   const postIds = rawFeedPosts.map((post) => post.id);
   const comments = postIds.length
     ? await db.select().from(qworxPostComments).where(inArray(qworxPostComments.postId, postIds)).orderBy(desc(qworxPostComments.createdAt))
@@ -564,8 +588,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const mediaType = data.mediaType === "video" ? "video" : "photo";
     const isSponsored = data.isSponsored === true;
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
-    if (!profile || !caption) {
-      res.status(400).json({ error: "A profile and post text are required" });
+    if (!profile || (!caption && !mediaUrl) || (mediaUrl && !mediaUrl.startsWith("/objects/"))) {
+      res.status(400).json({ error: "A profile and valid post content are required" });
       return;
     }
     const [post] = await db.insert(qworxPosts).values({
@@ -657,7 +681,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       const mediaProvided = typeof data.mediaUrl === "string";
       const mediaUrl = mediaProvided ? text(data.mediaUrl, 2000) : undefined;
       const mediaType = data.mediaType === "video" ? "video" : "photo";
-      if ((captionProvided && !caption) || (mediaProvided && (!mediaUrl || !mediaUrl.startsWith("/objects/"))) ||
+      if ((mediaProvided && (!mediaUrl || !mediaUrl.startsWith("/objects/"))) ||
           (!captionProvided && !mediaProvided)) {
         res.status(400).json({ error: "A valid caption or uploaded media is required" });
         return;
@@ -666,6 +690,10 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         .where(and(eq(qworxPosts.id, postId), eq(qworxPosts.workerId, userId)));
       if (!ownedPost) {
         res.status(404).json({ error: "Post not found or not owned by user" });
+        return;
+      }
+      if (!(captionProvided ? caption : ownedPost.caption) && !(mediaProvided ? mediaUrl : ownedPost.mediaUrl)) {
+        res.status(400).json({ error: "A post must contain text or media" });
         return;
       }
       const update: Partial<typeof qworxPosts.$inferInsert> = {};

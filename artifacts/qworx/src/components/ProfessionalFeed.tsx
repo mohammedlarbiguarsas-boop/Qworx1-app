@@ -438,7 +438,7 @@ export function ProfessionalFeed({
   return (
     <section className={hideTitle ? "mt-4" : "mt-10"} data-testid="professional-feed">
       {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
-      <div className="mt-4">
+      <div className="-mx-5 mt-4">
         {state?.profile ? <FeedComposer /> : null}
         {state?.feedPosts?.filter((post) => {
           if (!feedFilter || feedFilter === "all") return true;

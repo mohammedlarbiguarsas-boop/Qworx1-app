@@ -22,7 +22,7 @@ export const Route = createFileRoute("/post-comments/$postId")({
 function PostCommentsPage() {
   const { postId } = Route.useParams();
   const { dir, formatDate } = useI18n();
-  const { state, isLoading, isError, action } = useQworxState();
+  const { state, isLoading, isError, action } = useQworxState(undefined, { postId });
   const requestUpload = useRequestUploadUrl();
   const post = state?.feedPosts?.find((item) => item.id === postId);
   const currentUserId = state?.profile?.id;
@@ -108,7 +108,7 @@ function PostCommentsPage() {
         if (timerRef.current) clearInterval(timerRef.current);
         timerRef.current = null;
         if (ignoreStopRef.current) return;
-        const contentType = (recorder.mimeType || mimeType).split(";")[0];
+        const contentType = (recorder.mimeType || mimeType).split(";")[0] || mimeType;
         const blob = new Blob(recorderChunksRef.current, { type: contentType });
         if (!blob.size) {
           setError("لم يُسجّل صوت. حاول مرة أخرى.");
@@ -228,11 +228,11 @@ function PostCommentsPage() {
 
       <article className="border-b border-border">
         <div className="flex items-center gap-3 px-4 py-3">
-          <Link to="/profiles/$profileId" params={{ profileId: post.workerId }} aria-label={`الانتقال إلى ملف ${post.authorName}`}>
+          <Link to="/profiles/$profileId" params={{ profileId: post.workerId }} search={{ role: post.authorRole }} aria-label={`الانتقال إلى ملف ${post.authorName}`}>
             <img src={profileImageUrl(post.authorAvatarUrl) || "/favicon.ico"} alt={post.authorName} className="size-10 rounded-full object-cover" />
           </Link>
           <div className="min-w-0">
-            <Link to="/profiles/$profileId" params={{ profileId: post.workerId }} className="block truncate text-sm font-bold">{post.authorName}</Link>
+            <Link to="/profiles/$profileId" params={{ profileId: post.workerId }} search={{ role: post.authorRole }} className="block truncate text-sm font-bold">{post.authorName}</Link>
             <time className="text-xs text-muted-foreground">{formatDate(new Date(post.createdAt))}</time>
           </div>
         </div>
@@ -293,7 +293,7 @@ function PostCommentsPage() {
               render={({ field }) => (
                 <FormItem>
                   <FormControl>
-                    <Textarea {...field} maxLength={1000} rows={2} aria-label="اكتب تعليقاً" placeholder="اكتب تعليقاً…" className="min-h-20 resize-none border-black bg-background" />
+                    <Textarea {...field} disabled={pending} maxLength={1000} rows={2} aria-label="اكتب تعليقاً" placeholder="اكتب تعليقاً…" data-testid={`input-comment-body-${post.id}`} className="min-h-20 resize-none border-black bg-background" />
                   </FormControl>
                 </FormItem>
               )}
@@ -312,14 +312,14 @@ function PostCommentsPage() {
               <div className="flex items-center gap-2">
                 <label aria-label="إرفاق صورة" className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-surface">
                   <ImagePlus className="size-4" />
-                  <input type="file" accept="image/*" className="sr-only" data-testid={`input-comment-image-${post.id}`} onChange={(event) => { chooseImage(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} />
+                  <input type="file" accept="image/*" disabled={pending || isRecording} className="sr-only" data-testid={`input-comment-image-${post.id}`} onChange={(event) => { chooseImage(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} />
                 </label>
-                <button type="button" onClick={() => isRecording ? stopRecording() : void startRecording()} aria-label={isRecording ? "إيقاف التسجيل الصوتي" : "تسجيل تعليق صوتي"} data-testid={`button-comment-voice-${post.id}`} className={`flex size-10 items-center justify-center rounded-full ${isRecording ? "bg-rose-100 text-rose-700" : "bg-surface"}`}>
+                <button type="button" disabled={pending} onClick={() => isRecording ? stopRecording() : void startRecording()} aria-label={isRecording ? "إيقاف التسجيل الصوتي" : "تسجيل تعليق صوتي"} data-testid={`button-comment-voice-${post.id}`} className={`flex size-10 items-center justify-center rounded-full ${isRecording ? "bg-rose-100 text-rose-700" : "bg-surface"}`}>
                   {isRecording ? <Square className="size-4 fill-current" /> : <Mic className="size-4" />}
                 </button>
                 {isRecording ? <span role="status" className="text-xs font-semibold text-rose-700">جارٍ التسجيل {recordingSeconds}ث</span> : null}
               </div>
-              <button type="submit" disabled={pending || (!form.watch("body").trim() && !attachment) || !currentUserId} aria-label="إرسال التعليق" data-testid={`button-send-comment-${post.id}`} className="flex size-10 items-center justify-center rounded-full bg-foreground text-background disabled:opacity-50">
+              <button type="submit" disabled={pending || isRecording || (!form.watch("body").trim() && !attachment) || !currentUserId} aria-label="إرسال التعليق" data-testid={`button-send-comment-${post.id}`} className="flex size-10 items-center justify-center rounded-full bg-foreground text-background disabled:opacity-50">
                 <Send className="size-4" />
               </button>
             </div>

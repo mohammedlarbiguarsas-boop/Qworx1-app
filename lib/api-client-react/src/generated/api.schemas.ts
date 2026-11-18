@@ -156,5 +156,7 @@ export interface QworxConversationReadResponse {
 
 export type GetQworxStateParams = {
 profileId?: string;
+authorRole?: string;
+postId?: string;
 };
 

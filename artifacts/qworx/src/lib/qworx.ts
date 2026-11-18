@@ -204,10 +204,10 @@ export function useQworxNotifications() {
   return { ...query, notifications: query.data?.notifications ?? [], action };
 }
 
-export function useQworxState(profileId?: string) {
+export function useQworxState(profileId?: string, options?: { authorRole?: string; postId?: string }) {
   const { isLoaded, isSignedIn, user } = useUser();
   const queryClient = useQueryClient();
-  const params = profileId ? { profileId } : undefined;
+  const params = profileId || options ? { ...(profileId ? { profileId } : {}), ...options } : undefined;
   const query = useGetQworxState(params, {
     query: {
       enabled: isLoaded && !!isSignedIn,

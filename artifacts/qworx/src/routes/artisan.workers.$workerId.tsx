@@ -13,7 +13,7 @@ export const Route = createFileRoute("/artisan/workers/$workerId")({ component: 
 function WorkerPublicProfile() {
   const { workerId } = useParams({ from: "/artisan/workers/$workerId" });
   const { dir } = useI18n();
-  const { state, isLoading } = useQworxState(workerId);
+  const { state, isLoading } = useQworxState(workerId, { authorRole: "worker" });
   const { state: ownState, action } = useQworxState();
   const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");

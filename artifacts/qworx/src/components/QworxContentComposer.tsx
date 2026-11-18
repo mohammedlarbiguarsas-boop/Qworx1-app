@@ -78,8 +78,8 @@ export function QworxContentComposer({
     event.preventDefault();
     setError("");
     const text = caption.trim();
-    if (!text && mode !== "story") {
-      setError("أضف وصفاً قصيراً قبل النشر.");
+    if (!text && !file) {
+      setError("اكتب نصاً أو أرفق صورة أو فيديو قبل النشر.");
       return;
     }
     if (needsMedia && !file) {
@@ -170,7 +170,7 @@ export function QworxContentComposer({
           {error ? <p role="alert" className="text-sm font-semibold text-destructive">{error}</p> : null}
           <button
             type="submit"
-            disabled={pending || (!caption.trim() && mode !== "story") || (needsMedia && !file)}
+            disabled={pending || (!caption.trim() && !file) || (needsMedia && !file)}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-foreground px-4 py-3 text-sm font-bold text-background disabled:opacity-50"
           >
             <Send className="size-4" />

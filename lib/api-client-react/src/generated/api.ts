@@ -751,7 +751,7 @@ export const getRequestUploadUrlUrl = () => {
 }
 
 /**
- * @summary Request a signed image or short-video upload URL
+ * @summary Request a signed image, audio or short-video upload URL
  */
 export const requestUploadUrl = async (uploadUrlRequest: UploadUrlRequest, options?: Parameters<typeof customFetch>[1]): Promise<UploadUrlResponse> => {
 
@@ -800,7 +800,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RequestUploadUrlMutationError = ErrorType<void>
 
     /**
- * @summary Request a signed image or short-video upload URL
+ * @summary Request a signed image, audio or short-video upload URL
  */
 export const useRequestUploadUrl = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestUploadUrl>>, TError,{data: BodyType<UploadUrlRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}

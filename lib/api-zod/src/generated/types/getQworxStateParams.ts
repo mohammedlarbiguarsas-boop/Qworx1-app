@@ -8,4 +8,6 @@
 
 export type GetQworxStateParams = {
 profileId?: string;
+authorRole?: string;
+postId?: string;
 };

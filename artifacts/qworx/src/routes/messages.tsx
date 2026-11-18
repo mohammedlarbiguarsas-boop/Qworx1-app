@@ -19,8 +19,8 @@ import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/messages")({
   validateSearch: (search: Record<string, unknown>): { conversationId?: string; profileId?: string } => ({
-    ...(typeof search.conversationId === "string" ? { conversationId: search.conversationId } : {}),
-    ...(typeof search.profileId === "string" ? { profileId: search.profileId } : {}),
+    ...(typeof search["conversationId"] === "string" ? { conversationId: search["conversationId"] } : {}),
+    ...(typeof search["profileId"] === "string" ? { profileId: search["profileId"] } : {}),
   }),
   head: () => ({ meta: [{ title: "الرسائل — Qworx" }] }),
   component: MessagesPage,
@@ -38,10 +38,10 @@ function MessagesPage() {
   const latestMessageRef = useRef<HTMLDivElement>(null);
 
   const conversationsQuery = useGetQworxConversations({
-    query: { enabled: isLoaded && !!isSignedIn, refetchInterval: 4_000, refetchOnWindowFocus: true },
+    query: { queryKey: [...getGetQworxConversationsQueryKey(), user?.id], enabled: isLoaded && !!isSignedIn, refetchInterval: 4_000, refetchOnWindowFocus: true },
   });
   const messagesQuery = useGetQworxConversationMessages(conversationId ?? "", {
-    query: { enabled: isLoaded && !!isSignedIn && !!conversationId, refetchInterval: 2_000, refetchOnWindowFocus: true },
+    query: { queryKey: [...getGetQworxConversationMessagesQueryKey(conversationId ?? ""), user?.id], enabled: isLoaded && !!isSignedIn && !!conversationId, refetchInterval: 2_000, refetchOnWindowFocus: true },
   });
   const createConversation = useCreateQworxConversation({
     mutation: {

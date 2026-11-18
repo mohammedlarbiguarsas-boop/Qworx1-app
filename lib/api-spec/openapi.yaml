@@ -36,6 +36,14 @@ paths:
           in: query
           required: false
           schema: { type: string }
+        - name: authorRole
+          in: query
+          required: false
+          schema: { type: string }
+        - name: postId
+          in: query
+          required: false
+          schema: { type: string }
       responses:
         "200":
           description: User or public worker profile state
@@ -167,7 +175,7 @@ paths:
     post:
       tags: [qworx]
       operationId: requestUploadUrl
-      summary: Request a signed image or short-video upload URL
+      summary: Request a signed image, audio or short-video upload URL
       requestBody:
         required: true
         content:

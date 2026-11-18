@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { Search, ChevronRight, Flame, TriangleAlert } from "lucide-react";
+import { ChevronRight, Flame, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
 import { useQworxFeedFilter } from "@/components/QworxHeader";
@@ -111,18 +111,6 @@ function HomeScreen() {
             ))}
           </div>
         </section>
-
-        {profession === "workshopOwner" ? (
-          <Link
-            to="/management/orders"
-            className="mt-8 flex w-full items-center justify-between gap-3 rounded-2xl bg-foreground px-5 py-4 text-start text-[14px] font-bold text-background shadow-sm transition-transform active:scale-[0.99]"
-          >
-            <span>{t("home.publishRequest")}</span>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-background/15">
-              <Search className="size-4" />
-            </span>
-          </Link>
-        ) : null}
 
         <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>

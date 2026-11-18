@@ -8,13 +8,17 @@ import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/profiles/$profileId")({
+  validateSearch: (search: Record<string, unknown>): { role?: string } => (
+    typeof search["role"] === "string" ? { role: search["role"] } : {}
+  ),
   component: PublicProfile,
 });
 
 function PublicProfile() {
   const { profileId } = Route.useParams();
+  const { role } = Route.useSearch();
   const { dir } = useI18n();
-  const { state, isLoading, isError } = useQworxState(profileId);
+  const { state, isLoading, isError } = useQworxState(profileId, role ? { authorRole: role } : undefined);
   const profile = state?.profile;
 
   if (isLoading) {
