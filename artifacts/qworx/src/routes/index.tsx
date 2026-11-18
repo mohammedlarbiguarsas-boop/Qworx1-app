@@ -1,8 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Search, ChevronRight, Flame, TriangleAlert } from "lucide-react";
 
-import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
+import { ProfessionalFeed } from "@/components/ProfessionalFeed";
+import { useQworxFeedFilter } from "@/components/QworxHeader";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
@@ -78,10 +79,10 @@ function OrderCard({ order }: { order: Order }) {
 }
 
 function HomeScreen() {
-  const { t, dir, formatDate } = useI18n();
+  const { t, dir } = useI18n();
   const { profession, ready: professionReady } = useProfession();
   const navigate = useNavigate();
-  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+  const { feedFilter } = useQworxFeedFilter();
 
   // Returning artisans can choose their account again from the existing selector.
   useEffect(() => {
@@ -93,13 +94,7 @@ function HomeScreen() {
     profession === "supplier" ? <SupplierHomeFeedScreen /> :
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-32">
-        <header className="sticky top-14 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-10 shadow-sm">
-          <h1 className="text-[26px] font-extrabold text-foreground">Qworx</h1>
-          <p className="mt-0.5 text-[13px] font-medium text-muted-foreground">{formatDate(new Date())}</p>
-          <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
-        </header>
-
-        <section className="mt-9">
+        <section className="mt-5">
           <div className="flex items-baseline justify-between">
             <h2 className="text-[17px] font-bold text-foreground">{t("home.orders")}</h2>
             {profession === "workshopOwner" ? (
@@ -136,16 +131,11 @@ function HomeScreen() {
 }
 
 function SupplierHomeFeedScreen() {
-  const { dir, t } = useI18n();
-  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+  const { dir } = useI18n();
+  const { feedFilter } = useQworxFeedFilter();
   return (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-28">
-        <header className="sticky top-14 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-10 shadow-sm">
-          <h1 className="text-[24px] font-extrabold text-foreground">Qworx</h1>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">{t("feed.title")}</p>
-          <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
-        </header>
         <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>
       <QworxBottomNav active="home" />

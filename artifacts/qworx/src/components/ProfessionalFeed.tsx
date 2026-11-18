@@ -353,7 +353,7 @@ export function ProfessionalFeed({
     : sortedPosts;
 
   return (
-    <section className="mt-10">
+    <section className={hideTitle ? "mt-4" : "mt-10"}>
       {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
       <div className="mt-4 space-y-4">
         {state?.feedPosts?.filter((post) => {

@@ -17,7 +17,7 @@ import { I18nProvider } from "../lib/i18n";
 import { professions, ProfessionProvider, useProfession, type Profession } from "../lib/profession";
 import { useQworxState } from "../lib/qworx";
 import { saveSpecialties } from "../lib/artisan";
-import { QworxHeader } from "../components/QworxHeader";
+import { QworxHeader, QworxHeaderProvider } from "../components/QworxHeader";
 
 function NotFoundComponent() {
   return (
@@ -157,9 +157,11 @@ function RootComponent() {
           <ProfessionProvider>
             <ClerkQueryClientCacheInvalidator />
             <CloudRoleSync />
-            <QworxHeader />
-            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
+            <QworxHeaderProvider>
+              <QworxHeader />
+              {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+              <Outlet />
+            </QworxHeaderProvider>
           </ProfessionProvider>
         </I18nProvider>
       </QueryClientProvider>

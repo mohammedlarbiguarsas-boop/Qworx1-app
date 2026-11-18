@@ -26,7 +26,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
-import { FeedQuickFilters, ProfessionalFeed, type FeedFilter } from "@/components/ProfessionalFeed";
+import { ProfessionalFeed } from "@/components/ProfessionalFeed";
+import { useQworxFeedFilter } from "@/components/QworxHeader";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { ArtisanWorkPortfolio } from "@/components/ArtisanWorkPortfolio";
 import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
@@ -228,7 +229,7 @@ function ArtisanProfileCard({ profile, compact = false, avatarUrl, phone }: { pr
 
 export function ArtisanHomeScreen() {
   const { t, dir } = useI18n();
-  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+  const { feedFilter } = useQworxFeedFilter();
   const [caption, setCaption] = useState("");
   const [postImage, setPostImage] = useState<File | null>(null);
   const [postImagePreview, setPostImagePreview] = useState("");
@@ -274,10 +275,6 @@ export function ArtisanHomeScreen() {
   return (
     <div dir={dir} className="min-h-screen bg-background pb-28">
       <main className="mx-auto max-w-md px-5 pb-10">
-        <div className="sticky top-14 z-30 -mx-5 border-b border-border bg-background px-5 pb-2 pt-5 shadow-sm">
-          <p className="text-[20px] font-extrabold text-foreground">Qworx</p>
-          <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
-        </div>
         <div className="mt-4 flex items-center gap-3 rounded-2xl border border-border bg-card p-3 shadow-sm">
           <Link to="/artisan/profile" data-testid="link-artisan-avatar" aria-label={t("artisan.nav.profile")} className="shrink-0 rounded-full ring-2 ring-surface">
             <img src={profileImageUrl(cloudState?.profile?.avatarUrl) || artisanAvatar} alt={cloudState?.profile?.name || t("artisan.nav.profile")} className="size-11 rounded-full object-cover" />
