@@ -7,12 +7,14 @@ import {
   MoreHorizontal,
   Phone,
   Pencil,
+  Share2,
   Trash2,
   X,
 } from "lucide-react";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 
 import { profileImageUrl } from "@/components/ProfileEditor";
+import { QworxCommentsSheet } from "@/components/QworxCommentsSheet";
 import { useQworxState, type QworxState } from "@/lib/qworx";
 import { uploadQworxMedia } from "@/lib/qworx-upload";
 
@@ -24,7 +26,7 @@ export function ConnectedPostCard({ post }: { post: SharedPost }) {
   const [error, setError] = useState("");
 
   const run = async (
-    kind: "togglePostLike" | "updatePost" | "deletePost",
+    kind: "togglePostLike" | "updatePost" | "deletePost" | "recordPostShare",
     data: Record<string, unknown> = {},
   ) => {
     setError("");
@@ -60,6 +62,22 @@ export function ConnectedPostCard({ post }: { post: SharedPost }) {
       onLike={() => {
         void run("togglePostLike").catch(() => undefined);
       }}
+      onShare={async () => {
+        const url = new URL(`${import.meta.env.BASE_URL}post-comments/${post.id}`, window.location.origin).toString();
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: post.authorName, text: post.caption || "منشور على Qworx", url });
+          } catch (cause) {
+            if ((cause as { name?: string })?.name === "AbortError") return;
+            throw cause;
+          }
+        } else if (navigator.clipboard) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          throw new Error("Sharing unavailable");
+        }
+        await run("recordPostShare");
+      }}
       onEdit={async (_, caption) => run("updatePost", { caption })}
       onEditImage={replaceImage}
       onDelete={(_, mode) => {
@@ -76,6 +94,7 @@ export function QworxPostCard({
   post,
   currentUserId,
   onLike,
+  onShare,
   onEdit,
   onEditImage,
   onDelete,
@@ -85,6 +104,7 @@ export function QworxPostCard({
   post: SharedPost;
   currentUserId?: string | undefined;
   onLike: (postId: string) => void;
+  onShare: () => Promise<void>;
   onEdit: (postId: string, caption: string) => Promise<void>;
   onEditImage: (file: File) => Promise<void>;
   onDelete: (postId: string, mode: "image" | "text" | "all") => void;
@@ -94,6 +114,8 @@ export function QworxPostCard({
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState(post.caption);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [localError, setLocalError] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const owner = currentUserId === post.workerId;
@@ -107,6 +129,17 @@ export function QworxPostCard({
     to: "/profiles/$profileId" as const,
     params: { profileId: post.workerId },
     search: { role: post.authorRole },
+  };
+  const words = post.caption.trim().split(/\s+/).filter(Boolean);
+  const captionIsLong = words.length > 34;
+  const visibleCaption = expanded || !captionIsLong ? post.caption : `${words.slice(0, 34).join(" ")}…`;
+  const share = async () => {
+    setLocalError("");
+    try {
+      await onShare();
+    } catch {
+      setLocalError("تعذرت مشاركة المنشور. حاول مرة أخرى.");
+    }
   };
 
   const chooseImage = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -257,27 +290,6 @@ export function QworxPostCard({
         ) : null}
       </header>
 
-      {post.mediaUrl
-        ? post.mediaType === "video"
-          ? (
-            <video
-              src={profileImageUrl(post.mediaUrl)}
-              controls
-              playsInline
-              className="block h-auto w-full bg-surface"
-              data-testid={`video-post-media-${post.id}`}
-            />
-            )
-          : (
-            <img
-              src={profileImageUrl(post.mediaUrl)}
-              alt=""
-              className="block h-auto w-full"
-              data-testid={`img-post-media-${post.id}`}
-            />
-            )
-        : null}
-
       {editing ? (
         <div className="space-y-2 px-4 py-3">
           <textarea
@@ -313,13 +325,23 @@ export function QworxPostCard({
           </div>
         </div>
       ) : post.caption ? (
-        <p
-          className="whitespace-pre-wrap px-4 py-3 text-sm leading-relaxed text-secondary-foreground"
-          data-testid={`text-post-caption-${post.id}`}
-        >
-          {post.caption}
-        </p>
+        <div className="px-4 pb-3 pt-1">
+          <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#39372f]" data-testid={`text-post-caption-${post.id}`}>
+            {visibleCaption}
+          </p>
+          {captionIsLong ? (
+            <button type="button" onClick={() => setExpanded((value) => !value)} data-testid={`button-expand-post-caption-${post.id}`} className="mt-1 text-xs font-extrabold text-[#806148] hover:underline">
+              {expanded ? "عرض أقل" : "عرض المزيد"}
+            </button>
+          ) : null}
+        </div>
       ) : null}
+
+      {post.mediaUrl
+        ? post.mediaType === "video"
+          ? <video src={profileImageUrl(post.mediaUrl)} controls playsInline className="block h-auto max-h-[78vh] w-full bg-[#ece6dd] object-contain" data-testid={`video-post-media-${post.id}`} />
+          : <img src={profileImageUrl(post.mediaUrl)} alt="" className="block h-auto max-h-[78vh] w-full bg-[#f3eee7] object-contain" data-testid={`img-post-media-${post.id}`} />
+        : null}
 
       {(localError || error) ? (
         <p
@@ -331,50 +353,54 @@ export function QworxPostCard({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2.5">
+      <div className="flex items-center justify-between border-t border-[#eee6dc] px-3 py-2 text-[11px] text-[#81786d]" data-testid={`post-totals-${post.id}`}>
+        <span>{post.likeCount} إعجاب</span>
+        <span>{post.comments.length} تعليق</span>
+        <span>{post.shareCount} مشاركة</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1 border-t border-[#eee6dc] px-3 py-2">
         <button
           type="button"
           aria-pressed={post.likedByMe}
           disabled={busy}
           data-testid={`button-like-post-${post.id}`}
           onClick={() => onLike(post.id)}
-          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition-colors active:scale-[0.98] ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition-colors active:scale-[0.98] ${
             post.likedByMe
-              ? "bg-rose-100 text-rose-700"
-              : "text-secondary-foreground hover:bg-surface"
+              ? "bg-[#f7e6e2] text-[#ad5144]"
+              : "text-[#71685d] hover:bg-[#f5f0e9]"
           }`}
         >
           <Heart className={`size-4 ${post.likedByMe ? "fill-current" : ""}`} />
           إعجاب · {post.likeCount}
         </button>
-        <Link
-          to="/post-comments/$postId"
-          params={{ postId: post.id }}
-          data-testid={`link-comments-post-${post.id}`}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-secondary-foreground transition-colors hover:bg-surface"
-        >
+        <button type="button" onClick={() => setCommentsOpen(true)} aria-haspopup="dialog" data-testid={`button-comments-post-${post.id}`} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9]">
           <MessageCircle className="size-4" />
           تعليق · {post.comments.length}
-        </Link>
+        </button>
+        <button type="button" onClick={() => void share()} disabled={busy} data-testid={`button-share-post-${post.id}`} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9] disabled:opacity-50">
+          <Share2 className="size-4" /> مشاركة
+        </button>
         {post.authorPhone && !owner ? (
           <>
             <a
               href={`tel:${post.authorPhone.replace(/\s/g, "")}`}
               data-testid={`link-call-post-author-${post.id}`}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-foreground hover:bg-surface"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold text-foreground hover:bg-surface"
             >
               <Phone className="size-3.5" /> اتصال
             </a>
             <a
               href={`sms:${post.authorPhone.replace(/\s/g, "")}`}
               data-testid={`link-message-post-author-${post.id}`}
-              className="px-3 py-2 text-xs font-bold text-foreground hover:bg-surface"
+              className="rounded-full px-3 py-2 text-xs font-bold text-foreground hover:bg-surface"
             >
               مراسلة
             </a>
           </>
         ) : null}
       </div>
+      {commentsOpen ? <QworxCommentsSheet post={post} open onOpenChange={setCommentsOpen} /> : null}
     </article>
   );
 }

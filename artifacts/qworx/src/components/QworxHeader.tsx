@@ -1,8 +1,8 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { BarChart3, Boxes, BriefcaseBusiness, Menu, MessageCircle, Plus, Search, ShoppingBag, UserRound } from "lucide-react";
 
-import { FeedQuickFilters, type FeedFilter } from "@/components/ProfessionalFeed";
+import type { FeedFilter } from "@/components/ProfessionalFeed";
 import { QworxContentComposer, type QworxComposerMode } from "@/components/QworxContentComposer";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useScrollVisibility } from "@/hooks/useScrollVisibility";
@@ -33,10 +33,7 @@ export function useQworxFeedFilter() {
 
 export function QworxHeader() {
   const { t, dir } = useI18n();
-  const { feedFilter, setFeedFilter } = useQworxFeedFilter();
   const { state } = useQworxState();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const showFeedFilters = pathname === "/" || pathname === "/artisan" || pathname === "/artisan/";
   const visible = useScrollVisibility();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -67,7 +64,7 @@ export function QworxHeader() {
       className={`sticky top-0 z-40 bg-[#FFF7ED] shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-transform duration-200 ${visible ? "translate-y-0" : "-translate-y-full"}`}
     >
       <div className="mx-auto max-w-md">
-        <div dir="ltr" className="flex h-12 items-center justify-between px-3">
+        <div dir="ltr" className="flex h-14 items-center justify-between px-3">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -80,8 +77,8 @@ export function QworxHeader() {
             >
               <Menu className="size-5" />
             </button>
-            <Link to="/" aria-label={t("nav.home")} className="inline-flex h-8 shrink-0 items-center">
-              <img src={logoSrc} alt="Qworx" className="h-7 w-auto" />
+            <Link to="/" aria-label={t("nav.home")} className="inline-flex h-11 shrink-0 items-center">
+              <img src={logoSrc} alt="Qworx" className="h-8 w-auto" />
             </Link>
           </div>
           <div className="flex items-center gap-1.5 text-[#5B3A1E]" role="group" aria-label={t("header.actions")}>
@@ -122,11 +119,6 @@ export function QworxHeader() {
             </Link>
           </div>
         </div>
-        {showFeedFilters ? (
-          <div className="px-3 pb-1" dir={dir}>
-            <FeedQuickFilters value={feedFilter} onChange={setFeedFilter} />
-          </div>
-        ) : null}
       </div>
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>

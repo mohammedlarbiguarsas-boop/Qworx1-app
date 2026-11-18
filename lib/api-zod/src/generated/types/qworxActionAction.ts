@@ -27,6 +27,8 @@ export const QworxActionAction = {
   addPostComment: 'addPostComment',
   editPostComment: 'editPostComment',
   deletePostComment: 'deletePostComment',
+  togglePostCommentLike: 'togglePostCommentLike',
+  recordPostShare: 'recordPostShare',
   settlePayroll: 'settlePayroll',
   markNotificationsRead: 'markNotificationsRead',
   addInventoryItem: 'addInventoryItem',

@@ -15,6 +15,7 @@ import {
   qworxSupplierDebts,
   qworxPosts,
   qworxPostComments,
+  qworxPostCommentLikes,
   qworxPostLikes,
   qworxProfiles,
   qworxReviews,
@@ -87,6 +88,7 @@ async function postsForWorker(workerId: string, viewerId: string) {
     caption: qworxPosts.caption,
     mediaUrl: qworxPosts.mediaUrl,
     mediaType: qworxPosts.mediaType,
+    shareCount: qworxPosts.shareCount,
     isSponsored: qworxPosts.isSponsored,
     createdAt: qworxPosts.createdAt,
     likeCount: sql<number>`(select count(*)::int from qworx_post_likes where post_id = ${qworxPosts.id})`,
@@ -94,10 +96,28 @@ async function postsForWorker(workerId: string, viewerId: string) {
   }).from(qworxPosts).innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxPosts.workerId))
     .where(and(eq(qworxPosts.workerId, workerId), eq(qworxPosts.authorRole, "worker"))).orderBy(desc(qworxPosts.createdAt));
   const ids = posts.map((post) => post.id);
-  const comments = ids.length
-    ? await db.select().from(qworxPostComments).where(inArray(qworxPostComments.postId, ids)).orderBy(desc(qworxPostComments.createdAt))
-    : [];
+  const comments = await commentsForPosts(ids, viewerId);
   return posts.map((post) => ({ ...post, comments: comments.filter((comment) => comment.postId === post.id) }));
+}
+
+async function commentsForPosts(postIds: string[], viewerId: string) {
+  if (!postIds.length) return [];
+  return db.select({
+    id: qworxPostComments.id,
+    postId: qworxPostComments.postId,
+    userId: qworxPostComments.userId,
+    authorName: qworxPostComments.authorName,
+    authorAvatarUrl: qworxPostComments.authorAvatarUrl,
+    body: qworxPostComments.body,
+    mediaUrl: qworxPostComments.mediaUrl,
+    mediaType: qworxPostComments.mediaType,
+    parentCommentId: qworxPostComments.parentCommentId,
+    createdAt: qworxPostComments.createdAt,
+    likeCount: sql<number>`(select count(*)::int from qworx_post_comment_likes where comment_id = ${qworxPostComments.id})`,
+    likedByMe: sql<boolean>`exists (select 1 from qworx_post_comment_likes where comment_id = ${qworxPostComments.id} and user_id = ${viewerId})`,
+  }).from(qworxPostComments)
+    .where(inArray(qworxPostComments.postId, postIds))
+    .orderBy(desc(qworxPostComments.createdAt));
 }
 
 async function sharedPosts(viewerId: string, filters: { profileId?: string; authorRole?: string; postId?: string } = {}) {
@@ -107,6 +127,7 @@ async function sharedPosts(viewerId: string, filters: { profileId?: string; auth
     caption: qworxPosts.caption,
     mediaUrl: qworxPosts.mediaUrl,
     mediaType: qworxPosts.mediaType,
+    shareCount: qworxPosts.shareCount,
     isSponsored: qworxPosts.isSponsored,
     createdAt: qworxPosts.createdAt,
     authorName: qworxPosts.authorName,
@@ -159,9 +180,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     const postIds = rawPosts.map((post) => post.id);
-    const comments = postIds.length
-      ? await db.select().from(qworxPostComments).where(inArray(qworxPostComments.postId, postIds)).orderBy(desc(qworxPostComments.createdAt))
-      : [];
+    const comments = await commentsForPosts(postIds, userId);
     const posts = rawPosts.map((post) => ({ ...post, comments: comments.filter((comment) => comment.postId === post.id) }));
     const reviews = profile.role === "worker"
       ? await db.select().from(qworxReviews).where(eq(qworxReviews.workerId, requestedProfile)).orderBy(desc(qworxReviews.createdAt))
@@ -186,9 +205,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   }
   const rawFeedPosts = await sharedPosts(userId, requestedPostId ? { postId: requestedPostId } : {});
   const postIds = rawFeedPosts.map((post) => post.id);
-  const comments = postIds.length
-    ? await db.select().from(qworxPostComments).where(inArray(qworxPostComments.postId, postIds)).orderBy(desc(qworxPostComments.createdAt))
-    : [];
+  const comments = await commentsForPosts(postIds, userId);
   const feedPosts = rawFeedPosts.map((post) => ({ ...post, comments: comments.filter((comment) => comment.postId === post.id) }));
   const workshop = await workshopForOwner(userId);
   const workerDirectory = profile?.role === "workshopOwner"
@@ -611,14 +628,20 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const body = text(data.body, 1000);
     const mediaUrl = text(data.mediaUrl, 2000);
     const requestedMediaType = data.mediaType;
+    const parentCommentId = text(data.parentCommentId, 36);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
       res.status(400).json({ error: "Valid post ID required" });
       return;
     }
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
     const [post] = await db.select({ id: qworxPosts.id }).from(qworxPosts).where(eq(qworxPosts.id, postId));
+    const [parentComment] = parentCommentId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parentCommentId)
+      ? await db.select({ id: qworxPostComments.id, postId: qworxPostComments.postId, parentCommentId: qworxPostComments.parentCommentId })
+          .from(qworxPostComments).where(eq(qworxPostComments.id, parentCommentId))
+      : [];
     if (!profile || (!body && !mediaUrl) || (mediaUrl && !mediaUrl.startsWith("/objects/")) ||
-        (mediaUrl && requestedMediaType !== undefined && requestedMediaType !== "image" && requestedMediaType !== "audio") || !post) {
+        (mediaUrl && requestedMediaType !== undefined && requestedMediaType !== "image" && requestedMediaType !== "audio") ||
+        (parentCommentId && (!parentComment || parentComment.postId !== postId || parentComment.parentCommentId)) || !post) {
       res.status(400).json({ error: "Valid post and comment content required" });
       return;
     }
@@ -630,6 +653,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       body,
       mediaUrl: mediaUrl || null,
       mediaType: mediaUrl ? (requestedMediaType === "audio" ? "audio" : "image") : null,
+      parentCommentId: parentCommentId || null,
     }).returning();
     result = { comment };
   } else if (action === "editPostComment" || action === "deletePostComment") {
@@ -661,15 +685,48 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     } else {
       try {
         await deleteStoredObjectIfPresent(comment.mediaUrl);
+        const replies = await db.select({ mediaUrl: qworxPostComments.mediaUrl })
+          .from(qworxPostComments).where(eq(qworxPostComments.parentCommentId, commentId));
+        for (const reply of replies) await deleteStoredObjectIfPresent(reply.mediaUrl);
       } catch (error) {
         req.log.error({ error }, "Failed to remove comment image from storage");
         res.status(502).json({ error: "Could not remove comment image" });
         return;
       }
-      const [deleted] = await db.delete(qworxPostComments).where(eq(qworxPostComments.id, commentId)).returning();
-      result = { comment: deleted };
+      await db.delete(qworxPostComments).where(eq(qworxPostComments.id, commentId));
+      result = { comment: { id: commentId } };
     }
-  } else if (action === "updatePost" || action === "deletePost" || action === "togglePostLike") {
+  } else if (action === "togglePostCommentLike") {
+    const commentId = text(data.commentId, 36);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(commentId)) {
+      res.status(400).json({ error: "Valid comment ID required" });
+      return;
+    }
+    const [comment] = await db.select({ id: qworxPostComments.id }).from(qworxPostComments)
+      .where(eq(qworxPostComments.id, commentId));
+    if (!comment) {
+      res.status(404).json({ error: "Comment not found" });
+      return;
+    }
+    const liked = await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(qworxPostCommentLikes).where(and(
+        eq(qworxPostCommentLikes.commentId, commentId),
+        eq(qworxPostCommentLikes.userId, userId),
+      ));
+      if (existing) {
+        await tx.delete(qworxPostCommentLikes).where(and(
+          eq(qworxPostCommentLikes.commentId, commentId),
+          eq(qworxPostCommentLikes.userId, userId),
+        ));
+        return false;
+      }
+      await tx.insert(qworxPostCommentLikes).values({ commentId, userId }).onConflictDoNothing();
+      return true;
+    });
+    const [likes] = await db.select({ count: sql<number>`count(*)::int` }).from(qworxPostCommentLikes)
+      .where(eq(qworxPostCommentLikes.commentId, commentId));
+    result = { commentId, liked, likeCount: likes.count };
+  } else if (action === "updatePost" || action === "deletePost" || action === "togglePostLike" || action === "recordPostShare") {
     const postId = text(data.postId, 36);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)) {
       res.status(400).json({ error: "Valid post ID required" });
@@ -712,6 +769,16 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         }
       }
       result = { post };
+    } else if (action === "recordPostShare") {
+      const [post] = await db.update(qworxPosts)
+        .set({ shareCount: sql`${qworxPosts.shareCount} + 1` })
+        .where(eq(qworxPosts.id, postId))
+        .returning({ id: qworxPosts.id, shareCount: qworxPosts.shareCount });
+      if (!post) {
+        res.status(404).json({ error: "Post not found" });
+        return;
+      }
+      result = { postId, shareCount: post.shareCount };
     } else if (action === "deletePost") {
       const mode = data.mode;
       const [ownedPost] = await db.select().from(qworxPosts)

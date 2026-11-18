@@ -8,6 +8,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const qworxProfiles = pgTable("qworx_profiles", {
@@ -88,6 +89,7 @@ export const qworxPosts = pgTable("qworx_posts", {
   caption: text("caption").notNull().default(""),
   mediaUrl: text("media_url"),
   mediaType: text("media_type").notNull().default("photo"),
+  shareCount: integer("share_count").notNull().default(0),
   isSponsored: boolean("is_sponsored").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -101,8 +103,19 @@ export const qworxPostComments = pgTable("qworx_post_comments", {
   body: text("body").notNull(),
   mediaUrl: text("media_url"),
   mediaType: text("media_type"),
+  parentCommentId: uuid("parent_comment_id").references((): AnyPgColumn => qworxPostComments.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const qworxPostCommentLikes = pgTable(
+  "qworx_post_comment_likes",
+  {
+    commentId: uuid("comment_id").notNull().references(() => qworxPostComments.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.commentId, table.userId] })],
+);
 
 export const qworxPostLikes = pgTable("qworx_post_likes", {
   postId: uuid("post_id").notNull().references(() => qworxPosts.id, { onDelete: "cascade" }),

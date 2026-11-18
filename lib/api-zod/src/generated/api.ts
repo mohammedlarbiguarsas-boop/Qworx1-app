@@ -33,7 +33,7 @@ export const GetQworxStateResponse = zod.record(zod.string(), zod.unknown())
  * @summary Perform one validated Qworx workflow action
  */
 export const QworxActionBody = zod.object({
-  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'updatePost', 'deletePost', 'togglePostLike', 'addPostComment', 'editPostComment', 'deletePostComment', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer', 'toggleSavedProfile', 'publishStory', 'deleteStory', 'createSupportRequest']),
+  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'updatePost', 'deletePost', 'togglePostLike', 'addPostComment', 'editPostComment', 'deletePostComment', 'togglePostCommentLike', 'recordPostShare', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer', 'toggleSavedProfile', 'publishStory', 'deleteStory', 'createSupportRequest']),
   "data": zod.record(zod.string(), zod.unknown())
 })
 

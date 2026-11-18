@@ -88,22 +88,16 @@ function FeedComposer() {
 
   return (
     <>
-      <div
-        className="flex items-center gap-2 border-b border-border bg-card px-4 py-3"
-        data-testid="feed-composer"
-      >
-        <input
-          type="text"
-          readOnly
-          value=""
+      <div className="flex items-center gap-3 bg-background px-4 py-4" data-testid="feed-composer">
+        <button
+          type="button"
           aria-label="اكتب منشوراً"
           data-testid="input-feed-composer"
           onClick={() => openComposer("post")}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") openComposer("post");
-          }}
-          className="h-10 min-w-0 flex-1 border border-black bg-transparent px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        />
+          className="flex h-[54px] min-w-0 flex-1 items-center rounded-[20px] border-[3px] border-[#24221e] bg-card px-4 text-start text-sm font-semibold text-[#898176] shadow-[0_3px_0_#24221e] transition-transform active:translate-y-0.5 active:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806148]"
+        >
+          شارك عملاً أو فكرة…
+        </button>
         <div className="relative shrink-0">
           <button
             type="button"
@@ -111,23 +105,22 @@ function FeedComposer() {
             aria-label="إضافة صورة أو فيديو"
             data-testid="button-feed-add-media"
             onClick={() => setMenuOpen((value) => !value)}
-            className="flex h-10 items-center gap-2 border border-border px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:bg-surface"
+            className="flex size-[54px] items-center justify-center rounded-full border-[3px] border-[#24221e] bg-[#f1e8dc] text-[#4f4334] shadow-[0_3px_0_#24221e] transition-transform active:translate-y-0.5 active:shadow-none hover:bg-[#e9ddcd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806148]"
           >
-            <ImagePlus className="size-4" />
-            <span className="hidden sm:inline">إضافة وسائط</span>
+            <ImagePlus className="size-5" />
           </button>
           {menuOpen ? (
             <div
               role="menu"
               data-testid="menu-feed-add-media"
-              className="absolute end-0 top-11 z-20 w-44 border border-border bg-card py-1 shadow-lg"
+              className="absolute end-0 top-16 z-20 w-44 rounded-2xl border border-[#e8ddcf] bg-card py-1 shadow-lg"
             >
               <button
                 type="button"
                 role="menuitem"
                 data-testid="button-feed-add-image"
                 onClick={() => openComposer("post")}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-[#f5f0e9]"
               >
                 <ImagePlus className="size-4" /> إضافة صورة
               </button>
@@ -136,7 +129,7 @@ function FeedComposer() {
                 role="menuitem"
                 data-testid="button-feed-add-video"
                 onClick={() => openComposer("video")}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-[#f5f0e9]"
               >
                 <Video className="size-4" /> إضافة فيديو
               </button>
@@ -182,6 +175,10 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
 
   const ContextIcon = contextIcon[contextAction[post.role]];
   const savesCount = post.saves + (saved ? 1 : 0);
+  const caption = post.captionText ?? t(post.captionKey);
+  const captionWords = caption.trim().split(/\s+/).filter(Boolean);
+  const captionIsLong = captionWords.length > 34;
+  const visibleCaption = expanded || !captionIsLong ? caption : `${captionWords.slice(0, 34).join(" ")}…`;
   const publishedDate = post.publishedAt ? new Date(post.publishedAt) : null;
   const timeLabel =
     publishedDate && !Number.isNaN(publishedDate.getTime())
@@ -255,6 +252,23 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         ) : null}
       </div>
 
+      <div className="px-4 pt-3">
+        <p className="text-[13.5px] leading-relaxed text-secondary-foreground">
+          {visibleCaption}
+          {expanded ? <span className="block pt-2">{post.descriptionText ?? t(post.descriptionKey)}</span> : null}
+        </p>
+        {captionIsLong || post.descriptionText || post.descriptionKey ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((value) => !value)}
+            data-testid={`button-expand-catalog-post-${post.id}`}
+            className="mt-1 text-[12.5px] font-semibold text-muted-foreground"
+          >
+            {t(expanded ? "feed.less" : "feed.more")}
+          </button>
+        ) : null}
+      </div>
+
       <Link
         to="/posts/$postId"
         params={{ postId: post.id }}
@@ -283,23 +297,6 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
           ) : null}
         </div>
       </Link>
-
-      <div className="px-4 pt-3">
-        <p className="text-[13.5px] leading-relaxed text-secondary-foreground">
-          {post.captionText ?? t(post.captionKey)}
-          {expanded ? (
-            <span className="block pt-2">{post.descriptionText ?? t(post.descriptionKey)}</span>
-          ) : null}
-        </p>
-        <button
-          type="button"
-          onClick={() => setExpanded((e) => !e)}
-          data-testid={`button-expand-catalog-post-${post.id}`}
-          className="mt-1 text-[12.5px] font-semibold text-muted-foreground"
-        >
-          {t(expanded ? "feed.less" : "feed.more")}
-        </button>
-      </div>
 
       {post.supplierProduct ? (
         <Link
