@@ -7,6 +7,7 @@ import {
   Briefcase,
   Eye,
   Factory,
+  ImagePlus,
   MapPin,
   Pin,
   Play,
@@ -14,11 +15,13 @@ import {
   Sofa,
   Truck,
   User,
+  Video,
 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
+import { QworxContentComposer, type QworxComposerMode } from "@/components/QworxContentComposer";
 import {
   contextAction,
   contextActionKey,
@@ -60,6 +63,7 @@ export function FeedQuickFilters({
           type="button"
           onClick={() => onChange(filter)}
           aria-pressed={value === filter}
+          data-testid={`button-feed-filter-${filter}`}
           className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-semibold ${
             value === filter ? "bg-foreground text-background" : "bg-surface text-secondary-foreground"
           }`}
@@ -68,6 +72,80 @@ export function FeedQuickFilters({
         </button>
       ))}
     </div>
+  );
+}
+
+function FeedComposer() {
+  const [mode, setMode] = useState<QworxComposerMode>("post");
+  const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const openComposer = (nextMode: QworxComposerMode) => {
+    setMode(nextMode);
+    setOpen(true);
+    setMenuOpen(false);
+  };
+
+  return (
+    <>
+      <div
+        className="flex items-center gap-2 border-b border-border bg-card px-4 py-3"
+        data-testid="feed-composer"
+      >
+        <input
+          type="text"
+          readOnly
+          value=""
+          aria-label="اكتب منشوراً"
+          data-testid="input-feed-composer"
+          onClick={() => openComposer("post")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") openComposer("post");
+          }}
+          className="h-10 min-w-0 flex-1 border border-black bg-transparent px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        />
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-label="إضافة صورة أو فيديو"
+            data-testid="button-feed-add-media"
+            onClick={() => setMenuOpen((value) => !value)}
+            className="flex h-10 items-center gap-2 border border-border px-3 text-xs font-semibold text-secondary-foreground transition-colors hover:bg-surface"
+          >
+            <ImagePlus className="size-4" />
+            <span className="hidden sm:inline">إضافة وسائط</span>
+          </button>
+          {menuOpen ? (
+            <div
+              role="menu"
+              data-testid="menu-feed-add-media"
+              className="absolute end-0 top-11 z-20 w-44 border border-border bg-card py-1 shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="button-feed-add-image"
+                onClick={() => openComposer("post")}
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+              >
+                <ImagePlus className="size-4" /> إضافة صورة
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="button-feed-add-video"
+                onClick={() => openComposer("video")}
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+              >
+                <Video className="size-4" /> إضافة فيديو
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+      <QworxContentComposer mode={mode} open={open} onOpenChange={setOpen} />
+    </>
   );
 }
 
@@ -120,8 +198,8 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
 
   return (
     <article
-      className="overflow-hidden rounded-3xl bg-card"
-      style={{ boxShadow: "var(--shadow-soft)" }}
+      data-testid={`card-catalog-post-${post.id}`}
+      className="w-full overflow-hidden border-b border-border bg-card"
     >
       <div className="flex items-start gap-3 px-4 pt-4">
         <Link
@@ -180,16 +258,16 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
       <Link
         to="/posts/$postId"
         params={{ postId: post.id }}
-        className="mt-3 block px-3 transition-transform active:scale-[0.99]"
+        data-testid={`link-catalog-post-media-${post.id}`}
+        className="mt-3 block w-full transition-opacity active:opacity-90"
       >
-        <div className="relative overflow-hidden rounded-2xl">
+        <div className="relative w-full">
           <img
             src={post.image}
             alt={post.imageAlt}
             loading="lazy"
-            width={1024}
-            height={768}
-            className="aspect-[4/3] w-full object-cover"
+            className="block h-auto w-full"
+            data-testid={`img-catalog-post-${post.id}`}
           />
           {post.media === "video" ? (
             <>
@@ -216,6 +294,7 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
+          data-testid={`button-expand-catalog-post-${post.id}`}
           className="mt-1 text-[12.5px] font-semibold text-muted-foreground"
         >
           {t(expanded ? "feed.less" : "feed.more")}
@@ -286,6 +365,7 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         <button
           type="button"
           onClick={share}
+          data-testid={`button-share-feed-post-${post.id}`}
           className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-2 text-[12.5px] font-semibold text-secondary-foreground active:scale-[0.98]"
         >
           <Share2 className="size-[15px]" />
@@ -295,6 +375,7 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         <Link
           to="/suppliers/$supplierId"
           params={{ supplierId: post.profileId }}
+          data-testid={`link-view-feed-profile-${post.id}`}
           className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-2 text-[12.5px] font-semibold text-secondary-foreground active:scale-[0.98]"
         >
           <User className="size-[15px]" />
@@ -304,6 +385,7 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         {post.role === "supplier" ? (
           <a
             href={`tel:${post.phone.replace(/\s/g, "")}`}
+            data-testid={`link-contact-feed-post-${post.id}`}
             className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
           >
             <ContextIcon className="size-[15px]" />
@@ -312,6 +394,7 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         ) : post.phone ? (
           <a
             href={`tel:${post.phone.replace(/\s/g, "")}`}
+            data-testid={`link-contact-feed-post-${post.id}`}
             className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
           >
             <ContextIcon className="size-[15px]" />
@@ -353,9 +436,10 @@ export function ProfessionalFeed({
     : sortedPosts;
 
   return (
-    <section className={hideTitle ? "mt-4" : "mt-10"}>
+    <section className={hideTitle ? "mt-4" : "mt-10"} data-testid="professional-feed">
       {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
-      <div className="mt-4 space-y-4">
+      <div className="mt-4">
+        {state?.profile ? <FeedComposer /> : null}
         {state?.feedPosts?.filter((post) => {
           if (!feedFilter || feedFilter === "all") return true;
           const role = post.authorRole === "workshopOwner" ? "workshop" : post.authorRole;
@@ -363,7 +447,7 @@ export function ProfessionalFeed({
           if (feedFilter === "partnerships") return role === "worker" || role === "transporter";
           return role === "supplier";
         }).map((post) => (
-          <ConnectedPostCard key={`cloud-${post.id}`} post={post} />
+        <ConnectedPostCard key={`cloud-${post.id}`} post={post} />
         ))}
         {posts.map((post) => (
           <PostCard key={post.id} post={post} />

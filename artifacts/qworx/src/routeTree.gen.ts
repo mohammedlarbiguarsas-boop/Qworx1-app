@@ -34,7 +34,9 @@ import { Route as ManagementInventoryRouteImport } from './routes/management.inv
 import { Route as ManagementOrdersRouteImport } from './routes/management.orders'
 import { Route as ManagementWorkersRouteImport } from './routes/management.workers'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
+import { Route as PostCommentsPostIdRouteImport } from './routes/post-comments.$postId'
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
+import { Route as ProfilesProfileIdRouteImport } from './routes/profiles.$profileId'
 import { Route as SuppliersSupplierIdRouteImport } from './routes/suppliers.$supplierId'
 import { Route as SuppliersFavoritesRouteImport } from './routes/suppliers.favorites'
 import { Route as ArtisanOpportunitiesIndexRouteImport } from './routes/artisan.opportunities.index'
@@ -168,9 +170,19 @@ const OrdersOrderIdRoute = OrdersOrderIdRouteImport.update({
   path: '/orders/$orderId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PostCommentsPostIdRoute = PostCommentsPostIdRouteImport.update({
+  id: '/post-comments/$postId',
+  path: '/post-comments/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PostsPostIdRoute = PostsPostIdRouteImport.update({
   id: '/posts/$postId',
   path: '/posts/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfilesProfileIdRoute = ProfilesProfileIdRouteImport.update({
+  id: '/profiles/$profileId',
+  path: '/profiles/$profileId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SuppliersSupplierIdRoute = SuppliersSupplierIdRouteImport.update({
@@ -237,7 +249,9 @@ export interface FileRoutesByFullPath {
   '/management/orders': typeof ManagementOrdersRoute
   '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
+  '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/artisan/': typeof ArtisanIndexRoute
@@ -269,7 +283,9 @@ export interface FileRoutesByTo {
   '/management/orders': typeof ManagementOrdersRoute
   '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
+  '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/artisan': typeof ArtisanIndexRoute
@@ -304,7 +320,9 @@ export interface FileRoutesById {
   '/management/orders': typeof ManagementOrdersRoute
   '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
+  '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/artisan/': typeof ArtisanIndexRoute
@@ -341,7 +359,9 @@ export interface FileRouteTypes {
     | '/management/orders'
     | '/management/workers'
     | '/orders/$orderId'
+    | '/post-comments/$postId'
     | '/posts/$postId'
+    | '/profiles/$profileId'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/artisan/'
@@ -373,7 +393,9 @@ export interface FileRouteTypes {
     | '/management/orders'
     | '/management/workers'
     | '/orders/$orderId'
+    | '/post-comments/$postId'
     | '/posts/$postId'
+    | '/profiles/$profileId'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/artisan'
@@ -407,7 +429,9 @@ export interface FileRouteTypes {
     | '/management/orders'
     | '/management/workers'
     | '/orders/$orderId'
+    | '/post-comments/$postId'
     | '/posts/$postId'
+    | '/profiles/$profileId'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/artisan/'
@@ -433,7 +457,9 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SupportRoute: typeof SupportRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
+  PostCommentsPostIdRoute: typeof PostCommentsPostIdRoute
   PostsPostIdRoute: typeof PostsPostIdRoute
+  ProfilesProfileIdRoute: typeof ProfilesProfileIdRoute
   SuppliersSupplierIdRoute: typeof SuppliersSupplierIdRoute
   SuppliersFavoritesRoute: typeof SuppliersFavoritesRoute
 }
@@ -615,11 +641,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrdersOrderIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/post-comments/$postId': {
+      id: '/post-comments/$postId'
+      path: '/post-comments/$postId'
+      fullPath: '/post-comments/$postId'
+      preLoaderRoute: typeof PostCommentsPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/posts/$postId': {
       id: '/posts/$postId'
       path: '/posts/$postId'
       fullPath: '/posts/$postId'
       preLoaderRoute: typeof PostsPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profiles/$profileId': {
+      id: '/profiles/$profileId'
+      path: '/profiles/$profileId'
+      fullPath: '/profiles/$profileId'
+      preLoaderRoute: typeof ProfilesProfileIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/suppliers/$supplierId': {
@@ -765,7 +805,9 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SupportRoute: SupportRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
+  PostCommentsPostIdRoute: PostCommentsPostIdRoute,
   PostsPostIdRoute: PostsPostIdRoute,
+  ProfilesProfileIdRoute: ProfilesProfileIdRoute,
   SuppliersSupplierIdRoute: SuppliersSupplierIdRoute,
   SuppliersFavoritesRoute: SuppliersFavoritesRoute,
 }

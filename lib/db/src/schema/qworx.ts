@@ -100,6 +100,7 @@ export const qworxPostComments = pgTable("qworx_post_comments", {
   authorAvatarUrl: text("author_avatar_url").notNull().default(""),
   body: text("body").notNull(),
   mediaUrl: text("media_url"),
+  mediaType: text("media_type"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

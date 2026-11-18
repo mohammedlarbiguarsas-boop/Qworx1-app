@@ -130,7 +130,7 @@ export type QworxState = {
     createdAt: string;
     likeCount: number;
     likedByMe: boolean;
-    comments: Array<{ id: string; postId: string; userId: string; authorName: string; authorAvatarUrl: string; body: string; mediaUrl: string | null; createdAt: string }>;
+    comments: Array<{ id: string; postId: string; userId: string; authorName: string; authorAvatarUrl: string; body: string; mediaUrl: string | null; mediaType?: string | null; createdAt: string }>;
   }>;
   feedPosts?: Array<{
     id: string;
@@ -148,7 +148,7 @@ export type QworxState = {
     authorSpecialties: string[];
     likeCount: number;
     likedByMe: boolean;
-    comments: Array<{ id: string; postId: string; userId: string; authorName: string; authorAvatarUrl: string; body: string; mediaUrl: string | null; createdAt: string }>;
+    comments: Array<{ id: string; postId: string; userId: string; authorName: string; authorAvatarUrl: string; body: string; mediaUrl: string | null; mediaType?: string | null; createdAt: string }>;
   }>;
   reviews?: Array<{ id: string; rating: number; comment: string; reviewerId: string; createdAt: string }>;
   payroll?: QworxTask[];

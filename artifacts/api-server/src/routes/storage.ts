@@ -38,7 +38,10 @@ router.post(
     const validVideo = parsed.success &&
       ["video/mp4", "video/webm", "video/quicktime"].includes(parsed.data.contentType) &&
       parsed.data.size <= 30_000_000;
-    if (!parsed.success || (!validImage && !validVideo)) {
+    const validAudio = parsed.success &&
+      ["audio/webm", "audio/ogg", "audio/mp4"].includes(parsed.data.contentType) &&
+      parsed.data.size <= 15_000_000;
+    if (!parsed.success || (!validImage && !validVideo && !validAudio)) {
       res.status(400).json({ error: 'Missing or invalid required fields' });
       return;
     }
