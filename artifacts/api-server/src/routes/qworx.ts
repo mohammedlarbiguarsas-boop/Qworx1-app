@@ -355,7 +355,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     bio: qworxProfiles.bio,
     avatarUrl: qworxProfiles.avatarUrl,
   }).from(qworxProfiles)
-    .where(inArray(qworxProfiles.role, ["supplier", "worker", "customer", "showroom"]))
+    .where(inArray(qworxProfiles.role, [
+      "supplier", "worker", "customer", "showroom", "workshopOwner", "transporter",
+    ]))
     .orderBy(desc(qworxProfiles.updatedAt)).limit(200);
   const savedProfiles = await db.select({
     id: qworxProfiles.id,
@@ -1274,7 +1276,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     const [target] = await db.select({ id: qworxProfiles.id, role: qworxProfiles.role })
       .from(qworxProfiles).where(eq(qworxProfiles.id, profileId));
-    if (!target || !["supplier", "worker", "customer", "showroom"].includes(target.role)) {
+    if (!target || !["supplier", "worker", "customer", "showroom", "workshopOwner", "transporter"].includes(target.role)) {
       res.status(404).json({ error: "Saveable profile not found" });
       return;
     }
