@@ -23,6 +23,8 @@ import {
   qworxWorkshops,
   qworxSavedProfiles,
   qworxStories,
+  qworxStoryReports,
+  qworxStoryViews,
   qworxSupportRequests,
 } from "@workspace/db";
 import { QworxActionBody, QworxActionResponse, GetQworxStateResponse } from "@workspace/api-zod";
@@ -332,11 +334,16 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     caption: qworxStories.caption,
     mediaUrl: qworxStories.mediaUrl,
     mediaType: qworxStories.mediaType,
+    visibility: qworxStories.visibility,
     createdAt: qworxStories.createdAt,
     expiresAt: qworxStories.expiresAt,
+    viewCount: sql<number>`(select count(*)::int from qworx_story_views where story_id = ${qworxStories.id})`,
   }).from(qworxStories)
     .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxStories.authorId))
-    .where(gte(qworxStories.expiresAt, new Date()))
+    .where(and(
+      gte(qworxStories.expiresAt, new Date()),
+      or(eq(qworxStories.visibility, "public"), eq(qworxStories.authorId, userId)),
+    ))
     .orderBy(desc(qworxStories.createdAt)).limit(40);
 
   res.json(GetQworxStateResponse.parse({
@@ -1228,6 +1235,66 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     await deleteStoredObjectIfPresent(story.mediaUrl);
     result = { deleted: true };
+  } else if (action === "setStoryPrivacy") {
+    const storyId = text(data.storyId, 50);
+    const visibility = text(data.visibility, 20);
+    if (!storyId || !["public", "private"].includes(visibility)) {
+      res.status(400).json({ error: "A story and valid privacy setting are required" });
+      return;
+    }
+    const [story] = await db.update(qworxStories).set({ visibility }).where(and(
+      eq(qworxStories.id, storyId),
+      eq(qworxStories.authorId, userId),
+      gte(qworxStories.expiresAt, new Date()),
+    )).returning({ id: qworxStories.id, visibility: qworxStories.visibility });
+    if (!story) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+    result = { story };
+  } else if (action === "recordStoryView") {
+    const storyId = text(data.storyId, 50);
+    const [story] = await db.select({
+      id: qworxStories.id,
+      authorId: qworxStories.authorId,
+      visibility: qworxStories.visibility,
+    }).from(qworxStories).where(and(
+      eq(qworxStories.id, storyId),
+      gte(qworxStories.expiresAt, new Date()),
+      or(eq(qworxStories.visibility, "public"), eq(qworxStories.authorId, userId)),
+    ));
+    if (!story) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+    if (story.authorId === userId) {
+      result = { recorded: false };
+    } else {
+      await db.insert(qworxStoryViews).values({ storyId: story.id, viewerId: userId }).onConflictDoNothing();
+      result = { recorded: true };
+    }
+  } else if (action === "reportStory") {
+    const storyId = text(data.storyId, 50);
+    const reason = text(data.reason, 40);
+    const allowedReasons = new Set(["spam", "inappropriate", "harassment", "other"]);
+    if (!storyId || !allowedReasons.has(reason)) {
+      res.status(400).json({ error: "A story and valid report reason are required" });
+      return;
+    }
+    const [story] = await db.select({
+      id: qworxStories.id,
+      authorId: qworxStories.authorId,
+    }).from(qworxStories).where(and(
+      eq(qworxStories.id, storyId),
+      gte(qworxStories.expiresAt, new Date()),
+      or(eq(qworxStories.visibility, "public"), eq(qworxStories.authorId, userId)),
+    ));
+    if (!story || story.authorId === userId) {
+      res.status(404).json({ error: "Story not found" });
+      return;
+    }
+    await db.insert(qworxStoryReports).values({ storyId: story.id, reporterId: userId, reason }).onConflictDoNothing();
+    result = { reported: true };
   } else if (action === "createSupportRequest") {
     const body = text(data.body, 2000);
     if (body.length < 10) {

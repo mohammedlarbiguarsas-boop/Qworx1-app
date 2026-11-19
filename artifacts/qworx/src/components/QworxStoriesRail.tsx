@@ -1,11 +1,43 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type TouchEvent } from "react";
-import { useCreateQworxConversation, useSendQworxMessage } from "@workspace/api-client-react";
+import { useUser } from "@clerk/react";
+import {
+  useCreateQworxConversation,
+  useQworxAction,
+  useSendQworxMessage,
+} from "@workspace/api-client-react";
 import { useNavigate } from "@tanstack/react-router";
-import { Camera, ChevronLeft, ChevronRight, MessageCircle, Plus, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Ellipsis,
+  Eye,
+  EyeOff,
+  Flag,
+  MessageCircle,
+  Plus,
+  Shield,
+  Trash2,
+  VolumeX,
+  X,
+} from "lucide-react";
 
 import { QworxContentComposer } from "@/components/QworxContentComposer";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState, type QworxStory } from "@/lib/qworx";
 
@@ -20,11 +52,13 @@ type StoryGroup = {
 const PHOTO_DURATION = 7_000;
 const VIDEO_DURATION = 15_000;
 const SEEN_STORIES_KEY = "qworx-seen-stories";
+const HIDDEN_STORIES_KEY = "qworx-hidden-stories";
+const MUTED_STORY_AUTHORS_KEY = "qworx-muted-story-authors";
 
-function readSeenStories() {
+function readStoredIds(key: string) {
   if (typeof window === "undefined") return new Set<string>();
   try {
-    const stored = window.localStorage.getItem(SEEN_STORIES_KEY);
+    const stored = window.localStorage.getItem(key);
     const parsed: unknown = stored ? JSON.parse(stored) : [];
     return new Set(
       Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [],
@@ -34,20 +68,61 @@ function readSeenStories() {
   }
 }
 
+function scopedStorageKey(key: string, userId?: string) {
+  return `${key}:${userId ?? "anonymous"}`;
+}
+
 export function QworxStoriesRail() {
   const { dir } = useI18n();
-  const { state } = useQworxState();
+  const { user } = useUser();
+  const { state, action } = useQworxState();
   const navigate = useNavigate();
+  const storageScope = user?.id ?? "anonymous";
   const [composerOpen, setComposerOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
-  const [seenStories, setSeenStories] = useState<Set<string>>(readSeenStories);
+  const [seenStories, setSeenStories] = useState<Set<string>>(() =>
+    readStoredIds(scopedStorageKey(SEEN_STORIES_KEY, user?.id)),
+  );
+  const [hiddenStoryIds, setHiddenStoryIds] = useState<Set<string>>(() =>
+    readStoredIds(scopedStorageKey(HIDDEN_STORIES_KEY, user?.id)),
+  );
+  const [mutedAuthorIds, setMutedAuthorIds] = useState<Set<string>>(() =>
+    readStoredIds(scopedStorageKey(MUTED_STORY_AUTHORS_KEY, user?.id)),
+  );
   const [reply, setReply] = useState("");
   const [replyError, setReplyError] = useState("");
   const [replyPending, setReplyPending] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [reportDialogOpen, setReportDialogOpen] = useState(false);
+  const [viewsDialogOpen, setViewsDialogOpen] = useState(false);
+  const [mutedDialogOpen, setMutedDialogOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("inappropriate");
+  const [storyActionPending, setStoryActionPending] = useState(false);
+  const [storyNotice, setStoryNotice] = useState("");
+  const [loadedStorageScope, setLoadedStorageScope] = useState(storageScope);
   const touchStartX = useRef<number | null>(null);
+  const elapsedBeforePause = useRef(0);
+  const timerStartedAt = useRef(0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const createConversation = useCreateQworxConversation();
   const sendMessage = useSendQworxMessage();
+  const recordStoryView = useQworxAction();
+  const recordStoryViewMutation = recordStoryView.mutate;
+
+  useEffect(() => {
+    setSeenStories(readStoredIds(scopedStorageKey(SEEN_STORIES_KEY, user?.id)));
+    setHiddenStoryIds(readStoredIds(scopedStorageKey(HIDDEN_STORIES_KEY, user?.id)));
+    setMutedAuthorIds(readStoredIds(scopedStorageKey(MUTED_STORY_AUTHORS_KEY, user?.id)));
+    setLoadedStorageScope(storageScope);
+    setActiveIndex(null);
+    setMenuOpen(false);
+    setDeleteDialogOpen(false);
+    setReportDialogOpen(false);
+    setViewsDialogOpen(false);
+    setMutedDialogOpen(false);
+  }, [storageScope, user?.id]);
 
   const stories = useMemo(() => {
     const now = Date.now();
@@ -57,7 +132,7 @@ export function QworxStoriesRail() {
     });
   }, [state?.activeStories]);
 
-  const groups = useMemo(() => {
+  const allGroups = useMemo(() => {
     const byAuthor = new Map<string, StoryGroup>();
     stories.forEach((story) => {
       const existing = byAuthor.get(story.authorId);
@@ -76,28 +151,87 @@ export function QworxStoriesRail() {
     return [...byAuthor.values()];
   }, [stories]);
 
+  const groups = useMemo(
+    () =>
+      allGroups
+        .map((group) => ({
+          ...group,
+          stories: group.stories.filter((story) => !hiddenStoryIds.has(story.id)),
+        }))
+        .filter((group) => group.stories.length > 0 && !mutedAuthorIds.has(group.authorId)),
+    [allGroups, hiddenStoryIds, mutedAuthorIds],
+  );
   const orderedStories = useMemo(() => groups.flatMap((group) => group.stories), [groups]);
   const activeStory = activeIndex === null ? null : (orderedStories[activeIndex] ?? null);
   const activeStoryId = activeStory?.id;
+  const activeStoryAuthorId = activeStory?.authorId;
   const activeStoryDuration = activeStory?.mediaType === "video" ? VIDEO_DURATION : PHOTO_DURATION;
+  const storyPaused =
+    menuOpen || deleteDialogOpen || reportDialogOpen || viewsDialogOpen || mutedDialogOpen;
   const activeGroup = activeStory
     ? groups.find((group) => group.authorId === activeStory.authorId)
     : undefined;
   const activeGroupStoryIndex =
     activeGroup?.stories.findIndex((story) => story.id === activeStory?.id) ?? -1;
+  const isOwnStory = activeStory?.authorId === state?.profile?.id;
 
   useEffect(() => {
-    if (!activeStoryId) return;
+    if (!activeStoryId || loadedStorageScope !== storageScope) return;
     setSeenStories((previous) => {
       const next = new Set(previous);
       next.add(activeStoryId);
       try {
-        window.localStorage.setItem(SEEN_STORIES_KEY, JSON.stringify([...next]));
+        window.localStorage.setItem(
+          scopedStorageKey(SEEN_STORIES_KEY, user?.id),
+          JSON.stringify([...next]),
+        );
       } catch {
         // Viewing stories remains available when browser storage is restricted.
       }
       return next;
     });
+  }, [activeStoryId, loadedStorageScope, storageScope, user?.id]);
+
+  useEffect(() => {
+    if (loadedStorageScope !== storageScope) return;
+    try {
+      window.localStorage.setItem(
+        scopedStorageKey(HIDDEN_STORIES_KEY, user?.id),
+        JSON.stringify([...hiddenStoryIds]),
+      );
+    } catch {
+      // Hiding stories remains available for this session when storage is restricted.
+    }
+  }, [hiddenStoryIds, loadedStorageScope, storageScope, user?.id]);
+
+  useEffect(() => {
+    if (loadedStorageScope !== storageScope) return;
+    try {
+      window.localStorage.setItem(
+        scopedStorageKey(MUTED_STORY_AUTHORS_KEY, user?.id),
+        JSON.stringify([...mutedAuthorIds]),
+      );
+    } catch {
+      // Muting remains available for this session when storage is restricted.
+    }
+  }, [loadedStorageScope, mutedAuthorIds, storageScope, user?.id]);
+
+  useEffect(() => {
+    if (!activeStoryId || !activeStoryAuthorId || activeStoryAuthorId === state?.profile?.id)
+      return;
+    recordStoryViewMutation({
+      data: { action: "recordStoryView", data: { storyId: activeStoryId } },
+    });
+  }, [activeStoryId, activeStoryAuthorId, recordStoryViewMutation, state?.profile?.id]);
+
+  useEffect(() => {
+    elapsedBeforePause.current = 0;
+    timerStartedAt.current = Date.now();
+    setProgress(0);
+    if (!activeStoryId) {
+      setReply("");
+      setReplyError("");
+    }
   }, [activeStoryId]);
 
   useEffect(() => {
@@ -107,12 +241,23 @@ export function QworxStoriesRail() {
       setReplyError("");
       return;
     }
-    const startedAt = Date.now();
-    setProgress(0);
+    if (storyPaused) {
+      if (timerStartedAt.current) {
+        elapsedBeforePause.current += Date.now() - timerStartedAt.current;
+      }
+      videoRef.current?.pause();
+      return;
+    }
+    timerStartedAt.current = Date.now();
+    if (activeStory.mediaType === "video") {
+      void videoRef.current?.play().catch(() => undefined);
+    }
     const timer = window.setInterval(() => {
-      const value = Math.min((Date.now() - startedAt) / activeStoryDuration, 1);
+      const elapsed = elapsedBeforePause.current + Date.now() - timerStartedAt.current;
+      const value = Math.min(elapsed / activeStoryDuration, 1);
       setProgress(value);
       if (value >= 1) {
+        window.clearInterval(timer);
         setActiveIndex((current) => {
           if (current === null || current >= orderedStories.length - 1) return null;
           return current + 1;
@@ -120,7 +265,13 @@ export function QworxStoriesRail() {
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [activeStoryDuration, activeStoryId, orderedStories.length]);
+  }, [
+    activeStoryDuration,
+    activeStoryId,
+    activeStory?.mediaType,
+    orderedStories.length,
+    storyPaused,
+  ]);
 
   const openGroup = (group: StoryGroup) => {
     const firstStoryIndex = orderedStories.findIndex((story) => story.id === group.stories[0]?.id);
@@ -131,6 +282,10 @@ export function QworxStoriesRail() {
     setActiveIndex(null);
     setReply("");
     setReplyError("");
+    setMenuOpen(false);
+    setDeleteDialogOpen(false);
+    setReportDialogOpen(false);
+    setViewsDialogOpen(false);
   };
 
   const moveStory = (direction: -1 | 1) => {
@@ -165,6 +320,100 @@ export function QworxStoriesRail() {
     }
   };
 
+  const changePrivacy = async (visibility: "public" | "private") => {
+    if (!activeStory || storyActionPending) return;
+    setStoryActionPending(true);
+    setStoryNotice("");
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "setStoryPrivacy",
+          data: { storyId: activeStory.id, visibility },
+        },
+      });
+      setStoryNotice(
+        visibility === "private" ? "أصبحت القصة مرئية لك فقط." : "أصبحت القصة مرئية للجميع.",
+      );
+      setMenuOpen(false);
+    } catch {
+      setStoryNotice("تعذر تحديث خصوصية القصة. حاول مجدداً.");
+    } finally {
+      setStoryActionPending(false);
+    }
+  };
+
+  const deleteActiveStory = async () => {
+    if (!activeStory || storyActionPending) return;
+    setStoryActionPending(true);
+    try {
+      await action.mutateAsync({
+        data: { action: "deleteStory", data: { storyId: activeStory.id } },
+      });
+      setDeleteDialogOpen(false);
+      closeViewer();
+      setStoryNotice("حُذفت القصة.");
+    } catch {
+      setStoryNotice("تعذر حذف القصة. حاول مجدداً.");
+    } finally {
+      setStoryActionPending(false);
+    }
+  };
+
+  const reportActiveStory = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!activeStory || storyActionPending) return;
+    setStoryActionPending(true);
+    setStoryNotice("");
+    try {
+      await recordStoryView.mutateAsync({
+        data: {
+          action: "reportStory",
+          data: { storyId: activeStory.id, reason: reportReason },
+        },
+      });
+      setReportDialogOpen(false);
+      setStoryNotice("تم إرسال البلاغ للمراجعة.");
+    } catch {
+      setStoryNotice("تعذر إرسال البلاغ الآن. حاول مجدداً.");
+    } finally {
+      setStoryActionPending(false);
+    }
+  };
+
+  const downloadActiveStory = () => {
+    if (!activeStory) return;
+    const link = document.createElement("a");
+    link.href = profileImageUrl(activeStory.mediaUrl);
+    link.download = `qworx-story-${activeStory.id}.${activeStory.mediaType === "video" ? "mp4" : "jpg"}`;
+    link.rel = "noopener";
+    link.click();
+    setMenuOpen(false);
+  };
+
+  const hideActiveStory = () => {
+    if (!activeStory) return;
+    setHiddenStoryIds((previous) => new Set(previous).add(activeStory.id));
+    closeViewer();
+    setStoryNotice("تم إخفاء هذه القصة من جهازك.");
+  };
+
+  const muteActiveAuthor = () => {
+    if (!activeStory) return;
+    setMutedAuthorIds((previous) => new Set(previous).add(activeStory.authorId));
+    closeViewer();
+    setStoryNotice(
+      `تم كتم قصص ${activeStory.authorName}. يمكنك إلغاء الكتم من قائمة القصص المكتومة.`,
+    );
+  };
+
+  const unmuteAuthor = (authorId: string) => {
+    setMutedAuthorIds((previous) => {
+      const next = new Set(previous);
+      next.delete(authorId);
+      return next;
+    });
+  };
+
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     touchStartX.current = event.touches[0]?.clientX ?? null;
   };
@@ -187,15 +436,44 @@ export function QworxStoriesRail() {
           <h2 className="text-[13px] font-extrabold tracking-tight text-foreground">
             قصص من مجتمع Qworx
           </h2>
-          {groups.length > 0 ? (
-            <span
-              className="rounded-full bg-amber-100/80 px-2 py-1 text-[9px] font-bold text-amber-950"
-              data-testid="text-stories-count"
-            >
-              {groups.length} حساب
-            </span>
-          ) : null}
+          <div className="flex items-center gap-2">
+            {mutedAuthorIds.size > 0 ? (
+              <button
+                type="button"
+                onClick={() => setMutedDialogOpen(true)}
+                data-testid="button-manage-muted-stories"
+                className="text-[10px] font-bold text-muted-foreground underline-offset-2 hover:underline"
+              >
+                قصص مكتومة ({mutedAuthorIds.size})
+              </button>
+            ) : null}
+            {groups.length > 0 ? (
+              <span
+                className="rounded-full bg-amber-100/80 px-2 py-1 text-[9px] font-bold text-amber-950"
+                data-testid="text-stories-count"
+              >
+                {groups.length} حساب
+              </span>
+            ) : null}
+          </div>
         </div>
+        {storyNotice ? (
+          <div
+            role="status"
+            data-testid="status-story-action"
+            className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[#f5efe3] px-3 py-2 text-[11px] font-semibold text-[#493a2b]"
+          >
+            <span>{storyNotice}</span>
+            <button
+              type="button"
+              onClick={() => setStoryNotice("")}
+              aria-label="إغلاق التنبيه"
+              className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-black/5"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
         <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto overscroll-x-contain px-1 pb-2 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
@@ -379,6 +657,104 @@ export function QworxStoriesRail() {
                       {activeStory.authorRole}
                     </span>
                   </span>
+                  <DropdownMenu dir={dir} open={menuOpen} onOpenChange={setMenuOpen}>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        data-testid="button-story-options"
+                        aria-label="خيارات القصة"
+                        className="flex size-10 items-center justify-center rounded-full bg-black/25 text-white transition hover:bg-white/15 active:scale-95"
+                      >
+                        <Ellipsis className="size-5" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="z-[90] min-w-52">
+                      {isOwnStory ? (
+                        <>
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger data-testid="menu-story-privacy">
+                              <Shield className="size-4" />
+                              خصوصية القصة
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="z-[90]">
+                              <DropdownMenuRadioGroup
+                                value={activeStory.visibility ?? "public"}
+                                onValueChange={(value) =>
+                                  void changePrivacy(value === "private" ? "private" : "public")
+                                }
+                              >
+                                <DropdownMenuRadioItem
+                                  value="public"
+                                  data-testid="option-story-public"
+                                >
+                                  يمكن للجميع رؤيتها
+                                </DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem
+                                  value="private"
+                                  data-testid="option-story-private"
+                                >
+                                  أنا فقط
+                                </DropdownMenuRadioItem>
+                              </DropdownMenuRadioGroup>
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                          <DropdownMenuItem
+                            onSelect={() => setViewsDialogOpen(true)}
+                            data-testid="menu-story-views"
+                          >
+                            <Eye className="size-4" />
+                            عرض المشاهدات ({activeStory.viewCount ?? 0})
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => void downloadActiveStory()}
+                            data-testid="menu-story-save"
+                          >
+                            <Download className="size-4" />
+                            حفظ القصة على الجهاز
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => setDeleteDialogOpen(true)}
+                            data-testid="menu-story-delete"
+                            className="text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="size-4" />
+                            حذف القصة
+                          </DropdownMenuItem>
+                        </>
+                      ) : (
+                        <>
+                          <DropdownMenuItem
+                            onSelect={() => setReportDialogOpen(true)}
+                            data-testid="menu-story-report"
+                          >
+                            <Flag className="size-4" />
+                            الإبلاغ عن القصة
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={muteActiveAuthor}
+                            data-testid="menu-story-mute"
+                          >
+                            <VolumeX className="size-4" />
+                            كتم قصص هذا المستخدم
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={hideActiveStory}
+                            data-testid="menu-story-hide"
+                          >
+                            <EyeOff className="size-4" />
+                            إخفاء هذه القصة
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => void downloadActiveStory()}
+                            data-testid="menu-story-save"
+                          >
+                            <Download className="size-4" />
+                            حفظ القصة على الجهاز
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   <button
                     type="button"
                     onClick={closeViewer}
@@ -399,6 +775,7 @@ export function QworxStoriesRail() {
               >
                 {activeStory.mediaType === "video" ? (
                   <video
+                    ref={videoRef}
                     key={activeStory.id}
                     src={profileImageUrl(activeStory.mediaUrl)}
                     autoPlay
@@ -454,6 +831,15 @@ export function QworxStoriesRail() {
               </div>
 
               <footer className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#171a18] via-[#171a18]/95 to-transparent px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-10">
+                {storyNotice ? (
+                  <p
+                    role="status"
+                    data-testid="status-story-viewer-action"
+                    className="mb-3 rounded-xl bg-white/10 px-3 py-2 text-center text-[11px] font-semibold text-white"
+                  >
+                    {storyNotice}
+                  </p>
+                ) : null}
                 {activeStory.authorId === state?.profile?.id ? (
                   <div
                     className="flex h-12 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/5 text-[12px] font-semibold text-white/75"
@@ -503,6 +889,135 @@ export function QworxStoriesRail() {
               </footer>
             </>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent dir={dir} className="max-w-sm rounded-2xl">
+          <DialogTitle className="text-right">حذف القصة؟</DialogTitle>
+          <p className="text-right text-sm leading-relaxed text-muted-foreground">
+            سيُحذف المحتوى من حسابك والتخزين المشترك، ولا يمكن التراجع عن ذلك.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleteDialogOpen(false)}
+              data-testid="button-cancel-story-delete"
+              className="flex-1 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold"
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              onClick={() => void deleteActiveStory()}
+              disabled={storyActionPending}
+              data-testid="button-confirm-story-delete"
+              className="flex-1 rounded-xl bg-destructive px-3 py-2.5 text-sm font-bold text-destructive-foreground disabled:opacity-50"
+            >
+              {storyActionPending ? "جارٍ الحذف…" : "حذف القصة"}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={reportDialogOpen} onOpenChange={setReportDialogOpen}>
+        <DialogContent dir={dir} className="max-w-sm rounded-2xl">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="size-5 text-amber-700" />
+            <DialogTitle>الإبلاغ عن القصة</DialogTitle>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            سيُسجّل البلاغ لمراجعته، ولن تظهر هويتك لصاحب القصة.
+          </p>
+          <form onSubmit={(event) => void reportActiveStory(event)} className="space-y-3">
+            <label htmlFor="story-report-reason" className="block text-sm font-semibold">
+              سبب الإبلاغ
+            </label>
+            <select
+              id="story-report-reason"
+              value={reportReason}
+              onChange={(event) => setReportReason(event.target.value)}
+              data-testid="select-story-report-reason"
+              className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+            >
+              <option value="inappropriate">محتوى غير مناسب</option>
+              <option value="spam">رسائل مزعجة أو احتيال</option>
+              <option value="harassment">إساءة أو مضايقة</option>
+              <option value="other">سبب آخر</option>
+            </select>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setReportDialogOpen(false)}
+                data-testid="button-cancel-story-report"
+                className="flex-1 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={storyActionPending}
+                data-testid="button-submit-story-report"
+                className="flex-1 rounded-xl bg-foreground px-3 py-2.5 text-sm font-bold text-background disabled:opacity-50"
+              >
+                {storyActionPending ? "جارٍ الإرسال…" : "إرسال البلاغ"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={viewsDialogOpen} onOpenChange={setViewsDialogOpen}>
+        <DialogContent dir={dir} className="max-w-xs rounded-2xl text-center">
+          <DialogTitle>مشاهدات القصة</DialogTitle>
+          <p className="text-4xl font-black text-[#c57037]" data-testid="text-story-view-count">
+            {activeStory?.viewCount ?? 0}
+          </p>
+          <p className="text-sm text-muted-foreground">عدد الحسابات التي شاهدت هذه القصة.</p>
+          <button
+            type="button"
+            onClick={() => setViewsDialogOpen(false)}
+            data-testid="button-close-story-views"
+            className="w-full rounded-xl bg-foreground px-3 py-2.5 text-sm font-bold text-background"
+          >
+            إغلاق
+          </button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={mutedDialogOpen} onOpenChange={setMutedDialogOpen}>
+        <DialogContent dir={dir} className="max-w-sm rounded-2xl">
+          <DialogTitle className="text-right">القصص المكتومة</DialogTitle>
+          <div className="max-h-[55dvh] space-y-2 overflow-y-auto">
+            {[...mutedAuthorIds].map((authorId) => {
+              const authorName =
+                allGroups.find((group) => group.authorId === authorId)?.authorName ??
+                state?.profileDirectory?.find((profile) => profile.id === authorId)?.name ??
+                "حساب مكتوم";
+              return (
+                <div
+                  key={authorId}
+                  className="flex items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2"
+                  data-testid={`row-muted-story-author-${authorId}`}
+                >
+                  <span className="min-w-0 truncate text-sm font-semibold">{authorName}</span>
+                  <button
+                    type="button"
+                    onClick={() => unmuteAuthor(authorId)}
+                    data-testid={`button-unmute-story-author-${authorId}`}
+                    className="shrink-0 rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold"
+                  >
+                    إلغاء الكتم
+                  </button>
+                </div>
+              );
+            })}
+            {mutedAuthorIds.size === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">
+                لا توجد حسابات مكتومة.
+              </p>
+            ) : null}
+          </div>
         </DialogContent>
       </Dialog>
     </>

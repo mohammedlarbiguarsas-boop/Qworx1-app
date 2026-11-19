@@ -43,5 +43,8 @@ export const QworxActionAction = {
   toggleSavedProfile: 'toggleSavedProfile',
   publishStory: 'publishStory',
   deleteStory: 'deleteStory',
+  setStoryPrivacy: 'setStoryPrivacy',
+  recordStoryView: 'recordStoryView',
+  reportStory: 'reportStory',
   createSupportRequest: 'createSupportRequest',
 } as const;

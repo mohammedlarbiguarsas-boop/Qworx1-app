@@ -99,6 +99,8 @@ export type QworxStory = {
   caption: string;
   mediaUrl: string;
   mediaType: "photo" | "video";
+  visibility?: "public" | "private";
+  viewCount?: number;
   createdAt: string;
   expiresAt: string;
 };

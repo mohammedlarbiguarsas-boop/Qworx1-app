@@ -59,13 +59,39 @@ export const qworxStories = pgTable(
     caption: text("caption").notNull().default(""),
     mediaUrl: text("media_url").notNull(),
     mediaType: text("media_type").notNull(),
+    visibility: text("visibility").notNull().default("public"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
   (table) => [
     index("qworx_stories_expiry_idx").on(table.expiresAt),
     index("qworx_stories_author_created_idx").on(table.authorId, table.createdAt),
+    index("qworx_stories_visibility_expiry_idx").on(table.visibility, table.expiresAt),
   ],
+);
+
+export const qworxStoryViews = pgTable(
+  "qworx_story_views",
+  {
+    storyId: uuid("story_id").notNull().references(() => qworxStories.id, { onDelete: "cascade" }),
+    viewerId: text("viewer_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.storyId, table.viewerId] }),
+    index("qworx_story_views_story_idx").on(table.storyId, table.createdAt),
+  ],
+);
+
+export const qworxStoryReports = pgTable(
+  "qworx_story_reports",
+  {
+    storyId: uuid("story_id").notNull().references(() => qworxStories.id, { onDelete: "cascade" }),
+    reporterId: text("reporter_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.storyId, table.reporterId] })],
 );
 
 export const qworxSupportRequests = pgTable("qworx_support_requests", {
