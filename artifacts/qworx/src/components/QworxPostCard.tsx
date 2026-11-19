@@ -7,6 +7,7 @@ import {
   MoreHorizontal,
   Phone,
   Pencil,
+  Play,
   Share2,
   Trash2,
   X,
@@ -15,6 +16,7 @@ import { useRequestUploadUrl } from "@workspace/api-client-react";
 
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { QworxCommentsSheet } from "@/components/QworxCommentsSheet";
+import { PostMediaLightbox } from "@/components/PostMediaLightbox";
 import { useQworxState, type QworxState } from "@/lib/qworx";
 import { uploadQworxMedia } from "@/lib/qworx-upload";
 
@@ -115,6 +117,7 @@ export function QworxPostCard({
   const [caption, setCaption] = useState(post.caption);
   const [menuOpen, setMenuOpen] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [localError, setLocalError] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
@@ -337,11 +340,47 @@ export function QworxPostCard({
         </div>
       ) : null}
 
-      {post.mediaUrl
-        ? post.mediaType === "video"
-          ? <video src={profileImageUrl(post.mediaUrl)} controls playsInline className="block h-auto max-h-[78vh] w-full bg-[#ece6dd] object-contain" data-testid={`video-post-media-${post.id}`} />
-          : <img src={profileImageUrl(post.mediaUrl)} alt="" className="block h-auto max-h-[78vh] w-full bg-[#f3eee7] object-contain" data-testid={`img-post-media-${post.id}`} />
-        : null}
+      {post.mediaUrl ? (
+        post.mediaType === "video" ? (
+          <Link
+            to="/reels"
+            search={{ postId: post.id }}
+            data-testid={`link-post-reel-${post.id}`}
+            aria-label={`مشاهدة فيديو ${post.authorName} في Reels`}
+            className="relative block w-full bg-black"
+          >
+            <video
+              src={profileImageUrl(post.mediaUrl)}
+              muted
+              playsInline
+              preload="metadata"
+              aria-hidden="true"
+              className="block h-auto max-h-[78vh] w-full object-contain"
+              data-testid={`video-post-thumbnail-${post.id}`}
+            />
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-black/55 text-white">
+                <Play className="size-6 fill-current" />
+              </span>
+            </span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            data-testid={`button-post-media-${post.id}`}
+            aria-label={`عرض صورة منشور ${post.authorName}`}
+            className="block w-full bg-[#f3eee7] text-start"
+          >
+            <img
+              src={profileImageUrl(post.mediaUrl)}
+              alt={`صورة منشور ${post.authorName}`}
+              className="block h-auto max-h-[78vh] w-full object-contain"
+              data-testid={`img-post-media-${post.id}`}
+            />
+          </button>
+        )
+      ) : null}
 
       {(localError || error) ? (
         <p
@@ -401,6 +440,28 @@ export function QworxPostCard({
         ) : null}
       </div>
       {commentsOpen ? <QworxCommentsSheet post={post} open onOpenChange={setCommentsOpen} /> : null}
+      {lightboxOpen && post.mediaUrl ? (
+        <PostMediaLightbox
+          images={[
+            {
+              src: profileImageUrl(post.mediaUrl),
+              alt: `صورة منشور ${post.authorName}`,
+            },
+          ]}
+          authorName={post.authorName}
+          authorAvatarUrl={profileImageUrl(post.authorAvatarUrl)}
+          authorDetails={roleName}
+          dateLabel={new Date(post.createdAt).toLocaleDateString("ar")}
+          likeCount={post.likeCount}
+          commentCount={post.comments.length}
+          shareCount={post.shareCount}
+          likedByMe={post.likedByMe}
+          onLike={() => onLike(post.id)}
+          onComment={() => setCommentsOpen(true)}
+          onShare={share}
+          onClose={() => setLightboxOpen(false)}
+        />
+      ) : null}
     </article>
   );
 }

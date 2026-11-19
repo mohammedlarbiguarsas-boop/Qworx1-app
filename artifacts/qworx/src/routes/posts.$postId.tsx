@@ -10,17 +10,18 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Play,
   Send,
   Share2,
   Star,
   Truck,
   UserPlus,
   Store,
-  X,
 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import { supplierPostsAsFeedPosts, useSupplierPosts } from "@/lib/supplier-local";
+import { PostMediaLightbox } from "@/components/PostMediaLightbox";
 import {
   detailActionKey,
   detailActions,
@@ -92,6 +93,8 @@ function PostDetails() {
     null;
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState(false);
+  const [liked, setLiked] = useState(false);
+  const [shareCount, setShareCount] = useState(0);
   const [saved, setSaved] = useState(false);
   const [comment, setComment] = useState("");
 
@@ -116,6 +119,20 @@ function PostDetails() {
   }
 
   const related = relatedPosts(post);
+  const galleryImages = post.images.length ? post.images : [post.image];
+  const postDateLabel = post.publishedAt
+    ? t("supplier.publishedOn", { date: formatDate(new Date(post.publishedAt)) })
+    : t(post.timeKey, { count: post.timeCount });
+
+  const sharePost = async () => {
+    const url = window.location.href;
+    if (navigator.share) {
+      await navigator.share({ title: post.author, text: post.captionText ?? t(post.captionKey), url });
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(url);
+    }
+    setShareCount((count) => count + 1);
+  };
 
   return (
     <div dir={dir} className="min-h-screen bg-background">
@@ -160,50 +177,66 @@ function PostDetails() {
 
         {/* Media */}
         <section className="mt-6">
-          <div
-            className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              setIndex(Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1)));
-            }}
-          >
-            {post.images.map((src, i) => (
-              <button
-                key={src + i}
-                type="button"
-                onClick={() => {
-                  setIndex(i);
-                  setZoom(true);
-                }}
-                className="w-full shrink-0 snap-center"
-              >
-                <img
-                  src={src}
-                  alt={post.imageAlt}
-                  loading={i === 0 ? "eager" : "lazy"}
-                  width={1024}
-                  height={768}
-                  className="aspect-[4/3] w-full rounded-3xl object-cover"
-                  style={{ boxShadow: "var(--shadow-soft)" }}
-                />
-              </button>
-            ))}
-          </div>
-          {post.images.length > 1 && (
-            <div className="mt-3 flex justify-center gap-1.5">
-              {post.images.map((src, i) => (
-                <span
-                  key={src + i}
-                  className={`h-1.5 rounded-full transition-all duration-200 ${
-                    i === index ? "w-5 bg-primary" : "w-1.5 bg-border"
+          {post.media === "video" ? (
+            <Link
+              to="/reels"
+              search={{ postId: post.id }}
+              aria-label={`مشاهدة فيديو ${post.author} في Reels`}
+              data-testid={`link-post-details-reel-${post.id}`}
+              className="relative block overflow-hidden rounded-3xl bg-black"
+            >
+              <img
+                src={post.image}
+                alt={post.imageAlt}
+                className="aspect-[4/3] w-full object-contain"
+              />
+              <span className="absolute inset-0 flex items-center justify-center">
+                <span className="flex size-14 items-center justify-center rounded-full bg-black/55 text-white">
+                  <Play className="size-6 fill-current" />
+                </span>
+              </span>
+            </Link>
+          ) : (
+            <div
+              className={`grid gap-1 overflow-hidden rounded-3xl bg-[#f3eee7] ${
+                galleryImages.length === 1 ? "grid-cols-1" : "grid-cols-2"
+              }`}
+              data-testid={`grid-post-details-media-${post.id}`}
+            >
+              {galleryImages.slice(0, 4).map((src, imageIndex) => (
+                <button
+                  key={`${src}-${imageIndex}`}
+                  type="button"
+                  onClick={() => {
+                    setIndex(imageIndex);
+                    setZoom(true);
+                  }}
+                  className={`relative block w-full overflow-hidden bg-[#f3eee7] ${
+                    galleryImages.length === 1 ? "max-h-[78vh]" : "aspect-square"
                   }`}
-                />
+                  aria-label={`عرض الصورة ${imageIndex + 1} من ${galleryImages.length}`}
+                >
+                  <img
+                    src={src}
+                    alt={post.imageAlt}
+                    loading={imageIndex === 0 ? "eager" : "lazy"}
+                    width={1024}
+                    height={768}
+                    className={
+                      galleryImages.length === 1
+                        ? "block h-auto max-h-[78vh] w-full object-contain"
+                        : "h-full w-full object-contain"
+                    }
+                  />
+                  {imageIndex === 3 && galleryImages.length > 4 ? (
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-2xl font-bold text-white">
+                      +{galleryImages.length - 4}
+                    </span>
+                  ) : null}
+                </button>
               ))}
             </div>
           )}
-          <p className="mt-2 text-center text-[11.5px] text-muted-foreground">
-            {t("post.zoomHint")}
-          </p>
         </section>
 
         {/* Description */}
@@ -319,7 +352,7 @@ function PostDetails() {
         </section>
 
         {/* Professional information */}
-        <section className="mt-10">
+        <section id="post-comments" className="mt-10">
           <h2 className="text-[17px] font-bold text-foreground">{t("post.info")}</h2>
           <div
             className="mt-4 rounded-2xl bg-card px-4 py-4"
@@ -458,26 +491,29 @@ function PostDetails() {
         </section>
       </main>
 
-      {zoom && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/90 px-4"
-          onClick={() => setZoom(false)}
-        >
-          <button
-            type="button"
-            aria-label={t("post.close")}
-            onClick={() => setZoom(false)}
-            className="absolute end-5 top-12 flex size-10 items-center justify-center rounded-full bg-card/20 text-card"
-          >
-            <X className="size-5" />
-          </button>
-          <img
-            src={post.images[index] ?? post.image}
-            alt={post.imageAlt}
-            className="max-h-[80vh] w-full rounded-2xl object-contain"
-          />
-        </div>
-      )}
+      {zoom ? (
+        <PostMediaLightbox
+          images={galleryImages.map((src) => ({ src, alt: post.imageAlt }))}
+          initialIndex={index}
+          authorName={post.author}
+          authorAvatarUrl={post.avatar}
+          authorDetails={t(roleKey[post.role])}
+          dateLabel={postDateLabel}
+          likeCount={liked ? 1 : 0}
+          commentCount={post.comments.length}
+          shareCount={shareCount}
+          likedByMe={liked}
+          onLike={() => setLiked((value) => !value)}
+          onComment={() => {
+            window.setTimeout(
+              () => document.getElementById("post-comments")?.scrollIntoView({ behavior: "smooth" }),
+              0,
+            );
+          }}
+          onShare={sharePost}
+          onClose={() => setZoom(false)}
+        />
+      ) : null}
     </div>
   );
 }

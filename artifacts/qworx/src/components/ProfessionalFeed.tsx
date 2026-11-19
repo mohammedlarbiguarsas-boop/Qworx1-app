@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   BadgeCheck,
   Bookmark,
@@ -21,6 +21,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
+import { PostMediaLightbox } from "@/components/PostMediaLightbox";
 import { QworxContentComposer, type QworxComposerMode } from "@/components/QworxContentComposer";
 import {
   contextAction,
@@ -144,9 +145,13 @@ export function FeedComposer() {
 
 export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsPost?: boolean }) {
   const { t, formatDate, locale } = useI18n();
+  const navigate = useNavigate();
   const [savedLocally, setSavedLocally] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [liked, setLiked] = useState(false);
   const { isFavorite, toggleFavorite, ready: favoritesReady } = useSupplierFavorites();
+  const images = post.images.length ? post.images : [post.image];
   const saved = saveAsPost ? savedLocally : post.role === "supplier" ? isFavorite(post.profileId) : savedLocally;
   useEffect(() => {
     if (!saveAsPost) return;
@@ -269,34 +274,68 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         ) : null}
       </div>
 
-      <Link
-        to="/posts/$postId"
-        params={{ postId: post.id }}
-        data-testid={`link-catalog-post-media-${post.id}`}
-        className="mt-3 block w-full transition-opacity active:opacity-90"
-      >
-        <div className="relative w-full">
+      {post.media === "video" ? (
+        <Link
+          to="/reels"
+          search={{ postId: post.id }}
+          data-testid={`link-catalog-post-reel-${post.id}`}
+          aria-label={`مشاهدة فيديو ${post.author} في Reels`}
+          className="relative mt-3 block w-full transition-opacity active:opacity-90"
+        >
           <img
             src={post.image}
             alt={post.imageAlt}
             loading="lazy"
-            className="block h-auto w-full"
+            className="block h-auto max-h-[78vh] w-full object-contain"
             data-testid={`img-catalog-post-${post.id}`}
           />
-          {post.media === "video" ? (
-            <>
-              <span className="absolute inset-0 flex items-center justify-center">
-                <span className="flex size-14 items-center justify-center rounded-full bg-background/80 backdrop-blur-sm">
-                  <Play className="size-6 fill-foreground text-foreground rtl:rotate-180" />
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="flex size-14 items-center justify-center rounded-full bg-background/80 backdrop-blur-sm">
+              <Play className="size-6 fill-foreground text-foreground rtl:rotate-180" />
+            </span>
+          </span>
+          <span className="absolute bottom-3 end-3 rounded-md bg-foreground/70 px-2 py-[3px] text-[11px] font-semibold text-background">
+            {post.videoDuration}
+          </span>
+        </Link>
+      ) : (
+        <div
+          className={`mt-3 grid w-full gap-1 bg-[#f3eee7] ${
+            images.length === 1 ? "grid-cols-1" : "grid-cols-2"
+          }`}
+          data-testid={`grid-catalog-post-media-${post.id}`}
+        >
+          {images.slice(0, 4).map((src, index) => (
+            <button
+              key={`${src}-${index}`}
+              type="button"
+              onClick={() => setLightboxIndex(index)}
+              aria-label={`عرض الصورة ${index + 1} من ${images.length}`}
+              data-testid={`button-catalog-post-image-${post.id}-${index}`}
+              className={`relative block w-full overflow-hidden bg-[#f3eee7] ${
+                images.length === 1 ? "max-h-[78vh]" : "aspect-square"
+              }`}
+            >
+              <img
+                src={src}
+                alt={post.imageAlt}
+                loading="lazy"
+                className={
+                  images.length === 1
+                    ? "block h-auto max-h-[78vh] w-full object-contain"
+                    : "h-full w-full object-contain"
+                }
+                data-testid={`img-catalog-post-${post.id}-${index}`}
+              />
+              {index === 3 && images.length > 4 ? (
+                <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-2xl font-bold text-white">
+                  +{images.length - 4}
                 </span>
-              </span>
-              <span className="absolute bottom-3 end-3 rounded-md bg-foreground/70 px-2 py-[3px] text-[11px] font-semibold text-background">
-                {post.videoDuration}
-              </span>
-            </>
-          ) : null}
+              ) : null}
+            </button>
+          ))}
         </div>
-      </Link>
+      )}
 
       {post.supplierProduct ? (
         <Link
@@ -399,6 +438,26 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
           </a>
         ) : null}
       </div>
+      {lightboxIndex !== null ? (
+        <PostMediaLightbox
+          images={images.map((src) => ({ src, alt: post.imageAlt }))}
+          initialIndex={lightboxIndex}
+          authorName={post.author}
+          authorAvatarUrl={post.avatar}
+          authorDetails={`${t(roleKey[post.role])} · ${post.location}`}
+          dateLabel={timeLabel}
+          likeCount={liked ? 1 : 0}
+          commentCount={post.comments.length}
+          shareCount={0}
+          likedByMe={liked}
+          onLike={() => setLiked((value) => !value)}
+          onComment={() => {
+            void navigate({ to: "/posts/$postId", params: { postId: post.id } });
+          }}
+          onShare={share}
+          onClose={() => setLightboxIndex(null)}
+        />
+      ) : null}
     </article>
   );
 }

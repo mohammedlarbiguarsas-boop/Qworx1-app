@@ -7,6 +7,7 @@ import { useRequestUploadUrl } from "@workspace/api-client-react";
 import { Form, FormControl, FormField, FormItem } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
+import { PostMediaLightbox } from "@/components/PostMediaLightbox";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
@@ -30,6 +31,7 @@ function PostCommentsPage() {
 
   const form = useForm<CommentDraft>({ defaultValues: { body: "" } });
   const [attachment, setAttachment] = useState<CommentAttachment | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [error, setError] = useState("");
   const [editingCommentId, setEditingCommentId] = useState("");
   const [editingBody, setEditingBody] = useState("");
@@ -43,6 +45,24 @@ function PostCommentsPage() {
   const ignoreStopRef = useRef(false);
   const attachmentUrlRef = useRef("");
   const pending = action.isPending || requestUpload.isPending;
+
+  const likePostFromLightbox = () => {
+    if (!post) return;
+    void action
+      .mutateAsync({ data: { action: "togglePostLike", data: { postId: post.id } } })
+      .catch(() => setError("تعذر تسجيل الإعجاب. حاول مرة أخرى."));
+  };
+
+  const sharePostFromLightbox = async () => {
+    if (!post) return;
+    const url = new URL(`${import.meta.env.BASE_URL}post-comments/${post.id}`, window.location.origin).toString();
+    if (navigator.share) {
+      await navigator.share({ title: post.authorName, text: post.caption, url });
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(url);
+    }
+    await action.mutateAsync({ data: { action: "recordPostShare", data: { postId: post.id } } });
+  };
 
   const clearAttachment = () => {
     if (attachmentUrlRef.current) URL.revokeObjectURL(attachmentUrlRef.current);
@@ -237,13 +257,42 @@ function PostCommentsPage() {
           </div>
         </div>
         {post.caption ? <p className="whitespace-pre-wrap px-4 pb-3 text-sm leading-relaxed">{post.caption}</p> : null}
-        {post.mediaUrl ? post.mediaType === "video"
-          ? <video src={profileImageUrl(post.mediaUrl)} controls playsInline className="max-h-[70vh] w-full bg-black object-contain" />
-          : <img src={profileImageUrl(post.mediaUrl)} alt="" className="max-h-[70vh] w-full object-contain" />
-          : null}
+        {post.mediaUrl ? post.mediaType === "video" ? (
+          <Link
+            to="/reels"
+            search={{ postId: post.id }}
+            data-testid={`link-comment-post-reel-${post.id}`}
+            className="relative block bg-black"
+            aria-label={`مشاهدة فيديو ${post.authorName} في Reels`}
+          >
+            <video
+              src={profileImageUrl(post.mediaUrl)}
+              muted
+              playsInline
+              preload="metadata"
+              aria-hidden="true"
+              className="max-h-[70vh] w-full object-contain"
+            />
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-black/55 text-white">
+                <span className="text-xl">▶</span>
+              </span>
+            </span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            data-testid={`button-comment-post-media-${post.id}`}
+            className="block w-full bg-black"
+            aria-label={`عرض صورة منشور ${post.authorName}`}
+          >
+            <img src={profileImageUrl(post.mediaUrl)} alt="" className="max-h-[70vh] w-full object-contain" />
+          </button>
+        ) : null}
       </article>
 
-      <section aria-label="التعليقات" className="space-y-4 px-4 py-4">
+      <section id="comments-list" aria-label="التعليقات" className="space-y-4 px-4 py-4">
         {post.comments.map((comment) => {
           const mayManage = isPostOwner || currentUserId === comment.userId;
           return (
@@ -283,6 +332,28 @@ function PostCommentsPage() {
         })}
         {!post.comments.length ? <p className="py-8 text-center text-sm text-muted-foreground">كن أول من يعلّق على هذا المنشور.</p> : null}
       </section>
+      {lightboxOpen && post.mediaUrl && post.mediaType !== "video" ? (
+        <PostMediaLightbox
+          images={[{ src: profileImageUrl(post.mediaUrl), alt: `صورة منشور ${post.authorName}` }]}
+          authorName={post.authorName}
+          authorAvatarUrl={profileImageUrl(post.authorAvatarUrl)}
+          authorDetails={post.authorRole}
+          dateLabel={formatDate(new Date(post.createdAt))}
+          likeCount={post.likeCount}
+          commentCount={post.comments.length}
+          shareCount={post.shareCount}
+          likedByMe={post.likedByMe}
+          onLike={likePostFromLightbox}
+          onComment={() => {
+            window.setTimeout(
+              () => document.getElementById("comments-list")?.scrollIntoView({ behavior: "smooth" }),
+              0,
+            );
+          }}
+          onShare={sharePostFromLightbox}
+          onClose={() => setLightboxOpen(false)}
+        />
+      ) : null}
 
       <div className="border-t border-border px-4 py-4">
         <Form {...form}>
