@@ -52,10 +52,12 @@ export function QworxCommentsSheet({
   post: initialPost,
   open,
   onOpenChange,
+  readOnly = false,
 }: {
   post: SharedPost;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  readOnly?: boolean;
 }) {
   const { state, action } = useQworxState(undefined, { postId: initialPost.id });
   const requestUpload = useRequestUploadUrl();
@@ -98,6 +100,7 @@ export function QworxCommentsSheet({
   );
 
   const chooseImage = (event: ChangeEvent<HTMLInputElement>) => {
+    if (readOnly) return;
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
@@ -119,6 +122,7 @@ export function QworxCommentsSheet({
   };
 
   const startRecording = async () => {
+    if (readOnly) return;
     setError("");
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError("تسجيل الصوت غير مدعوم في هذا المتصفح.");
@@ -193,7 +197,7 @@ export function QworxCommentsSheet({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!currentUserId || (!body.trim() && !attachment)) return;
+    if (readOnly || !currentUserId || (!body.trim() && !attachment)) return;
     setError("");
     try {
       let mediaUrl: string | undefined;
@@ -228,6 +232,7 @@ export function QworxCommentsSheet({
   };
 
   const toggleCommentLike = async (comment: Comment) => {
+    if (readOnly) return;
     setError("");
     try {
       await action.mutateAsync({
@@ -239,6 +244,7 @@ export function QworxCommentsSheet({
   };
 
   const togglePostLike = async () => {
+    if (readOnly) return;
     setError("");
     try {
       await action.mutateAsync({ data: { action: "togglePostLike", data: { postId: post.id } } });
@@ -277,6 +283,7 @@ export function QworxCommentsSheet({
   };
 
   const sharePost = async () => {
+    if (readOnly) return;
     setError("");
     try {
       const url = new URL(
@@ -368,25 +375,37 @@ export function QworxCommentsSheet({
                 data-testid={`sheet-comment-${comment.id}`}
                 className={`flex items-start gap-2.5 ${comment.parentCommentId ? "me-8" : ""}`}
               >
-                <Link
-                  to="/profiles/$profileId"
-                  params={{ profileId: comment.userId }}
-                  aria-label={`الملف الشخصي: ${comment.authorName}`}
-                  className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#806148]"
-                >
-                  <Avatar src={comment.authorAvatarUrl} name={comment.authorName} />
-                </Link>
+                {readOnly ? (
+                  <span aria-hidden>
+                    <Avatar src={comment.authorAvatarUrl} name={comment.authorName} />
+                  </span>
+                ) : (
+                  <Link
+                    to="/profiles/$profileId"
+                    params={{ profileId: comment.userId }}
+                    aria-label={`الملف الشخصي: ${comment.authorName}`}
+                    className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#806148]"
+                  >
+                    <Avatar src={comment.authorAvatarUrl} name={comment.authorName} />
+                  </Link>
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="rounded-2xl rounded-tr-md bg-[#f5f0e9] px-3.5 py-2.5">
                     <div className="flex items-baseline justify-between gap-2">
-                      <Link
-                        to="/profiles/$profileId"
-                        params={{ profileId: comment.userId }}
-                        className="truncate text-xs font-extrabold text-[#39352e]"
-                        data-testid={`link-comment-author-${comment.id}`}
-                      >
-                        {comment.authorName}
-                      </Link>
+                      {readOnly ? (
+                        <span className="truncate text-xs font-extrabold text-[#39352e]">
+                          {comment.authorName}
+                        </span>
+                      ) : (
+                        <Link
+                          to="/profiles/$profileId"
+                          params={{ profileId: comment.userId }}
+                          className="truncate text-xs font-extrabold text-[#39352e]"
+                          data-testid={`link-comment-author-${comment.id}`}
+                        >
+                          {comment.authorName}
+                        </Link>
+                      )}
                       <time
                         className="shrink-0 text-[10px] text-[#8c8479]"
                         dateTime={comment.createdAt}
@@ -456,6 +475,7 @@ export function QworxCommentsSheet({
                   <div className="mt-1 flex items-center gap-4 px-1">
                     <button
                       type="button"
+                      disabled={readOnly}
                       onClick={() => {
                         const root = comment.parentCommentId
                           ? post.comments.find((item) => item.id === comment.parentCommentId)
@@ -463,7 +483,7 @@ export function QworxCommentsSheet({
                         setReplyTo(root ?? comment);
                       }}
                       data-testid={`button-reply-comment-${comment.id}`}
-                      className="text-[11px] font-bold text-[#746858] hover:text-[#332e27]"
+                      className="text-[11px] font-bold text-[#746858] hover:text-[#332e27] disabled:opacity-40"
                     >
                       رد
                     </button>
@@ -471,14 +491,14 @@ export function QworxCommentsSheet({
                       type="button"
                       aria-pressed={comment.likedByMe}
                       onClick={() => void toggleCommentLike(comment)}
-                      disabled={busy || !currentUserId}
+                      disabled={busy || readOnly || !currentUserId}
                       data-testid={`button-like-comment-${comment.id}`}
                       className={`inline-flex items-center gap-1 text-[11px] font-semibold disabled:opacity-50 ${comment.likedByMe ? "text-[#ad5144]" : "text-[#746858]"}`}
                     >
                       <Heart className={`size-3.5 ${comment.likedByMe ? "fill-current" : ""}`} />{" "}
                       {comment.likeCount || "إعجاب"}
                     </button>
-                    {currentUserId && (isPostOwner || currentUserId === comment.userId) ? (
+                    {!readOnly && currentUserId && (isPostOwner || currentUserId === comment.userId) ? (
                       <>
                         <button
                           type="button"
@@ -530,7 +550,7 @@ export function QworxCommentsSheet({
                 key={label}
                 type="button"
                 onClick={() => void togglePostLike()}
-                disabled={busy || !currentUserId}
+                disabled={busy || readOnly || !currentUserId}
                 aria-pressed={post.likedByMe}
                 data-testid={`button-quick-reaction-${label}`}
                 className={`flex size-8 items-center justify-center rounded-full transition-colors hover:bg-[#f1e9de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#806148] disabled:opacity-50 ${post.likedByMe ? "text-[#ad5144]" : "text-[#756046]"}`}
@@ -542,13 +562,18 @@ export function QworxCommentsSheet({
             <button
               type="button"
               onClick={() => void sharePost()}
-              disabled={busy}
+              disabled={busy || readOnly}
               data-testid={`button-sheet-share-post-${post.id}`}
               className="ms-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold text-[#746858] hover:bg-[#f3eee7] disabled:opacity-50"
             >
               <Share2 className="size-3.5" /> مشاركة
             </button>
           </div>
+          {readOnly ? (
+            <p className="mb-2 rounded-lg bg-[#f4eee6] px-3 py-2 text-[11px] text-[#756046]">
+              تعليقات مقاطع العرض للقراءة فقط.
+            </p>
+          ) : null}
           {replyTo ? (
             <div className="mb-2 flex items-center justify-between rounded-lg bg-[#f4eee6] px-3 py-2 text-[11px]">
               <span>
@@ -597,7 +622,7 @@ export function QworxCommentsSheet({
               <input
                 type="file"
                 accept="image/*"
-                disabled={busy || recording}
+                disabled={busy || recording || readOnly}
                 className="sr-only"
                 data-testid={`input-sheet-comment-image-${post.id}`}
                 onChange={chooseImage}
@@ -606,7 +631,7 @@ export function QworxCommentsSheet({
             <textarea
               value={body}
               onChange={(event) => setBody(event.target.value)}
-              disabled={busy}
+              disabled={busy || readOnly}
               maxLength={1000}
               rows={1}
               aria-label="اكتب تعليقاً"
@@ -616,7 +641,7 @@ export function QworxCommentsSheet({
             />
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || readOnly}
               onClick={() => (recording ? stopRecording() : void startRecording())}
               aria-label={recording ? "إيقاف التسجيل" : "تسجيل صوت"}
               data-testid={`button-sheet-comment-voice-${post.id}`}
@@ -630,7 +655,7 @@ export function QworxCommentsSheet({
             </button>
             <button
               type="submit"
-              disabled={busy || recording || (!body.trim() && !attachment) || !currentUserId}
+              disabled={busy || readOnly || recording || (!body.trim() && !attachment) || !currentUserId}
               aria-label="إرسال التعليق"
               data-testid={`button-sheet-send-comment-${post.id}`}
               className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#27251f] text-white transition-transform active:scale-95 disabled:opacity-40"

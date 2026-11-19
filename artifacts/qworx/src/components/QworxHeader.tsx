@@ -32,14 +32,28 @@ const FeedFilterContext = createContext<{
   feedFilter: FeedFilter;
   setFeedFilter: (filter: FeedFilter) => void;
 } | null>(null);
+const DrawerContext = createContext<{
+  openDrawer: () => void;
+  drawerOpen: boolean;
+  setDrawerOpen: (open: boolean) => void;
+} | null>(null);
 
 export function QworxHeaderProvider({ children }: { children: ReactNode }) {
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+  const [drawerOpen, setDrawerOpen] = useState(false);
   return (
     <FeedFilterContext.Provider value={{ feedFilter, setFeedFilter }}>
-      {children}
+      <DrawerContext.Provider value={{ openDrawer: () => setDrawerOpen(true), drawerOpen, setDrawerOpen }}>
+        {children}
+      </DrawerContext.Provider>
     </FeedFilterContext.Provider>
   );
+}
+
+export function useOpenQworxDrawer() {
+  const context = useContext(DrawerContext);
+  if (!context) throw new Error("useOpenQworxDrawer must be used inside QworxHeaderProvider");
+  return context.openDrawer;
 }
 
 export function useQworxFeedFilter() {
@@ -48,11 +62,13 @@ export function useQworxFeedFilter() {
   return context;
 }
 
-export function QworxHeader() {
+export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const { t, dir } = useI18n();
   const { state } = useQworxState();
   const visible = useScrollVisibility();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerContext = useContext(DrawerContext);
+  if (!drawerContext) throw new Error("QworxHeader must be used inside QworxHeaderProvider");
+  const { openDrawer, drawerOpen, setDrawerOpen } = drawerContext;
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<QworxComposerMode | null>(null);
   const [savedRole, setSavedRole] = useState("supplier");
@@ -87,7 +103,8 @@ export function QworxHeader() {
   return (
     <header
       dir="rtl"
-      className={`sticky top-0 z-40 bg-[#FFF7ED] shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-transform duration-200 ${visible ? "translate-y-0" : "-translate-y-full"}`}
+      aria-hidden={hidden}
+      className={`${hidden ? "pointer-events-none fixed -top-20 inset-x-0" : "sticky top-0"} z-40 bg-[#FFF7ED] shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-transform duration-200 ${hidden ? "" : visible ? "translate-y-0" : "-translate-y-full"}`}
     >
       <div className="mx-auto max-w-md">
         <div dir="ltr" className="flex h-14 items-center justify-between px-3">
@@ -96,7 +113,7 @@ export function QworxHeader() {
               type="button"
               onClick={() => {
                 setAddMenuOpen(false);
-                setDrawerOpen(true);
+                openDrawer();
               }}
               aria-label="فتح القائمة الجانبية"
               className="flex size-9 shrink-0 items-center justify-center rounded-full text-[#5B3A1E] hover:bg-amber-900/5"
