@@ -296,16 +296,30 @@ export function QworxPostCard({
                     </button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid={`button-copy-post-link-${post.id}`}
-                    onClick={() => void copyPostLink()}
-                    className="w-full px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
-                  >
-                    نسخ رابط المنشور
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid={`button-copy-post-link-${post.id}`}
+                      onClick={() => void copyPostLink()}
+                      className="w-full px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+                    >
+                      نسخ رابط المنشور
+                    </button>
+                  </>
                 )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid={`button-hide-post-menu-${post.id}`}
+                  onClick={() => {
+                    setHidden(true);
+                    setMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+                >
+                  إخفاء المنشور
+                </button>
               </div>
             ) : null}
             <input
@@ -317,15 +331,6 @@ export function QworxPostCard({
               onChange={(event) => void chooseImage(event)}
             />
           </div>
-          <button
-            type="button"
-            aria-label="إخفاء المنشور"
-            data-testid={`button-hide-post-${post.id}`}
-            onClick={() => setHidden(true)}
-            className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-surface"
-          >
-            <X className="size-4" />
-          </button>
         </div>
       </header>
 

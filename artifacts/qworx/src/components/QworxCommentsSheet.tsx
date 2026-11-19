@@ -1,27 +1,19 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { useRequestUploadUrl } from "@workspace/api-client-react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import type { SharedPost } from "@/components/QworxPostCard";
 import { useQworxState } from "@/lib/qworx";
-import { uploadQworxMedia } from "@/lib/qworx-upload";
 import {
   Heart,
-  ImagePlus,
   MessageCircle,
-  Mic,
   Pencil,
   Send,
-  Share2,
-  Square,
-  ThumbsUp,
   Trash2,
   X,
 } from "lucide-react";
 
 type Comment = SharedPost["comments"][number];
-type Attachment = { file: File; type: "image" | "audio"; previewUrl: string };
 
 function Avatar({
   src,
@@ -60,174 +52,35 @@ export function QworxCommentsSheet({
   readOnly?: boolean;
 }) {
   const { state, action } = useQworxState(undefined, { postId: initialPost.id });
-  const requestUpload = useRequestUploadUrl();
   const post = state?.feedPosts?.find((item) => item.id === initialPost.id) ?? initialPost;
   const currentUserId = state?.profile?.id;
   const isPostOwner = !!currentUserId && currentUserId === post.workerId;
   const [body, setBody] = useState("");
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [editingCommentId, setEditingCommentId] = useState("");
   const [editingBody, setEditingBody] = useState("");
   const [error, setError] = useState("");
-  const [recording, setRecording] = useState(false);
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const previewRef = useRef("");
-  const ignoreStopRef = useRef(false);
-  const busy = action.isPending || requestUpload.isPending;
-
-  const clearAttachment = () => {
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    previewRef.current = "";
-    setAttachment(null);
-  };
-
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (recorderRef.current?.state === "recording") {
-        ignoreStopRef.current = true;
-        recorderRef.current.stop();
-      }
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    },
-    [],
-  );
-
-  const chooseImage = (event: ChangeEvent<HTMLInputElement>) => {
-    if (readOnly) return;
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 5_000_000) {
-      setError("اختر صورة لا يتجاوز حجمها 5 ميغابايت.");
-      return;
-    }
-    clearAttachment();
-    const previewUrl = URL.createObjectURL(file);
-    previewRef.current = previewUrl;
-    setAttachment({ file, type: "image", previewUrl });
-    setError("");
-  };
-
-  const stopRecording = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = null;
-    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
-  };
-
-  const startRecording = async () => {
-    if (readOnly) return;
-    setError("");
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setError("تسجيل الصوت غير مدعوم في هذا المتصفح.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const mimeType = ["audio/webm", "audio/ogg", "audio/mp4"].find((type) =>
-        MediaRecorder.isTypeSupported(type),
-      );
-      if (!mimeType) {
-        stream.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-        setError("لا يدعم هذا المتصفح تنسيقاً مناسباً للتسجيل الصوتي.");
-        return;
-      }
-      const recorder = new MediaRecorder(stream, { mimeType });
-      chunksRef.current = [];
-      ignoreStopRef.current = false;
-      recorder.ondataavailable = (event) => {
-        if (event.data.size) chunksRef.current.push(event.data);
-      };
-      recorder.onstop = () => {
-        stream.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-        recorderRef.current = null;
-        if (timerRef.current) clearInterval(timerRef.current);
-        timerRef.current = null;
-        if (ignoreStopRef.current) return;
-        const contentType =
-          (recorder.mimeType || mimeType || "audio/webm").split(";")[0] || "audio/webm";
-        const blob = new Blob(chunksRef.current, { type: contentType });
-        if (!blob.size) {
-          setError("لم يُسجّل صوت. حاول مرة أخرى.");
-          setRecording(false);
-          return;
-        }
-        if (blob.size > 15_000_000) {
-          setError("حجم الملاحظة الصوتية كبير. سجّل مقطعاً أقصر.");
-          setRecording(false);
-          return;
-        }
-        const extension =
-          contentType === "audio/mp4" ? "m4a" : contentType === "audio/ogg" ? "ogg" : "webm";
-        const file = new File([blob], `voice-note.${extension}`, { type: contentType });
-        clearAttachment();
-        const previewUrl = URL.createObjectURL(file);
-        previewRef.current = previewUrl;
-        setAttachment({ file, type: "audio", previewUrl });
-        setRecording(false);
-      };
-      recorderRef.current = recorder;
-      recorder.start();
-      setRecordingSeconds(0);
-      setRecording(true);
-      timerRef.current = setInterval(
-        () =>
-          setRecordingSeconds((seconds) => {
-            if (seconds + 1 >= 60) stopRecording();
-            return seconds + 1;
-          }),
-        1000,
-      );
-    } catch {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      setError("تعذر الوصول إلى الميكروفون. تحقق من إذن التسجيل ثم أعد المحاولة.");
-      setRecording(false);
-    }
-  };
+  const busy = action.isPending;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (readOnly || !currentUserId || (!body.trim() && !attachment)) return;
+    if (readOnly || !currentUserId || !body.trim()) return;
     setError("");
     try {
-      let mediaUrl: string | undefined;
-      if (attachment) {
-        mediaUrl = await uploadQworxMedia(attachment.file, () =>
-          requestUpload.mutateAsync({
-            data: {
-              name: attachment.file.name,
-              size: attachment.file.size,
-              contentType: attachment.file.type,
-            },
-          }),
-        );
-      }
       await action.mutateAsync({
         data: {
           action: "addPostComment",
           data: {
             postId: post.id,
             body: body.trim(),
-            ...(mediaUrl && attachment ? { mediaUrl, mediaType: attachment.type } : {}),
             ...(replyTo ? { parentCommentId: replyTo.id } : {}),
           },
         },
       });
       setBody("");
       setReplyTo(null);
-      clearAttachment();
     } catch {
-      setError("تعذر إرسال التعليق أو رفع المرفق. حاول مرة أخرى.");
+      setError("تعذر إرسال التعليق. حاول مرة أخرى.");
     }
   };
 
@@ -240,16 +93,6 @@ export function QworxCommentsSheet({
       });
     } catch {
       setError("تعذر تسجيل الإعجاب بالتعليق. حاول مرة أخرى.");
-    }
-  };
-
-  const togglePostLike = async () => {
-    if (readOnly) return;
-    setError("");
-    try {
-      await action.mutateAsync({ data: { action: "togglePostLike", data: { postId: post.id } } });
-    } catch {
-      setError("تعذر تسجيل الإعجاب بالمنشور. حاول مرة أخرى.");
     }
   };
 
@@ -279,33 +122,6 @@ export function QworxCommentsSheet({
       if (editingCommentId === comment.id) setEditingCommentId("");
     } catch {
       setError("تعذر حذف التعليق. حاول مرة أخرى.");
-    }
-  };
-
-  const sharePost = async () => {
-    if (readOnly) return;
-    setError("");
-    try {
-      const url = new URL(
-        `${import.meta.env.BASE_URL}post-comments/${post.id}`,
-        window.location.origin,
-      ).toString();
-      if (navigator.share) {
-        try {
-          await navigator.share({
-            title: post.authorName,
-            text: post.caption || "منشور على Qworx",
-            url,
-          });
-        } catch (cause) {
-          if ((cause as { name?: string })?.name === "AbortError") return;
-          throw cause;
-        }
-      } else if (navigator.clipboard) await navigator.clipboard.writeText(url);
-      else throw new Error("Sharing unavailable");
-      await action.mutateAsync({ data: { action: "recordPostShare", data: { postId: post.id } } });
-    } catch {
-      setError("تعذر مشاركة المنشور. حاول مرة أخرى.");
     }
   };
 
@@ -541,34 +357,6 @@ export function QworxCommentsSheet({
           )}
         </section>
         <div className="shrink-0 border-t border-[#e9dfd3] bg-[#fffdf9] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
-          <div className="mb-2 flex items-center gap-1.5 px-1" aria-label="تفاعلات سريعة">
-            {[
-              { label: "إعجاب", Icon: ThumbsUp },
-              { label: "أحببته", Icon: Heart },
-            ].map(({ label, Icon }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => void togglePostLike()}
-                disabled={busy || readOnly || !currentUserId}
-                aria-pressed={post.likedByMe}
-                data-testid={`button-quick-reaction-${label}`}
-                className={`flex size-8 items-center justify-center rounded-full transition-colors hover:bg-[#f1e9de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#806148] disabled:opacity-50 ${post.likedByMe ? "text-[#ad5144]" : "text-[#756046]"}`}
-                aria-label={`تسجيل ${label} للمنشور`}
-              >
-                <Icon className="size-4" />
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => void sharePost()}
-              disabled={busy || readOnly}
-              data-testid={`button-sheet-share-post-${post.id}`}
-              className="ms-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold text-[#746858] hover:bg-[#f3eee7] disabled:opacity-50"
-            >
-              <Share2 className="size-3.5" /> مشاركة
-            </button>
-          </div>
           {readOnly ? (
             <p className="mb-2 rounded-lg bg-[#f4eee6] px-3 py-2 text-[11px] text-[#756046]">
               تعليقات مقاطع العرض للقراءة فقط.
@@ -589,45 +377,10 @@ export function QworxCommentsSheet({
               </button>
             </div>
           ) : null}
-          {attachment ? (
-            <div className="mb-2 flex items-center gap-2 rounded-xl bg-[#f4eee6] p-2">
-              {attachment.type === "audio" ? (
-                <audio src={attachment.previewUrl} controls className="min-w-0 flex-1" />
-              ) : (
-                <img
-                  src={attachment.previewUrl}
-                  alt="معاينة المرفق"
-                  className="max-h-16 max-w-24 rounded-lg object-cover"
-                />
-              )}
-              <button
-                type="button"
-                aria-label="إزالة المرفق"
-                onClick={clearAttachment}
-                className="flex size-8 items-center justify-center rounded-full hover:bg-white"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-          ) : null}
           <form
             onSubmit={(event) => void submit(event)}
             className="flex items-end gap-2 rounded-[22px] border-2 border-[#25231f] bg-white px-2 py-1.5 shadow-[0_2px_0_#25231f]"
           >
-            <label
-              className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#756046] hover:bg-[#f4eee6]"
-              aria-label="إرفاق صورة"
-            >
-              <ImagePlus className="size-[18px]" />
-              <input
-                type="file"
-                accept="image/*"
-                disabled={busy || recording || readOnly}
-                className="sr-only"
-                data-testid={`input-sheet-comment-image-${post.id}`}
-                onChange={chooseImage}
-              />
-            </label>
             <textarea
               value={body}
               onChange={(event) => setBody(event.target.value)}
@@ -640,22 +393,8 @@ export function QworxCommentsSheet({
               className="max-h-24 min-h-9 min-w-0 flex-1 resize-none bg-transparent py-2 text-[13px] leading-5 outline-none placeholder:text-[#9b9388] disabled:opacity-60"
             />
             <button
-              type="button"
-              disabled={busy || readOnly}
-              onClick={() => (recording ? stopRecording() : void startRecording())}
-              aria-label={recording ? "إيقاف التسجيل" : "تسجيل صوت"}
-              data-testid={`button-sheet-comment-voice-${post.id}`}
-              className={`flex size-9 shrink-0 items-center justify-center rounded-full disabled:opacity-50 ${recording ? "bg-[#f8e4df] text-[#ad5144]" : "text-[#756046] hover:bg-[#f4eee6]"}`}
-            >
-              {recording ? (
-                <Square className="size-4 fill-current" />
-              ) : (
-                <Mic className="size-[18px]" />
-              )}
-            </button>
-            <button
               type="submit"
-              disabled={busy || readOnly || recording || (!body.trim() && !attachment) || !currentUserId}
+              disabled={busy || readOnly || !body.trim() || !currentUserId}
               aria-label="إرسال التعليق"
               data-testid={`button-sheet-send-comment-${post.id}`}
               className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#27251f] text-white transition-transform active:scale-95 disabled:opacity-40"
@@ -663,11 +402,6 @@ export function QworxCommentsSheet({
               <Send className="size-4 rtl:rotate-180" />
             </button>
           </form>
-          {recording ? (
-            <p role="status" className="px-2 pt-1 text-[10px] font-semibold text-[#ad5144]">
-              جارٍ التسجيل · {recordingSeconds}ث
-            </p>
-          ) : null}
           {busy ? (
             <p role="status" className="px-2 pt-1 text-[10px] text-[#756046]">
               جارٍ الإرسال…

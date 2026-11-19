@@ -71,17 +71,21 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const { openDrawer, drawerOpen, setDrawerOpen } = drawerContext;
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<QworxComposerMode | null>(null);
-  const [savedRole, setSavedRole] = useState("supplier");
+  const [followedRole, setFollowedRole] = useState("supplier");
   const [showStats, setShowStats] = useState(false);
   const isOwner = state?.profile?.role === "workshopOwner";
-  const savedRoles = [
+  const followedRoles = [
     { id: "supplier", label: "الموردون" },
-    { id: "worker", label: "العمال" },
-    { id: "customer", label: "الزبائن" },
+    { id: "worker", label: "الحرفيون" },
+    { id: "transporter", label: "النقل" },
     { id: "showroom", label: "المعارض" },
+    { id: "workshops", label: "الورش" },
   ];
-  const selectedSaved = (state?.savedProfiles ?? []).filter(
-    (profile) => profile.role === savedRole,
+  const selectedFollowed = (state?.followingProfiles ?? []).filter(
+    (profile) =>
+      followedRole === "workshops"
+        ? profile.role === "workshop" || profile.role === "workshopOwner"
+        : profile.role === followedRole,
   );
   const stats = [
     {
@@ -151,8 +155,7 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                   {(
                     [
                       ["post", "نشر منشور"],
-                      ["story", "نشر قصة"],
-                      ["video", "نشر فيديو"],
+                      ["video", "نشر فيديو مهني"],
                     ] as const
                   ).map(([mode, label]) => (
                     <button
@@ -225,23 +228,23 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
             </Link>
 
             <section className="mt-6">
-              <h2 className="text-sm font-extrabold">المستخدمون المحفوظون</h2>
+              <h2 className="text-sm font-extrabold">الحسابات التي تتابعها</h2>
               <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-                {savedRoles.map((role) => (
+                {followedRoles.map((role) => (
                   <button
                     key={role.id}
                     type="button"
-                    onClick={() => setSavedRole(role.id)}
-                    aria-pressed={savedRole === role.id}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ${savedRole === role.id ? "bg-foreground text-background" : "bg-surface text-foreground"}`}
+                    onClick={() => setFollowedRole(role.id)}
+                    aria-pressed={followedRole === role.id}
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ${followedRole === role.id ? "bg-foreground text-background" : "bg-surface text-foreground"}`}
                   >
                     {role.label}
                   </button>
                 ))}
               </div>
-              {selectedSaved.length ? (
+              {selectedFollowed.length ? (
                 <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
-                  {selectedSaved.map((profile) => (
+                  {selectedFollowed.map((profile) => (
                     <Link
                       key={profile.id}
                       to="/messages"
@@ -268,7 +271,7 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                 </div>
               ) : (
                 <p className="mt-3 rounded-xl bg-surface px-3 py-2.5 text-xs text-muted-foreground">
-                  لا توجد حسابات محفوظة في هذا القسم.
+                  لا توجد حسابات متابَعة في هذا القسم بعد.
                 </p>
               )}
             </section>

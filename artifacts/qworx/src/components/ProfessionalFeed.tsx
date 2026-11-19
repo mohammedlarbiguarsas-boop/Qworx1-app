@@ -9,7 +9,6 @@ import {
   Play,
   Share2,
   Video,
-  X,
 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
@@ -241,15 +240,6 @@ export function PostCard({ post }: { post: FeedPost; saveAsPost?: boolean }) {
               </div>
             ) : null}
           </div>
-          <button
-            type="button"
-            aria-label="إخفاء المنشور"
-            data-testid={`button-hide-catalog-post-${post.id}`}
-            onClick={() => setHidden(true)}
-            className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-surface"
-          >
-            <X className="size-4" />
-          </button>
         </div>
       </header>
 

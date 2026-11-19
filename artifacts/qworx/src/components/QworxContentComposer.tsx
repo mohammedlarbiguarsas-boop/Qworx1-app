@@ -6,12 +6,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 
-export type QworxComposerMode = "post" | "story" | "video";
+export type QworxComposerMode = "post" | "video";
 
 const modeLabel: Record<QworxComposerMode, string> = {
   post: "نشر منشور",
-  story: "نشر قصة",
-  video: "نشر فيديو",
+  video: "نشر فيديو مهني",
 };
 
 export function QworxContentComposer({
@@ -61,11 +60,6 @@ export function QworxContentComposer({
       setError("اختر فيديو MP4 أو WebM أو MOV بحجم لا يتجاوز 30 ميغابايت.");
       return;
     }
-    if (mode === "story" && ((!isVideo && !next.type.startsWith("image/")) ||
-      (isVideo ? !allowedVideo || next.size > 30_000_000 : next.size > 5_000_000))) {
-      setError("اختر صورة حتى 5 ميغابايت أو فيديو قصيراً حتى 30 ميغابايت.");
-      return;
-    }
     if (mode === "post" && (!next.type.startsWith("image/") || next.size > 5_000_000)) {
       setError("اختر صورة لا يتجاوز حجمها 5 ميغابايت.");
       return;
@@ -100,26 +94,17 @@ export function QworxContentComposer({
         if (!response.ok) throw new Error("Upload failed");
         mediaUrl = upload.objectPath;
       }
-      if (mode === "story") {
-        await action.mutateAsync({
+      await action.mutateAsync({
+        data: {
+          action: "publishPost",
           data: {
-            action: "publishStory",
-            data: { caption: text, mediaUrl, mediaType: file?.type.startsWith("video/") ? "video" : "photo" },
+            caption: text,
+            ...(mediaUrl ? { mediaUrl } : {}),
+            mediaType: mode === "video" ? "video" : "photo",
+            isSponsored: mode === "video" && sponsored,
           },
-        });
-      } else {
-        await action.mutateAsync({
-          data: {
-            action: "publishPost",
-            data: {
-              caption: text,
-              ...(mediaUrl ? { mediaUrl } : {}),
-              mediaType: mode === "video" ? "video" : "photo",
-              isSponsored: mode === "video" && sponsored,
-            },
-          },
-        });
-      }
+        },
+      });
       onOpenChange(false);
     } catch {
       setError("تعذر النشر الآن. تحقق من الاتصال ثم حاول مجدداً.");
@@ -139,7 +124,7 @@ export function QworxContentComposer({
             onChange={(event) => setCaption(event.target.value)}
             maxLength={1000}
             rows={3}
-            placeholder={mode === "story" ? "أضف تعليقاً للقصة (اختياري)" : "اكتب وصفاً قصيراً"}
+            placeholder="اكتب وصفاً قصيراً"
             className="w-full resize-none rounded-2xl border border-border bg-background p-3 text-sm outline-none focus:border-foreground"
           />
           {mode === "video" ? (
@@ -148,21 +133,19 @@ export function QworxContentComposer({
               عرض الفيديو كإعلان
             </label>
           ) : null}
-          {mode !== "story" || !file ? (
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-semibold">
-              {needsVideo ? <Video className="size-4" /> : <ImagePlus className="size-4" />}
-              {file ? file.name : needsVideo ? "اختيار فيديو" : "إرفاق صورة"}
-              <input
-                type="file"
-                accept={mode === "post" ? "image/*" : "image/*,video/mp4,video/webm,video/quicktime"}
-                className="sr-only"
-                onChange={(event) => {
-                  chooseFile(event.currentTarget.files?.[0]);
-                  event.currentTarget.value = "";
-                }}
-              />
-            </label>
-          ) : null}
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-semibold">
+            {needsVideo ? <Video className="size-4" /> : <ImagePlus className="size-4" />}
+            {file ? file.name : needsVideo ? "اختيار فيديو مهني" : "إرفاق صورة"}
+            <input
+              type="file"
+              accept={mode === "post" ? "image/*" : "video/mp4,video/webm,video/quicktime"}
+              className="sr-only"
+              onChange={(event) => {
+                chooseFile(event.currentTarget.files?.[0]);
+                event.currentTarget.value = "";
+              }}
+            />
+          </label>
           {preview ? file?.type.startsWith("video/")
             ? <video src={preview} controls playsInline className="max-h-56 w-full rounded-xl bg-black" />
             : <img src={preview} alt="" className="max-h-56 w-full rounded-xl object-contain" />

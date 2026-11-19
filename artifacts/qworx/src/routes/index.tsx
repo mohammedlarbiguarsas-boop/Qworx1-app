@@ -4,7 +4,6 @@ import { ChevronRight, Flame, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
 import { useQworxFeedFilter } from "@/components/QworxHeader";
-import { QworxStoriesRail } from "@/components/QworxStoriesRail";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
@@ -95,7 +94,6 @@ function HomeScreen() {
     profession === "supplier" ? <SupplierHomeFeedScreen /> :
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-32">
-        <QworxStoriesRail />
         <section className="mt-5">
           <div className="flex items-baseline justify-between">
             <h2 className="text-[17px] font-bold text-foreground">{t("home.orders")}</h2>
@@ -126,7 +124,6 @@ function SupplierHomeFeedScreen() {
   return (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-28">
-        <QworxStoriesRail />
         <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>
       <QworxBottomNav active="home" />

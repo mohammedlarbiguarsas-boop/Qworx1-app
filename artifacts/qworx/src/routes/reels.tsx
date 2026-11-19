@@ -38,6 +38,14 @@ export const Route = createFileRoute("/reels")({
 });
 
 type Reel = SharedPost & { isDemo: boolean; savedCount?: number };
+const professionalReelRoles = new Set([
+  "supplier",
+  "worker",
+  "workshopOwner",
+  "workshop",
+  "showroom",
+  "transporter",
+]);
 
 const roleLabels: Record<string, string> = {
   worker: "حرفي",
@@ -86,10 +94,15 @@ function ReelsPage() {
 
   const reels: Reel[] = [
     ...(state?.feedPosts ?? [])
-      .filter((post) => post.mediaType === "video" && !!post.mediaUrl)
+      .filter(
+        (post) =>
+          post.mediaType === "video" &&
+          !!post.mediaUrl &&
+          professionalReelRoles.has(post.authorRole),
+      )
       .map((post) => ({ ...post, isDemo: false })),
     ...feedPosts
-      .filter((post) => post.media === "video")
+      .filter((post) => post.media === "video" && professionalReelRoles.has(post.role))
       .map((post) => ({
         id: post.id,
         workerId: post.profileId,
