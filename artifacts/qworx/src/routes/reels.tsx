@@ -74,7 +74,8 @@ function ReelsPage() {
   const [muted, setMuted] = useState(true);
   const [menuFor, setMenuFor] = useState("");
   const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
-  const [following, setFollowing] = useState<Record<string, boolean>>({});
+  const [followOverrides, setFollowOverrides] = useState<Record<string, boolean>>({});
+  const [followPendingId, setFollowPendingId] = useState<string | null>(null);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [expandedCaptions, setExpandedCaptions] = useState<Record<string, boolean>>({});
   const [demoLiked, setDemoLiked] = useState<Record<string, boolean>>({});
@@ -128,6 +129,17 @@ function ReelsPage() {
   const visibleReelIds = visibleReels.map((reel) => reel.id).join("|");
   const selectedPostVisible = visibleReels.some((reel) => reel.id === postId);
   const commentsPost = commentsFor;
+  const followingIds = new Set((state?.followingProfiles ?? []).map((profile) => profile.id));
+  const profileIdForReel = (reel: Reel) =>
+    reel.isDemo
+      ? state?.profileDirectory?.find(
+          (profile) => profile.id === reel.workerId || profile.name === reel.authorName,
+        )?.id
+      : reel.workerId;
+  const isFollowingReel = (reel: Reel) => {
+    const profileId = profileIdForReel(reel);
+    return profileId ? (followOverrides[profileId] ?? followingIds.has(profileId)) : false;
+  };
 
   useEffect(() => {
     const root = scrollerRef.current;
@@ -178,6 +190,30 @@ function ReelsPage() {
       });
     } catch {
       setFeedback("تعذر تسجيل الإعجاب. تحقق من الاتصال ثم حاول مجدداً.");
+    }
+  };
+
+  const toggleFollow = async (reel: Reel) => {
+    const profileId = profileIdForReel(reel);
+    if (!profileId) return;
+    const wasFollowing = isFollowingReel(reel);
+    setFollowPendingId(reel.id);
+    setFollowOverrides((current) => ({ ...current, [profileId]: !wasFollowing }));
+    setFeedback("");
+    try {
+      await action.mutateAsync({
+        data: { action: "toggleProfileFollow", data: { profileId } },
+      });
+      setFollowOverrides((current) => {
+        const next = { ...current };
+        delete next[profileId];
+        return next;
+      });
+    } catch {
+      setFollowOverrides((current) => ({ ...current, [profileId]: wasFollowing }));
+      setFeedback("تعذر تحديث المتابعة. حاول مجدداً.");
+    } finally {
+      setFollowPendingId(null);
     }
   };
 
@@ -402,24 +438,22 @@ function ReelsPage() {
                     {reel.authorCity ? ` · ${reel.authorCity}` : ""}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  aria-pressed={following[reel.workerId] ?? false}
-                  data-testid={`button-reel-follow-${reel.id}`}
-                  onClick={() =>
-                    setFollowing((current) => ({
-                      ...current,
-                      [reel.workerId]: !current[reel.workerId],
-                    }))
-                  }
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
-                    following[reel.workerId]
-                      ? "border-white/40 bg-white/15 text-white"
-                      : "border-white bg-white text-[#30271f]"
-                  }`}
-                >
-                  {following[reel.workerId] ? "تتابعه" : "متابعة"}
-                </button>
+                {profileIdForReel(reel) ? (
+                  <button
+                    type="button"
+                    aria-pressed={isFollowingReel(reel)}
+                    disabled={followPendingId === reel.id}
+                    data-testid={`button-reel-follow-${reel.id}`}
+                    onClick={() => void toggleFollow(reel)}
+                    className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-extrabold transition-colors disabled:opacity-60 ${
+                      isFollowingReel(reel)
+                        ? "border-white/40 bg-white/15 text-white"
+                        : "border-white bg-white text-[#30271f]"
+                    }`}
+                  >
+                    {isFollowingReel(reel) ? "متابَع" : "متابعة"}
+                  </button>
+                ) : null}
               </div>
               {reel.caption ? (
                 <p

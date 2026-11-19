@@ -90,8 +90,9 @@ function SearchPage() {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [showAllSuggested, setShowAllSuggested] = useState(false);
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState(false);
+  const [followingId, setFollowingId] = useState<string | null>(null);
+  const [followOverrides, setFollowOverrides] = useState<Record<string, boolean>>({});
+  const [followError, setFollowError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const isRtl = dir === "rtl";
   const isFrench = !isRtl;
@@ -115,9 +116,10 @@ function SearchPage() {
         deleteHistory: "Supprimer cette recherche",
         openOptions: "Options de recherche",
         delete: "Supprimer",
-        add: "Ajouter",
-        saved: "Ajouté",
-        saveFailed: "Action impossible. Réessayez.",
+        follow: "Suivre",
+        following: "Suivi",
+        unfollow: "Ne plus suivre",
+        followFailed: "Impossible de modifier l’abonnement. Réessayez.",
         results: "résultats",
         searchAccounts: "Rechercher des comptes",
         searchPosts: "Rechercher des publications",
@@ -142,9 +144,10 @@ function SearchPage() {
         deleteHistory: "حذف عملية البحث",
         openOptions: "خيارات البحث",
         delete: "حذف",
-        add: "إضافة",
-        saved: "تمت الإضافة",
-        saveFailed: "تعذر تنفيذ الإجراء. حاول مجدداً.",
+        follow: "متابعة",
+        following: "متابَع",
+        unfollow: "إلغاء المتابعة",
+        followFailed: "تعذر تغيير حالة المتابعة. حاول مجدداً.",
         results: "نتيجة",
         searchAccounts: "ابحث عن الحسابات",
         searchPosts: "ابحث عن المنشورات",
@@ -153,9 +156,9 @@ function SearchPage() {
 
   const profiles = state?.profileDirectory ?? EMPTY_PROFILES;
   const feedPosts = state?.feedPosts ?? EMPTY_FEED_POSTS;
-  const savedIds = useMemo(
-    () => new Set((state?.savedProfiles ?? []).map((profile) => profile.id)),
-    [state?.savedProfiles],
+  const followingIds = useMemo(
+    () => new Set((state?.followingProfiles ?? []).map((profile) => profile.id)),
+    [state?.followingProfiles],
   );
   const normalizedQuery = query.trim().toLocaleLowerCase();
 
@@ -232,17 +235,25 @@ function SearchPage() {
       avatarUrl: profile.avatarUrl,
     });
   };
-  const toggleSaved = async (profile: QworxDirectoryProfile) => {
-    setSavingId(profile.id);
-    setSaveError(false);
+  const toggleFollow = async (profile: QworxDirectoryProfile) => {
+    const wasFollowing = followOverrides[profile.id] ?? followingIds.has(profile.id);
+    setFollowingId(profile.id);
+    setFollowOverrides((current) => ({ ...current, [profile.id]: !wasFollowing }));
+    setFollowError(false);
     try {
       await action.mutateAsync({
-        data: { action: "toggleSavedProfile", data: { profileId: profile.id } },
+        data: { action: "toggleProfileFollow", data: { profileId: profile.id } },
+      });
+      setFollowOverrides((current) => {
+        const next = { ...current };
+        delete next[profile.id];
+        return next;
       });
     } catch {
-      setSaveError(true);
+      setFollowOverrides((current) => ({ ...current, [profile.id]: wasFollowing }));
+      setFollowError(true);
     } finally {
-      setSavingId(null);
+      setFollowingId(null);
     }
   };
   const activateQuery = (value: string) => {
@@ -589,11 +600,15 @@ function SearchPage() {
                       key={profile.id}
                       profile={profile}
                       isFrench={isFrench}
-                      isSaved={savedIds.has(profile.id)}
-                      isSaving={savingId === profile.id}
-                      onToggle={() => void toggleSaved(profile)}
+                      isFollowing={followOverrides[profile.id] ?? followingIds.has(profile.id)}
+                      isPending={followingId === profile.id}
+                      onToggle={() => void toggleFollow(profile)}
                       onVisit={() => recordProfile(profile)}
-                      copy={{ add: copy.add, saved: copy.saved }}
+                      copy={{
+                        follow: copy.follow,
+                        following: copy.following,
+                        unfollow: copy.unfollow,
+                      }}
                     />
                   ))}
                 </div>
@@ -612,13 +627,13 @@ function SearchPage() {
                   onRetry={() => void refetch()}
                 />
               ) : null}
-              {saveError ? (
+              {followError ? (
                 <p
                   role="alert"
-                  data-testid="status-save-profile-error"
+                  data-testid="status-follow-profile-error"
                   className="mt-2 text-xs font-semibold text-destructive"
                 >
-                  {copy.saveFailed}
+                  {copy.followFailed}
                 </p>
               ) : null}
             </section>
@@ -653,11 +668,7 @@ function ProfileAvatar({ image, name }: { image?: string | null; name: string })
       .map((part) => part[0] ?? "")
       .join("") || "Q";
   return avatar ? (
-    <img
-      src={avatar}
-      alt=""
-      className="size-10 shrink-0 rounded-full bg-surface object-cover"
-    />
+    <img src={avatar} alt="" className="size-10 shrink-0 rounded-full bg-surface object-cover" />
   ) : (
     <span
       className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-[13px] font-extrabold text-primary"
@@ -715,19 +726,19 @@ function AccountRow({
 function SuggestedAccountCard({
   profile,
   isFrench,
-  isSaved,
-  isSaving,
+  isFollowing,
+  isPending,
   onToggle,
   onVisit,
   copy,
 }: {
   profile: QworxDirectoryProfile;
   isFrench: boolean;
-  isSaved: boolean;
-  isSaving: boolean;
+  isFollowing: boolean;
+  isPending: boolean;
   onToggle: () => void;
   onVisit: () => void;
-  copy: { add: string; saved: string };
+  copy: { follow: string; following: string; unfollow: string };
 }) {
   return (
     <article
@@ -777,18 +788,18 @@ function SuggestedAccountCard({
         <button
           type="button"
           onClick={onToggle}
-          disabled={isSaving}
-          aria-label={`${isSaved ? copy.saved : copy.add} ${profile.name}`}
-          aria-pressed={isSaved}
+          disabled={isPending}
+          aria-label={`${isFollowing ? copy.unfollow : copy.follow} ${profile.name}`}
+          aria-pressed={isFollowing}
           data-testid={`button-follow-profile-${profile.id}`}
-          className={`flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-[11px] font-extrabold transition-colors disabled:opacity-60 ${isSaved ? "bg-surface text-foreground" : "bg-primary text-primary-foreground hover:opacity-90"}`}
+          className={`flex h-9 w-full items-center justify-center gap-2 rounded-xl text-[11px] font-extrabold transition-colors disabled:opacity-60 ${isFollowing ? "bg-surface text-foreground" : "bg-primary text-primary-foreground hover:opacity-90"}`}
         >
-          {isSaved ? (
+          {isFollowing ? (
             <UserRoundCheck className="size-3.5" />
           ) : (
             <UserRoundPlus className="size-3.5" />
           )}
-          {isSaved ? copy.saved : copy.add}
+          <span>{isFollowing ? copy.following : copy.follow}</span>
         </button>
       </div>
     </article>

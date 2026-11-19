@@ -22,6 +22,7 @@ import {
   qworxTasks,
   qworxWorkshops,
   qworxSavedProfiles,
+  qworxFollows,
   qworxStories,
   qworxStoryReports,
   qworxStoryViews,
@@ -159,7 +160,7 @@ async function commentsForPosts(postIds: string[], viewerId: string) {
 }
 
 async function sharedPosts(viewerId: string, filters: { profileId?: string; authorRole?: string; postId?: string } = {}) {
-  return db.select({
+  const query = db.select({
     id: qworxPosts.id,
     workerId: qworxPosts.workerId,
     caption: qworxPosts.caption,
@@ -182,8 +183,17 @@ async function sharedPosts(viewerId: string, filters: { profileId?: string; auth
       filters.profileId ? eq(qworxPosts.workerId, filters.profileId) : undefined,
       filters.authorRole ? eq(qworxPosts.authorRole, filters.authorRole) : undefined,
       filters.postId ? eq(qworxPosts.id, filters.postId) : undefined,
-    ))
-    .orderBy(desc(qworxPosts.createdAt)).limit(100);
+    ));
+  if (filters.profileId || filters.postId) {
+    return query.orderBy(desc(qworxPosts.createdAt)).limit(100);
+  }
+  return query.orderBy(
+    sql<number>`CASE WHEN EXISTS (
+      SELECT 1 FROM qworx_follows
+      WHERE follower_id = ${viewerId} AND followed_profile_id = ${qworxPosts.workerId}
+    ) THEN 0 ELSE 1 END`,
+    desc(qworxPosts.createdAt),
+  ).limit(100);
 }
 
 router.get("/qworx/state", async (req, res): Promise<void> => {
@@ -369,6 +379,17 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxSavedProfiles.profileId))
     .where(eq(qworxSavedProfiles.userId, userId))
     .orderBy(desc(qworxSavedProfiles.createdAt));
+  const followingProfiles = await db.select({
+    id: qworxProfiles.id,
+    role: qworxProfiles.role,
+    name: qworxProfiles.name,
+    city: qworxProfiles.city,
+    bio: qworxProfiles.bio,
+    avatarUrl: qworxProfiles.avatarUrl,
+  }).from(qworxFollows)
+    .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxFollows.followedProfileId))
+    .where(eq(qworxFollows.followerId, userId))
+    .orderBy(desc(qworxFollows.createdAt));
   const activeStories = await db.select({
     id: qworxStories.id,
     authorId: qworxStories.authorId,
@@ -388,7 +409,14 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
       gte(qworxStories.expiresAt, new Date()),
       or(eq(qworxStories.visibility, "public"), eq(qworxStories.authorId, userId)),
     ))
-    .orderBy(desc(qworxStories.createdAt)).limit(40);
+    .orderBy(
+      sql<number>`CASE WHEN EXISTS (
+        SELECT 1 FROM qworx_follows
+        WHERE follower_id = ${userId} AND followed_profile_id = ${qworxStories.authorId}
+      ) THEN 0 ELSE 1 END`,
+      desc(qworxStories.createdAt),
+    )
+    .limit(40);
 
   res.json(GetQworxStateResponse.parse({
     profile: profile ?? null,
@@ -411,6 +439,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     supplierDirectory,
     profileDirectory,
     savedProfiles,
+    followingProfiles,
     activeStories,
   }));
 });
@@ -1293,6 +1322,34 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       await db.insert(qworxSavedProfiles).values({ userId, profileId }).onConflictDoNothing();
     }
     result = { saved: !saved, profileId };
+  } else if (action === "toggleProfileFollow") {
+    const profileId = text(data.profileId, 100);
+    if (!profileId || profileId === userId) {
+      res.status(400).json({ error: "A different profile is required" });
+      return;
+    }
+    const [target] = await db.select({ id: qworxProfiles.id, role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, profileId));
+    if (!target || !["workshopOwner", "worker", "supplier", "customer", "showroom", "transporter"].includes(target.role)) {
+      res.status(404).json({ error: "Followable profile not found" });
+      return;
+    }
+    const [existingFollow] = await db.select().from(qworxFollows).where(and(
+      eq(qworxFollows.followerId, userId),
+      eq(qworxFollows.followedProfileId, profileId),
+    ));
+    if (existingFollow) {
+      await db.delete(qworxFollows).where(and(
+        eq(qworxFollows.followerId, userId),
+        eq(qworxFollows.followedProfileId, profileId),
+      ));
+    } else {
+      await db.insert(qworxFollows).values({
+        followerId: userId,
+        followedProfileId: profileId,
+      }).onConflictDoNothing();
+    }
+    result = { following: !existingFollow, profileId };
   } else if (action === "publishStory") {
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
     const mediaUrl = text(data.mediaUrl, 500);

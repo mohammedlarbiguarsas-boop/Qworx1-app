@@ -44,6 +44,7 @@ export const QworxActionAction = {
   settleSupplierDebt: 'settleSupplierDebt',
   broadcastSupplierOffer: 'broadcastSupplierOffer',
   toggleSavedProfile: 'toggleSavedProfile',
+  toggleProfileFollow: 'toggleProfileFollow',
   publishStory: 'publishStory',
   deleteStory: 'deleteStory',
   setStoryPrivacy: 'setStoryPrivacy',

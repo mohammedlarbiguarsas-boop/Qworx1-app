@@ -20,6 +20,20 @@ export const qworxSavedProfiles = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.profileId] })],
 );
 
+export const qworxFollows = pgTable(
+  "qworx_follows",
+  {
+    followerId: text("follower_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    followedProfileId: text("followed_profile_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.followerId, table.followedProfileId] }),
+    index("qworx_follows_follower_created_idx").on(table.followerId, table.createdAt),
+    index("qworx_follows_followed_idx").on(table.followedProfileId),
+  ],
+);
+
 export const qworxConversations = pgTable(
   "qworx_conversations",
   {

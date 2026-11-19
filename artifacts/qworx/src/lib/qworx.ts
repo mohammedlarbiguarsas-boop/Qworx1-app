@@ -177,6 +177,7 @@ export type QworxState = {
   supplierOrders?: QworxPurchaseOrder[];
   profileDirectory?: QworxDirectoryProfile[];
   savedProfiles?: Array<Pick<QworxDirectoryProfile, "id" | "role" | "name" | "city" | "avatarUrl">>;
+  followingProfiles?: Array<Pick<QworxDirectoryProfile, "id" | "role" | "name" | "city" | "bio" | "avatarUrl">>;
   activeStories?: QworxStory[];
 };
 
