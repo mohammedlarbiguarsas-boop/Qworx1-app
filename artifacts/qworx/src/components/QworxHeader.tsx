@@ -1,14 +1,31 @@
 import { Link } from "@tanstack/react-router";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { BarChart3, Boxes, BriefcaseBusiness, Menu, MessageCircle, Plus, Search, ShoppingBag, UserRound } from "lucide-react";
+import {
+  BarChart3,
+  Boxes,
+  BriefcaseBusiness,
+  Menu,
+  MessageCircle,
+  Plus,
+  Search,
+  ShoppingBag,
+  UserRound,
+} from "lucide-react";
 
+import { AccountDrawerActions } from "@/components/AccountDrawerActions";
 import type { FeedFilter } from "@/components/ProfessionalFeed";
 import { QworxContentComposer, type QworxComposerMode } from "@/components/QworxContentComposer";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useScrollVisibility } from "@/hooks/useScrollVisibility";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 
 const logoSrc = `${import.meta.env.BASE_URL}qworx-header.svg`;
 const FeedFilterContext = createContext<{
@@ -47,11 +64,20 @@ export function QworxHeader() {
     { id: "customer", label: "الزبائن" },
     { id: "showroom", label: "المعارض" },
   ];
-  const selectedSaved = (state?.savedProfiles ?? []).filter((profile) => profile.role === savedRole);
+  const selectedSaved = (state?.savedProfiles ?? []).filter(
+    (profile) => profile.role === savedRole,
+  );
   const stats = [
-    { label: "أعمال مفتوحة", value: state?.tasks?.filter((task) => task.status !== "completed").length ?? 0 },
+    {
+      label: "أعمال مفتوحة",
+      value: state?.tasks?.filter((task) => task.status !== "completed").length ?? 0,
+    },
     { label: "مواد بالمخزون", value: state?.inventory?.length ?? 0 },
-    { label: "عمال الورشة", value: state?.relations?.filter((relation) => relation.profile?.role === "worker").length ?? 0 },
+    {
+      label: "عمال الورشة",
+      value:
+        state?.relations?.filter((relation) => relation.profile?.role === "worker").length ?? 0,
+    },
   ];
   const contentMode = (mode: QworxComposerMode) => {
     setAddMenuOpen(false);
@@ -77,11 +103,19 @@ export function QworxHeader() {
             >
               <Menu className="size-5" />
             </button>
-            <Link to="/" aria-label={t("nav.home")} className="inline-flex h-11 shrink-0 items-center">
+            <Link
+              to="/"
+              aria-label={t("nav.home")}
+              className="inline-flex h-11 shrink-0 items-center"
+            >
               <img src={logoSrc} alt="Qworx" className="h-8 w-auto" />
             </Link>
           </div>
-          <div className="flex items-center gap-1.5 text-[#5B3A1E]" role="group" aria-label={t("header.actions")}>
+          <div
+            className="flex items-center gap-1.5 text-[#5B3A1E]"
+            role="group"
+            aria-label={t("header.actions")}
+          >
             <div className="relative">
               <button
                 type="button"
@@ -93,12 +127,17 @@ export function QworxHeader() {
                 <Plus className="size-5" />
               </button>
               {addMenuOpen ? (
-                <div className="absolute right-0 top-10 z-50 w-40 rounded-2xl border border-border bg-card p-1.5 shadow-lg" dir={dir}>
-                  {([
-                    ["post", "نشر منشور"],
-                    ["story", "نشر قصة"],
-                    ["video", "نشر فيديو"],
-                  ] as const).map(([mode, label]) => (
+                <div
+                  className="absolute right-0 top-10 z-50 w-40 rounded-2xl border border-border bg-card p-1.5 shadow-lg"
+                  dir={dir}
+                >
+                  {(
+                    [
+                      ["post", "نشر منشور"],
+                      ["story", "نشر قصة"],
+                      ["video", "نشر فيديو"],
+                    ] as const
+                  ).map(([mode, label]) => (
                     <button
                       key={mode}
                       type="button"
@@ -111,10 +150,20 @@ export function QworxHeader() {
                 </div>
               ) : null}
             </div>
-            <Link to="/search" onClick={() => setAddMenuOpen(false)} aria-label={t("header.search")} className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5">
+            <Link
+              to="/search"
+              onClick={() => setAddMenuOpen(false)}
+              aria-label={t("header.search")}
+              className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
+            >
               <Search className="size-5" />
             </Link>
-            <Link to="/messages" onClick={() => setAddMenuOpen(false)} aria-label={t("header.messages")} className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5">
+            <Link
+              to="/messages"
+              onClick={() => setAddMenuOpen(false)}
+              aria-label={t("header.messages")}
+              className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
+            >
               <MessageCircle className="size-5" />
             </Link>
           </div>
@@ -122,99 +171,159 @@ export function QworxHeader() {
       </div>
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <SheetContent side="left" dir={dir} className="w-[88vw] max-w-sm overflow-y-auto p-4">
+        <SheetContent
+          side="left"
+          dir={dir}
+          className="flex h-full w-[88vw] max-w-sm flex-col overflow-y-auto p-4"
+        >
           <SheetHeader className="sr-only">
             <SheetTitle>قائمة Qworx</SheetTitle>
             <SheetDescription>الحسابات المحفوظة وإدارة الورشة</SheetDescription>
           </SheetHeader>
-          <Link
-            to={state?.profile?.role === "worker" ? "/artisan/profile" : "/profile"}
-            onClick={() => setDrawerOpen(false)}
-            className="mt-5 flex items-center gap-3 rounded-2xl bg-surface p-3"
-          >
-            {state?.profile?.avatarUrl ? (
-              <img src={profileImageUrl(state.profile.avatarUrl)} alt="" className="size-12 rounded-full object-cover" />
-            ) : (
-              <span className="flex size-12 items-center justify-center rounded-full bg-background"><UserRound className="size-5" /></span>
-            )}
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-extrabold">{state?.profile?.name ?? "حساب Qworx"}</span>
-              <span className="block text-xs text-muted-foreground">{state?.profile?.role ?? "الملف الشخصي"}</span>
-            </span>
-          </Link>
+          <div className="flex-1">
+            <Link
+              to={state?.profile?.role === "worker" ? "/artisan/profile" : "/profile"}
+              onClick={() => setDrawerOpen(false)}
+              className="mt-5 flex items-center gap-3 rounded-2xl bg-surface p-3"
+            >
+              {state?.profile?.avatarUrl ? (
+                <img
+                  src={profileImageUrl(state.profile.avatarUrl)}
+                  alt=""
+                  className="size-12 rounded-full object-cover"
+                />
+              ) : (
+                <span className="flex size-12 items-center justify-center rounded-full bg-background">
+                  <UserRound className="size-5" />
+                </span>
+              )}
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-extrabold">
+                  {state?.profile?.name ?? "حساب Qworx"}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {state?.profile?.role ?? "الملف الشخصي"}
+                </span>
+              </span>
+            </Link>
 
-          <section className="mt-6">
-            <h2 className="text-sm font-extrabold">المستخدمون المحفوظون</h2>
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-              {savedRoles.map((role) => (
-                <button
-                  key={role.id}
-                  type="button"
-                  onClick={() => setSavedRole(role.id)}
-                  aria-pressed={savedRole === role.id}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ${savedRole === role.id ? "bg-foreground text-background" : "bg-surface text-foreground"}`}
-                >
-                  {role.label}
-                </button>
-              ))}
-            </div>
-            {selectedSaved.length ? (
-              <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
-                {selectedSaved.map((profile) => (
-                  <Link
-                    key={profile.id}
-                    to="/messages"
-                    search={{ profileId: profile.id }}
-                    onClick={() => setDrawerOpen(false)}
-                    className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
+            <section className="mt-6">
+              <h2 className="text-sm font-extrabold">المستخدمون المحفوظون</h2>
+              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                {savedRoles.map((role) => (
+                  <button
+                    key={role.id}
+                    type="button"
+                    onClick={() => setSavedRole(role.id)}
+                    aria-pressed={savedRole === role.id}
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ${savedRole === role.id ? "bg-foreground text-background" : "bg-surface text-foreground"}`}
                   >
-                    {profile.avatarUrl ? (
-                      <img src={profileImageUrl(profile.avatarUrl)} alt="" className="size-12 rounded-full object-cover" />
-                    ) : (
-                      <span className="flex size-12 items-center justify-center rounded-full bg-surface"><UserRound className="size-5" /></span>
-                    )}
-                    <span className="w-full truncate text-center text-[10px] font-semibold">{profile.name}</span>
-                  </Link>
+                    {role.label}
+                  </button>
                 ))}
               </div>
-            ) : (
-              <p className="mt-3 rounded-xl bg-surface px-3 py-2.5 text-xs text-muted-foreground">لا توجد حسابات محفوظة في هذا القسم.</p>
-            )}
-          </section>
-
-          {isOwner ? (
-            <section className="mt-6 space-y-2">
-              <h2 className="mb-2 text-sm font-extrabold">إدارة الورشة</h2>
-              <Link to="/management" onClick={() => setDrawerOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface">
-                <BriefcaseBusiness className="size-4" /> إدارة الورشة
-              </Link>
-              <button type="button" onClick={() => setShowStats((value) => !value)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm font-semibold hover:bg-surface">
-                <BarChart3 className="size-4" /> الإحصائيات السريعة
-              </button>
-              {showStats ? (
-                <div className="grid grid-cols-3 gap-2 rounded-xl bg-surface p-2">
-                  {stats.map((stat) => <div key={stat.label} className="text-center"><strong className="block text-sm">{stat.value}</strong><span className="text-[9px] text-muted-foreground">{stat.label}</span></div>)}
+              {selectedSaved.length ? (
+                <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
+                  {selectedSaved.map((profile) => (
+                    <Link
+                      key={profile.id}
+                      to="/messages"
+                      search={{ profileId: profile.id }}
+                      onClick={() => setDrawerOpen(false)}
+                      className="flex w-[72px] shrink-0 flex-col items-center gap-1.5"
+                    >
+                      {profile.avatarUrl ? (
+                        <img
+                          src={profileImageUrl(profile.avatarUrl)}
+                          alt=""
+                          className="size-12 rounded-full object-cover"
+                        />
+                      ) : (
+                        <span className="flex size-12 items-center justify-center rounded-full bg-surface">
+                          <UserRound className="size-5" />
+                        </span>
+                      )}
+                      <span className="w-full truncate text-center text-[10px] font-semibold">
+                        {profile.name}
+                      </span>
+                    </Link>
+                  ))}
                 </div>
-              ) : null}
-              <Link to="/management/inventory" onClick={() => setDrawerOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface">
-                <Boxes className="size-4" /> إدارة المخزون
-              </Link>
-              <Link to="/management/orders" onClick={() => setDrawerOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface">
-                <ShoppingBag className="size-4" /> سجل الطلبيات
-              </Link>
-              <Link to="/support" onClick={() => setDrawerOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface">
+              ) : (
+                <p className="mt-3 rounded-xl bg-surface px-3 py-2.5 text-xs text-muted-foreground">
+                  لا توجد حسابات محفوظة في هذا القسم.
+                </p>
+              )}
+            </section>
+
+            {isOwner ? (
+              <section className="mt-6 space-y-2">
+                <h2 className="mb-2 text-sm font-extrabold">إدارة الورشة</h2>
+                <Link
+                  to="/management"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <BriefcaseBusiness className="size-4" /> إدارة الورشة
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowStats((value) => !value)}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm font-semibold hover:bg-surface"
+                >
+                  <BarChart3 className="size-4" /> الإحصائيات السريعة
+                </button>
+                {showStats ? (
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-surface p-2">
+                    {stats.map((stat) => (
+                      <div key={stat.label} className="text-center">
+                        <strong className="block text-sm">{stat.value}</strong>
+                        <span className="text-[9px] text-muted-foreground">{stat.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <Link
+                  to="/management/inventory"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <Boxes className="size-4" /> إدارة المخزون
+                </Link>
+                <Link
+                  to="/management/orders"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <ShoppingBag className="size-4" /> سجل الطلبيات
+                </Link>
+                <Link
+                  to="/support"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <MessageCircle className="size-4" /> الدعم الفني
+                </Link>
+              </section>
+            ) : (
+              <Link
+                to="/support"
+                onClick={() => setDrawerOpen(false)}
+                className="mt-6 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+              >
                 <MessageCircle className="size-4" /> الدعم الفني
               </Link>
-            </section>
-          ) : (
-            <Link to="/support" onClick={() => setDrawerOpen(false)} className="mt-6 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface">
-              <MessageCircle className="size-4" /> الدعم الفني
-            </Link>
-          )}
+            )}
+          </div>
+          <AccountDrawerActions onClose={() => setDrawerOpen(false)} />
         </SheetContent>
       </Sheet>
       {composerMode ? (
-        <QworxContentComposer mode={composerMode} open onOpenChange={(open) => !open && setComposerMode(null)} />
+        <QworxContentComposer
+          mode={composerMode}
+          open
+          onOpenChange={(open) => !open && setComposerMode(null)}
+        />
       ) : null}
     </header>
   );
