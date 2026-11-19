@@ -76,6 +76,7 @@ function ReelsPage() {
   const [commentsFor, setCommentsFor] = useState<Reel | null>(null);
   const [following, setFollowing] = useState<Record<string, boolean>>({});
   const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [expandedCaptions, setExpandedCaptions] = useState<Record<string, boolean>>({});
   const [demoLiked, setDemoLiked] = useState<Record<string, boolean>>({});
   const [demoShares, setDemoShares] = useState<Record<string, number>>({});
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
@@ -384,7 +385,12 @@ function ReelsPage() {
               />
             </div>
 
-            <div dir="ltr" className="absolute inset-x-0 bottom-[calc(6.7rem+env(safe-area-inset-bottom))] z-10 max-w-[calc(100%-5.5rem)] px-4 sm:mx-auto sm:max-w-md sm:px-0">
+             <div dir="ltr" className="absolute bottom-[calc(6.7rem+env(safe-area-inset-bottom))] left-4 z-10 w-[70vw] max-w-[calc(100vw-5rem)] sm:left-1/2 sm:w-[min(70vw,28rem)] sm:-translate-x-1/2">
+               {reel.isSponsored ? (
+                 <span className="mb-2 inline-flex rounded-full border border-white/20 bg-black/35 px-2.5 py-1 text-[10px] font-extrabold backdrop-blur">
+                   إعلان
+                 </span>
+               ) : null}
               <div className="flex items-center gap-2.5">
                 <ReelAvatar reel={reel} />
                 <div dir={dir} className="min-w-0">
@@ -416,8 +422,32 @@ function ReelsPage() {
                 </button>
               </div>
               {reel.caption ? (
-                <p dir={dir} className="mt-3 line-clamp-2 text-[13px] leading-6 text-white drop-shadow-md">
+                <p
+                  dir={dir}
+                  className={`relative mt-3 max-w-full text-[13px] leading-6 text-white drop-shadow-md ${
+                    expandedCaptions[reel.id] ? "" : "line-clamp-2 pe-16"
+                  }`}
+                >
                   {reel.caption}
+                  {reel.caption.length > 90 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedCaptions((current) => ({
+                          ...current,
+                          [reel.id]: !current[reel.id],
+                        }))
+                      }
+                      aria-expanded={expandedCaptions[reel.id] ?? false}
+                      className={`font-extrabold text-white underline decoration-white/60 underline-offset-2 ${
+                        expandedCaptions[reel.id]
+                          ? "ms-1"
+                          : "absolute inset-inline-end-0 bottom-0 rounded bg-[#201a15]/80 px-1"
+                      }`}
+                    >
+                      {expandedCaptions[reel.id] ? "عرض أقل" : "… المزيد"}
+                    </button>
+                  ) : null}
                 </p>
               ) : null}
               <div className="mt-2 flex items-center gap-2 text-[11px] text-white/80">
@@ -425,23 +455,18 @@ function ReelsPage() {
                   <Music2 className="size-3" />
                 </span>
                 <span className="truncate">صوت أصلي · {reel.authorName}</span>
-                <button
-                  type="button"
-                  onClick={() => setMuted((value) => !value)}
-                  aria-label={muted ? "تشغيل الصوت" : "كتم الصوت"}
-                  data-testid={`button-reel-volume-${reel.id}`}
-                  className="flex size-7 shrink-0 items-center justify-center rounded-full bg-black/30"
-                >
-                  {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-                </button>
               </div>
             </div>
 
-            {reel.isSponsored ? (
-              <span className="absolute start-4 top-20 z-10 rounded-full border border-white/20 bg-black/35 px-2.5 py-1 text-[10px] font-extrabold backdrop-blur">
-                إعلان
-              </span>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => setMuted((value) => !value)}
+              aria-label={muted ? "تشغيل الصوت" : "كتم الصوت"}
+              data-testid={`button-reel-volume-${reel.id}`}
+              className="absolute right-4 top-[calc(4.5rem+env(safe-area-inset-top))] z-10 flex size-10 items-center justify-center rounded-full bg-black/35 text-white shadow-md backdrop-blur-md transition-colors hover:bg-black/55"
+            >
+              {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+            </button>
             <button
               type="button"
               onClick={() => setPlaying((value) => !value)}
