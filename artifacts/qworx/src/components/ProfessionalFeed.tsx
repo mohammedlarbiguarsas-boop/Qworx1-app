@@ -72,10 +72,11 @@ export function FeedComposer() {
       <div className="flex items-center gap-3 bg-background px-4 py-4" data-testid="feed-composer">
         <button
           type="button"
+          dir="rtl"
           aria-label="اكتب منشوراً"
           data-testid="input-feed-composer"
           onClick={() => openComposer("post")}
-          className="flex h-[54px] min-w-0 flex-1 items-center rounded-[20px] border-[3px] border-[#24221e] bg-card px-4 text-start text-sm font-semibold text-[#898176] shadow-[0_3px_0_#24221e] transition-transform active:translate-y-0.5 active:shadow-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806148]"
+          className="flex h-12 min-w-0 flex-1 items-center rounded-2xl border border-border bg-card px-4 text-start text-[13px] font-medium text-[#898176] transition-colors hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806148]"
         >
           شارك عملاً أو فكرة…
         </button>
@@ -86,7 +87,7 @@ export function FeedComposer() {
             aria-label="إضافة صورة أو فيديو"
             data-testid="button-feed-add-media"
             onClick={() => setMenuOpen((value) => !value)}
-            className="flex size-[54px] items-center justify-center rounded-full border-[3px] border-[#24221e] bg-[#f1e8dc] text-[#4f4334] shadow-[0_3px_0_#24221e] transition-transform active:translate-y-0.5 active:shadow-none hover:bg-[#e9ddcd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806148]"
+            className="flex size-12 items-center justify-center rounded-full border border-border bg-surface text-[#4f4334] transition-colors hover:bg-[#e9ddcd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806148]"
           >
             <ImagePlus className="size-5" />
           </button>
