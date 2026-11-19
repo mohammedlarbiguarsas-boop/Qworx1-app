@@ -80,7 +80,7 @@ function JoinWorkshop() {
       setMessage(`تم الانضمام إلى ${workshopName?.name ?? "الورشة"} بنجاح.`);
       window.setTimeout(() => navigate({ to: "/artisan/market" }), 700);
     } catch {
-      setError("رمز الدعوة غير صالح أو منتهي الصلاحية.");
+      setError("تعذر الانضمام. تأكد من استخدام حساب حرفي ورمز QR صالح وغير منتهي.");
     }
   };
 

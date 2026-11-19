@@ -14,3 +14,9 @@ Post authorship belongs to the original publishing identity and profession, not 
 **Why:** The user reported posts being reassigned visually when switching roles, and explicitly requires the original author's identity to remain fixed.
 
 **How to apply:** Treat role switching as a display/account workflow, not as transfer of existing content. Filter personal timelines by original author and publishing profession; do not relabel posts using the viewer's profile.
+
+Daily workshop reservations are calendar-day records, calculated by the server in the Africa/Algiers timezone and assigned atomically when an available task is reserved.
+
+**Why:** A reservation is for a local work day, not a moment in time; server-side dates prevent client timezone differences and simultaneous claims from producing inconsistent bookings.
+
+**How to apply:** Store booking dates as PostgreSQL `DATE` values in `YYYY-MM-DD` form, derive them on the server, and retain the date when the work is completed.

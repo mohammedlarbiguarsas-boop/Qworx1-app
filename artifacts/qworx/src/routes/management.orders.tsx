@@ -17,6 +17,20 @@ function readStages(): StageOverrides {
   }
 }
 
+function formatBookedFor(value?: string | null) {
+  if (!value) return "غير محدد";
+  return new Intl.DateTimeFormat("ar-DZ", {
+    dateStyle: "medium",
+    timeZone: "Africa/Algiers",
+  }).format(new Date(`${value}T12:00:00Z`));
+}
+
+function taskStatusLabel(status: string) {
+  if (status === "completed") return "منجزة ✔";
+  if (status === "inProgress") return "محجوزة";
+  return "معتمدة ومتاحة";
+}
+
 export const Route = createFileRoute("/management/orders")({ component: OrderManagement });
 
 function OrderManagement() {
@@ -82,9 +96,29 @@ function OrderManagement() {
         <section className="mt-5 space-y-2">
           <h2 className="font-bold text-foreground">قطع سوق العمل</h2>
           {state.tasks.map((task) => (
-            <article key={task.id} className="rounded-2xl bg-card p-4 shadow-sm">
-              <div className="flex justify-between gap-2"><strong>{task.title}</strong><span className="text-xs">{task.status === "completed" ? "منجزة ✔" : task.status === "inProgress" ? "قيد الإنجاز" : "متاحة"}</span></div>
-              <p className="mt-1 text-xs text-muted-foreground">{t(stageKey[task.stage as Stage])} · {new Intl.NumberFormat("fr-DZ").format(task.payDzd)} دج</p>
+            <article
+              key={task.id}
+              data-testid={`card-workshop-task-${task.id}`}
+              className="rounded-2xl bg-card p-4 shadow-sm"
+            >
+              <div className="flex justify-between gap-2">
+                <strong>{task.title}</strong>
+                <span data-testid={`status-workshop-task-${task.id}`} className="text-xs">
+                  {taskStatusLabel(task.status)}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t(stageKey[task.stage as Stage])} ·{" "}
+                {new Intl.NumberFormat("fr-DZ").format(task.payDzd)} دج
+              </p>
+              {task.status !== "available" && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {task.status === "inProgress" ? "الحرفي: " : "الحجز كان للحرفي: "}
+                  {state.workerDirectory?.find((worker) => worker.id === task.workerId)?.name ?? "حرفي"}
+                  {" · موعد الحجز: "}
+                  {formatBookedFor(task.bookedFor)}
+                </p>
+              )}
             </article>
           ))}
         </section>

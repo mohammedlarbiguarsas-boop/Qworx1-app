@@ -28,6 +28,7 @@ export type QworxTask = {
   workerId: string | null;
   status: string;
   payDzd: number;
+  bookedFor?: string | null;
   completedAt: string | null;
 };
 

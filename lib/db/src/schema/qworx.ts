@@ -1,5 +1,6 @@
 import {
   boolean,
+  date,
   integer,
   jsonb,
   pgTable,
@@ -62,6 +63,7 @@ export const qworxTasks = pgTable("qworx_tasks", {
   workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "set null" }),
   status: text("status").notNull().default("available"),
   payDzd: integer("pay_dzd").notNull().default(0),
+  bookedFor: date("booked_for", { mode: "string" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   settledAt: timestamp("settled_at", { withTimezone: true }),

@@ -85,7 +85,21 @@ function currentWeekStart() {
   return new Date(Date.UTC(year, month - 1, day - ((weekday + 1) % 7), -1));
 }
 
+function currentAlgiersDate() {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "Africa/Algiers",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = (key: string) => parts.find((part) => part.type === key)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
 async function workshopForOwner(ownerId: string) {
+  const [profile] = await db.select({ role: qworxProfiles.role })
+    .from(qworxProfiles).where(eq(qworxProfiles.id, ownerId));
+  if (profile?.role !== "workshopOwner") return undefined;
   const [workshop] = await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.ownerId, ownerId));
   return workshop;
 }
@@ -237,18 +251,24 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         .from(qworxProfiles).where(eq(qworxProfiles.role, "worker"))
         .orderBy(desc(qworxProfiles.updatedAt)).limit(100)
     : [];
-  const memberships = await db.select().from(qworxMemberships).where(eq(qworxMemberships.workerId, userId));
+  const memberships = profile?.role === "worker"
+    ? await db.select().from(qworxMemberships).where(eq(qworxMemberships.workerId, userId))
+    : [];
   const memberWorkshopIds = memberships.map((item) => item.workshopId);
   const ownTasks = workshop
     ? await db.select().from(qworxTasks).where(eq(qworxTasks.workshopId, workshop.id)).orderBy(desc(qworxTasks.createdAt))
     : [];
-  const availableTasks = memberWorkshopIds.length
+  const availableTasks = profile?.role === "worker" && memberWorkshopIds.length
     ? await db.select().from(qworxTasks).where(and(
         inArray(qworxTasks.workshopId, memberWorkshopIds),
         eq(qworxTasks.status, "available"),
+        isNull(qworxTasks.workerId),
+        isNull(qworxTasks.bookedFor),
       )).orderBy(desc(qworxTasks.createdAt))
     : [];
-  const workerTasks = await db.select().from(qworxTasks).where(eq(qworxTasks.workerId, userId)).orderBy(desc(qworxTasks.createdAt));
+  const workerTasks = profile?.role === "worker"
+    ? await db.select().from(qworxTasks).where(eq(qworxTasks.workerId, userId)).orderBy(desc(qworxTasks.createdAt))
+    : [];
   const relations = workshop
     ? await db.select({ profile: qworxProfiles, membership: qworxMemberships })
         .from(qworxMemberships)
@@ -517,7 +537,16 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "Join code and worker name are required" });
       return;
     }
+    const [existingProfile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (existingProfile && existingProfile.role !== "worker") {
+      res.status(403).json({ error: "A worker profile is required to join a workshop" });
+      return;
+    }
     const joined = await db.transaction(async (tx) => {
+      const [currentProfile] = await tx.select({ role: qworxProfiles.role })
+        .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+      if (currentProfile && currentProfile.role !== "worker") return null;
       const [invite] = await tx.select().from(qworxInvites).where(eq(qworxInvites.token, token));
       if (!invite || invite.expiresAt < new Date() || (invite.usedBy && invite.usedBy !== userId) || (invite.workerId && invite.workerId !== userId)) return null;
       await tx.insert(qworxProfiles).values({ id: userId, role: "worker", name })
@@ -581,7 +610,13 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "Workshop, task title, stage, and non-negative pay are required" });
       return;
     }
-    const [task] = await db.insert(qworxTasks).values({ workshopId: workshop.id, title, stage, payDzd }).returning();
+    const [task] = await db.insert(qworxTasks).values({
+      workshopId: workshop.id,
+      title,
+      stage,
+      payDzd,
+      status: "available",
+    }).returning();
     const members = await db.select({ workerId: qworxMemberships.workerId }).from(qworxMemberships)
       .where(eq(qworxMemberships.workshopId, workshop.id));
     if (members.length) {
@@ -597,14 +632,28 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     result = { task };
   } else if (action === "claimTask") {
     const taskId = text(data.taskId, 50);
+    const [profile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (profile?.role !== "worker") {
+      res.status(403).json({ error: "Worker profile required" });
+      return;
+    }
     const [membership] = await db.select().from(qworxMemberships).innerJoin(qworxTasks, eq(qworxMemberships.workshopId, qworxTasks.workshopId))
       .where(and(eq(qworxMemberships.workerId, userId), eq(qworxTasks.id, taskId)));
     if (!membership) {
       res.status(404).json({ error: "Task or workshop membership not found" });
       return;
     }
-    const [task] = await db.update(qworxTasks).set({ workerId: userId, status: "inProgress" })
-      .where(and(eq(qworxTasks.id, taskId), eq(qworxTasks.status, "available"))).returning();
+    const [task] = await db.update(qworxTasks).set({
+      workerId: userId,
+      status: "inProgress",
+      bookedFor: currentAlgiersDate(),
+    }).where(and(
+      eq(qworxTasks.id, taskId),
+      eq(qworxTasks.status, "available"),
+      isNull(qworxTasks.workerId),
+      isNull(qworxTasks.bookedFor),
+    )).returning();
     if (!task) {
       res.status(409).json({ error: "This task was already taken" });
       return;
@@ -612,6 +661,12 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     result = { task };
   } else if (action === "completeTask") {
     const taskId = text(data.taskId, 50);
+    const [profile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (profile?.role !== "worker") {
+      res.status(403).json({ error: "Worker profile required" });
+      return;
+    }
     const [ownedTask] = await db.select().from(qworxTasks).where(and(
       eq(qworxTasks.id, taskId), eq(qworxTasks.workerId, userId), eq(qworxTasks.status, "inProgress"),
     ));
