@@ -18,6 +18,7 @@ export type QworxProfile = {
   avatarUrl: string;
   coverUrl: string;
   specialties: string[];
+  socialLinks?: Record<string, string>;
 };
 
 export type QworxTask = {

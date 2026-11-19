@@ -75,7 +75,7 @@ export function FeedQuickFilters({
   );
 }
 
-function FeedComposer() {
+export function FeedComposer() {
   const [mode, setMode] = useState<QworxComposerMode>("post");
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

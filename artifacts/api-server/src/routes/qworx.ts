@@ -35,6 +35,28 @@ const objectStorage = new ObjectStorageService();
 const stages = new Set(["carcass", "foam", "upholstery", "assembly", "ready"]);
 const text = (value: unknown, max = 200) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
+const socialLinkKeys = ["facebook", "instagram", "tiktok", "youtube", "website"] as const;
+
+function parseSocialLinks(value: unknown): Record<string, string> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+
+  const input = value as Record<string, unknown>;
+  const links: Record<string, string> = {};
+  for (const key of socialLinkKeys) {
+    const link = input[key];
+    if (link === undefined || link === null || link === "") continue;
+    if (typeof link !== "string" || link.length > 500) return null;
+
+    try {
+      const parsed = new URL(link.trim());
+      if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+      links[key] = parsed.toString();
+    } catch {
+      return null;
+    }
+  }
+  return links;
+}
 
 router.get("/qworx/notifications", async (req, res): Promise<void> => {
   const userId = getAuth(req).userId;
@@ -416,8 +438,15 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     const name = text(data.name, 100);
     const phone = text(data.phone, 40);
+    const socialLinks = data.socialLinks === undefined
+      ? profile.socialLinks
+      : parseSocialLinks(data.socialLinks);
     if (!name) {
       res.status(400).json({ error: "Name is required" });
+      return;
+    }
+    if (!socialLinks) {
+      res.status(400).json({ error: "Social links must be valid HTTPS URLs" });
       return;
     }
     const [saved] = await db.update(qworxProfiles).set({
@@ -427,6 +456,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       phone,
       avatarUrl: text(data.avatarUrl, 500),
       coverUrl: text(data.coverUrl, 500),
+      socialLinks,
       updatedAt: new Date(),
     }).where(eq(qworxProfiles.id, userId)).returning();
     if (profile.role === "workshopOwner") {
