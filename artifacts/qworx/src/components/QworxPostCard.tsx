@@ -5,7 +5,6 @@ import {
   Heart,
   MessageCircle,
   MoreHorizontal,
-  Phone,
   Pencil,
   Play,
   Share2,
@@ -119,6 +118,7 @@ export function QworxPostCard({
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const [localError, setLocalError] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const owner = currentUserId === post.workerId;
@@ -135,7 +135,10 @@ export function QworxPostCard({
   };
   const words = post.caption.trim().split(/\s+/).filter(Boolean);
   const captionIsLong = words.length > 34;
+  const canExpand = captionIsLong;
   const visibleCaption = expanded || !captionIsLong ? post.caption : `${words.slice(0, 34).join(" ")}…`;
+  const postUrl = () =>
+    new URL(`${import.meta.env.BASE_URL}post-comments/${post.id}`, window.location.origin).toString();
   const share = async () => {
     setLocalError("");
     try {
@@ -144,6 +147,16 @@ export function QworxPostCard({
       setLocalError("تعذرت مشاركة المنشور. حاول مرة أخرى.");
     }
   };
+  const copyPostLink = async () => {
+    try {
+      await navigator.clipboard.writeText(postUrl());
+      setMenuOpen(false);
+    } catch {
+      setLocalError("تعذر نسخ رابط المنشور.");
+    }
+  };
+
+  if (hidden) return null;
 
   const chooseImage = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
@@ -226,8 +239,8 @@ export function QworxPostCard({
             {new Date(post.createdAt).toLocaleString()}
           </time>
         </div>
-        {owner ? (
-          <div className="relative shrink-0">
+        <div className="flex shrink-0 items-center gap-1">
+          <div className="relative">
             <button
               type="button"
               aria-label="خيارات المنشور"
@@ -242,43 +255,57 @@ export function QworxPostCard({
               <div
                 role="menu"
                 data-testid={`menu-post-owner-${post.id}`}
-                className="absolute end-0 top-10 z-20 w-48 border border-border bg-card py-1 shadow-lg"
+                className="absolute end-0 top-10 z-20 w-48 rounded-xl border border-border bg-card py-1 shadow-lg"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  data-testid={`button-edit-post-image-${post.id}`}
-                  onClick={() => imageInput.current?.click()}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface disabled:opacity-50"
-                >
-                  <Pencil className="size-4" /> تعديل الصورة
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid={`button-edit-post-${post.id}`}
-                  onClick={() => {
-                    setCaption(post.caption);
-                    setEditing(true);
-                    setMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
-                >
-                  <Pencil className="size-4" /> تعديل المنشور
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid={`button-delete-post-${post.id}`}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDelete(post.id, "all");
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold text-destructive hover:bg-destructive/10"
-                >
-                  <Trash2 className="size-4" /> حذف المنشور بالكامل
-                </button>
+                {owner ? (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      data-testid={`button-edit-post-image-${post.id}`}
+                      onClick={() => imageInput.current?.click()}
+                      className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface disabled:opacity-50"
+                    >
+                      <Pencil className="size-4" /> تعديل الصورة
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid={`button-edit-post-${post.id}`}
+                      onClick={() => {
+                        setCaption(post.caption);
+                        setEditing(true);
+                        setMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+                    >
+                      <Pencil className="size-4" /> تعديل المنشور
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid={`button-delete-post-${post.id}`}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onDelete(post.id, "all");
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2.5 text-start text-xs font-semibold text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="size-4" /> حذف المنشور بالكامل
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid={`button-copy-post-link-${post.id}`}
+                    onClick={() => void copyPostLink()}
+                    className="w-full px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+                  >
+                    نسخ رابط المنشور
+                  </button>
+                )}
               </div>
             ) : null}
             <input
@@ -290,7 +317,16 @@ export function QworxPostCard({
               onChange={(event) => void chooseImage(event)}
             />
           </div>
-        ) : null}
+          <button
+            type="button"
+            aria-label="إخفاء المنشور"
+            data-testid={`button-hide-post-${post.id}`}
+            onClick={() => setHidden(true)}
+            className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-surface"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
       </header>
 
       {editing ? (
@@ -331,12 +367,18 @@ export function QworxPostCard({
         <div className="px-4 pb-3 pt-1">
           <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#39372f]" data-testid={`text-post-caption-${post.id}`}>
             {visibleCaption}
+            {canExpand ? (
+              <button
+                type="button"
+                onClick={() => setExpanded((value) => !value)}
+                aria-expanded={expanded}
+                data-testid={`button-expand-post-caption-${post.id}`}
+                className="inline px-1 font-bold text-[#806148] hover:underline"
+              >
+                {expanded ? "عرض أقل" : "المزيد"}
+              </button>
+            ) : null}
           </p>
-          {captionIsLong ? (
-            <button type="button" onClick={() => setExpanded((value) => !value)} data-testid={`button-expand-post-caption-${post.id}`} className="mt-1 text-xs font-extrabold text-[#806148] hover:underline">
-              {expanded ? "عرض أقل" : "عرض المزيد"}
-            </button>
-          ) : null}
         </div>
       ) : null}
 
@@ -370,7 +412,7 @@ export function QworxPostCard({
             onClick={() => setLightboxOpen(true)}
             data-testid={`button-post-media-${post.id}`}
             aria-label={`عرض صورة منشور ${post.authorName}`}
-            className="block w-full bg-[#f3eee7] text-start"
+            className="block w-full text-start"
           >
             <img
               src={profileImageUrl(post.mediaUrl)}
@@ -392,52 +434,37 @@ export function QworxPostCard({
         </p>
       ) : null}
 
-      <div className="flex items-center justify-between border-t border-[#eee6dc] px-3 py-2 text-[11px] text-[#81786d]" data-testid={`post-totals-${post.id}`}>
+      <div className="flex items-center justify-between px-4 py-2 text-[11px] text-[#81786d]" data-testid={`post-totals-${post.id}`}>
         <span>{post.likeCount} إعجاب</span>
-        <span>{post.comments.length} تعليق</span>
-        <span>{post.shareCount} مشاركة</span>
+        <span className="flex items-center gap-3">
+          <span>{post.comments.length} تعليق</span>
+          <span>{post.shareCount} مشاركة</span>
+        </span>
       </div>
-      <div className="flex flex-wrap items-center gap-1 border-t border-[#eee6dc] px-3 py-2">
+      <div className="mx-4 border-t border-[#eee6dc]" />
+      <div className="grid grid-cols-3 px-2 py-1">
         <button
           type="button"
           aria-pressed={post.likedByMe}
           disabled={busy}
           data-testid={`button-like-post-${post.id}`}
           onClick={() => onLike(post.id)}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition-colors active:scale-[0.98] ${
+          className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition-colors active:scale-[0.98] ${
             post.likedByMe
-              ? "bg-[#f7e6e2] text-[#ad5144]"
+              ? "text-[#ad5144]"
               : "text-[#71685d] hover:bg-[#f5f0e9]"
           }`}
         >
           <Heart className={`size-4 ${post.likedByMe ? "fill-current" : ""}`} />
-          إعجاب · {post.likeCount}
+          إعجاب
         </button>
-        <button type="button" onClick={() => setCommentsOpen(true)} aria-haspopup="dialog" data-testid={`button-comments-post-${post.id}`} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9]">
+        <button type="button" onClick={() => setCommentsOpen(true)} aria-haspopup="dialog" data-testid={`button-comments-post-${post.id}`} className="flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9]">
           <MessageCircle className="size-4" />
-          تعليق · {post.comments.length}
+          تعليق
         </button>
-        <button type="button" onClick={() => void share()} disabled={busy} data-testid={`button-share-post-${post.id}`} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9] disabled:opacity-50">
+        <button type="button" onClick={() => void share()} disabled={busy} data-testid={`button-share-post-${post.id}`} className="flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9] disabled:opacity-50">
           <Share2 className="size-4" /> مشاركة
         </button>
-        {post.authorPhone && !owner ? (
-          <>
-            <a
-              href={`tel:${post.authorPhone.replace(/\s/g, "")}`}
-              data-testid={`link-call-post-author-${post.id}`}
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold text-foreground hover:bg-surface"
-            >
-              <Phone className="size-3.5" /> اتصال
-            </a>
-            <a
-              href={`sms:${post.authorPhone.replace(/\s/g, "")}`}
-              data-testid={`link-message-post-author-${post.id}`}
-              className="rounded-full px-3 py-2 text-xs font-bold text-foreground hover:bg-surface"
-            >
-              مراسلة
-            </a>
-          </>
-        ) : null}
       </div>
       {commentsOpen ? <QworxCommentsSheet post={post} open onOpenChange={setCommentsOpen} /> : null}
       {lightboxOpen && post.mediaUrl ? (

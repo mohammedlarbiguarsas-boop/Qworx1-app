@@ -1,21 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  BadgeCheck,
-  Bookmark,
-  Box,
-  Briefcase,
-  Eye,
-  Factory,
+  Heart,
   ImagePlus,
+  MessageCircle,
   MapPin,
-  Pin,
+  MoreHorizontal,
   Play,
   Share2,
-  Sofa,
-  Truck,
-  User,
   Video,
+  X,
 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
@@ -24,28 +18,15 @@ import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { PostMediaLightbox } from "@/components/PostMediaLightbox";
 import { QworxContentComposer, type QworxComposerMode } from "@/components/QworxContentComposer";
 import {
-  contextAction,
-  contextActionKey,
   feedPosts,
   roleKey,
-  type ContextAction,
   type FeedPost,
 } from "@/lib/feed";
 import { feedPriority, useProfession } from "@/lib/profession";
 import {
   supplierPostsAsFeedPosts,
-  useSupplierFavorites,
   useSupplierPosts,
 } from "@/lib/supplier-local";
-
-const contextIcon: Record<ContextAction, typeof Box> = {
-  requestMaterials: Box,
-  contactHire: Briefcase,
-  requestTransport: Truck,
-  visitWorkshop: Factory,
-  viewProducts: Sofa,
-};
-const SAVED_POSTS_KEY = "qworx.saved.posts.v1";
 export type FeedFilter = "all" | "workshops" | "partnerships" | "materials";
 
 export function FeedQuickFilters({
@@ -143,67 +124,58 @@ export function FeedComposer() {
   );
 }
 
-export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsPost?: boolean }) {
-  const { t, formatDate, locale } = useI18n();
+export function PostCard({ post }: { post: FeedPost; saveAsPost?: boolean }) {
+  const { t, formatDate } = useI18n();
   const navigate = useNavigate();
-  const [savedLocally, setSavedLocally] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [liked, setLiked] = useState(false);
-  const { isFavorite, toggleFavorite, ready: favoritesReady } = useSupplierFavorites();
-  const images = post.images.length ? post.images : [post.image];
-  const saved = saveAsPost ? savedLocally : post.role === "supplier" ? isFavorite(post.profileId) : savedLocally;
-  useEffect(() => {
-    if (!saveAsPost) return;
-    try {
-      const ids = JSON.parse(localStorage.getItem(SAVED_POSTS_KEY) ?? "[]") as string[];
-      setSavedLocally(ids.includes(post.id));
-    } catch {
-      setSavedLocally(false);
-    }
-  }, [post.id, saveAsPost]);
-  const toggleSaved = () => {
-    if (saveAsPost) {
-      const nextSaved = !savedLocally;
-      setSavedLocally(nextSaved);
-      try {
-        const ids = JSON.parse(localStorage.getItem(SAVED_POSTS_KEY) ?? "[]") as string[];
-        const nextIds = nextSaved ? [...new Set([...ids, post.id])] : ids.filter((id) => id !== post.id);
-        localStorage.setItem(SAVED_POSTS_KEY, JSON.stringify(nextIds));
-      } catch {
-        // Keep the button responsive for this session if browser storage is unavailable.
-      }
-    }
-    else if (post.role === "supplier") toggleFavorite(post.profileId);
-    else setSavedLocally((value) => !value);
-  };
-
-  const ContextIcon = contextIcon[contextAction[post.role]];
-  const savesCount = post.saves + (saved ? 1 : 0);
+  const [shareCount, setShareCount] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const validImages = post.images.filter(Boolean);
+  const images = validImages.length ? validImages : [post.image];
   const caption = post.captionText ?? t(post.captionKey);
   const captionWords = caption.trim().split(/\s+/).filter(Boolean);
   const captionIsLong = captionWords.length > 34;
+  const canExpand = captionIsLong;
   const visibleCaption = expanded || !captionIsLong ? caption : `${captionWords.slice(0, 34).join(" ")}…`;
   const publishedDate = post.publishedAt ? new Date(post.publishedAt) : null;
   const timeLabel =
     publishedDate && !Number.isNaN(publishedDate.getTime())
       ? t("supplier.publishedOn", { date: formatDate(publishedDate) })
       : t(post.timeKey, { count: post.timeCount });
+  const postUrl = () =>
+    new URL(`${import.meta.env.BASE_URL}posts/${post.id}`, window.location.origin).toString();
 
-  const share = () => {
-    if (typeof navigator !== "undefined" && navigator.share) {
-      void navigator
-        .share({ title: post.author, text: post.captionText ?? t(post.captionKey) })
-        .catch(() => {});
+  const share = async () => {
+    if (navigator.share) {
+      await navigator.share({ title: post.author, text: caption, url: postUrl() });
+      setShareCount((count) => count + 1);
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(postUrl());
+      setShareCount((count) => count + 1);
     }
   };
+
+  const copyLink = async () => {
+    try {
+      if (navigator.clipboard) await navigator.clipboard.writeText(postUrl());
+    } catch {
+      // Keep the feed usable if clipboard access is denied.
+    } finally {
+      setMenuOpen(false);
+    }
+  };
+
+  if (hidden) return null;
 
   return (
     <article
       data-testid={`card-catalog-post-${post.id}`}
       className="w-full overflow-hidden border-b border-border bg-card"
     >
-      <div className="flex items-start gap-3 px-4 pt-4">
+      <header className="flex items-center gap-3 px-4 py-3">
         <Link
           to="/suppliers/$supplierId"
           params={{ supplierId: post.profileId }}
@@ -219,24 +191,13 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
           />
         </Link>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <Link
-              to="/suppliers/$supplierId"
-              params={{ supplierId: post.profileId }}
-              className="truncate text-[14.5px] font-bold text-foreground"
-            >
-              {post.author}
-            </Link>
-            {post.verified ? (
-              <BadgeCheck
-                aria-label={t("supplier.verified")}
-                className="size-[15px] shrink-0 text-primary"
-              />
-            ) : null}
-          </div>
-          <p className="mt-0.5 truncate text-[12px] font-medium text-muted-foreground">
-            {t(roleKey[post.role])}
-          </p>
+          <Link
+            to="/suppliers/$supplierId"
+            params={{ supplierId: post.profileId }}
+            className="block truncate text-sm font-bold text-foreground"
+          >
+            {post.author}
+          </Link>
           <p className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-muted-foreground">
             <MapPin className="size-3 shrink-0" />
             {post.location}
@@ -244,33 +205,73 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
             {timeLabel}
           </p>
         </div>
-        {post.isDemo ? (
-          <span className="shrink-0 rounded-full bg-surface px-2 py-1 text-[10px] font-semibold text-muted-foreground">
-            {t("supplier.demoDataBadge")}
-          </span>
-        ) : null}
-        {post.promo ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[10.5px] font-semibold text-muted-foreground">
-            <Pin className="size-3" />
-            {t(post.promo === "sponsored" ? "feed.sponsored" : "feed.featured")}
-          </span>
-        ) : null}
-      </div>
-
-      <div className="px-4 pt-3">
-        <p className="text-[13.5px] leading-relaxed text-secondary-foreground">
-          {visibleCaption}
-          {expanded ? <span className="block pt-2">{post.descriptionText ?? t(post.descriptionKey)}</span> : null}
-        </p>
-        {captionIsLong || post.descriptionText || post.descriptionKey ? (
+        <div className="flex shrink-0 items-center gap-1">
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="خيارات المنشور"
+              aria-expanded={menuOpen}
+              data-testid={`button-catalog-post-menu-${post.id}`}
+              onClick={() => setMenuOpen((open) => !open)}
+              className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-surface"
+            >
+              <MoreHorizontal className="size-5" />
+            </button>
+            {menuOpen ? (
+              <div
+                role="menu"
+                className="absolute end-0 top-10 z-20 w-44 rounded-xl border border-border bg-card py-1 shadow-lg"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void copyLink()}
+                  className="w-full px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+                >
+                  نسخ رابط المنشور
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => setHidden(true)}
+                  className="w-full px-3 py-2.5 text-start text-xs font-semibold hover:bg-surface"
+                >
+                  إخفاء المنشور
+                </button>
+              </div>
+            ) : null}
+          </div>
           <button
             type="button"
-            onClick={() => setExpanded((value) => !value)}
-            data-testid={`button-expand-catalog-post-${post.id}`}
-            className="mt-1 text-[12.5px] font-semibold text-muted-foreground"
+            aria-label="إخفاء المنشور"
+            data-testid={`button-hide-catalog-post-${post.id}`}
+            onClick={() => setHidden(true)}
+            className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-surface"
           >
-            {t(expanded ? "feed.less" : "feed.more")}
+            <X className="size-4" />
           </button>
+        </div>
+      </header>
+
+      <div className="px-4 pb-3 pt-1">
+        <p className="text-[13.5px] leading-relaxed text-secondary-foreground">
+          {visibleCaption}
+          {canExpand ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((value) => !value)}
+              aria-expanded={expanded}
+              data-testid={`button-expand-catalog-post-${post.id}`}
+              className="inline px-1 font-semibold text-muted-foreground"
+            >
+              {expanded ? "عرض أقل" : "المزيد"}
+            </button>
+          ) : null}
+        </p>
+        {expanded && (post.descriptionText || post.descriptionKey) ? (
+          <p className="pt-2 text-[13.5px] leading-relaxed text-secondary-foreground">
+            {post.descriptionText ?? t(post.descriptionKey)}
+          </p>
         ) : null}
       </div>
 
@@ -280,7 +281,7 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
           search={{ postId: post.id }}
           data-testid={`link-catalog-post-reel-${post.id}`}
           aria-label={`مشاهدة فيديو ${post.author} في Reels`}
-          className="relative mt-3 block w-full transition-opacity active:opacity-90"
+          className="relative block w-full transition-opacity active:opacity-90"
         >
           <img
             src={post.image}
@@ -300,9 +301,7 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         </Link>
       ) : (
         <div
-          className={`mt-3 grid w-full gap-1 bg-[#f3eee7] ${
-            images.length === 1 ? "grid-cols-1" : "grid-cols-2"
-          }`}
+          className={images.length === 1 ? "w-full" : "grid w-full grid-cols-2 gap-[2px] bg-card"}
           data-testid={`grid-catalog-post-media-${post.id}`}
         >
           {images.slice(0, 4).map((src, index) => (
@@ -312,8 +311,12 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
               onClick={() => setLightboxIndex(index)}
               aria-label={`عرض الصورة ${index + 1} من ${images.length}`}
               data-testid={`button-catalog-post-image-${post.id}-${index}`}
-              className={`relative block w-full overflow-hidden bg-[#f3eee7] ${
-                images.length === 1 ? "max-h-[78vh]" : "aspect-square"
+              className={`relative block w-full overflow-hidden ${
+                images.length === 1
+                  ? ""
+                  : images.length === 3 && index === 0
+                    ? "col-span-2 aspect-video"
+                    : "aspect-square"
               }`}
             >
               <img
@@ -322,8 +325,8 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
                 loading="lazy"
                 className={
                   images.length === 1
-                    ? "block h-auto max-h-[78vh] w-full object-contain"
-                    : "h-full w-full object-contain"
+                    ? "block h-auto w-full object-contain"
+                    : "h-full w-full object-cover"
                 }
                 data-testid={`img-catalog-post-${post.id}-${index}`}
               />
@@ -337,106 +340,48 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
         </div>
       )}
 
-      {post.supplierProduct ? (
-        <Link
-          to="/posts/$postId"
-          params={{ postId: post.id }}
-          data-testid={`link-feed-product-${post.id}`}
-          className="mx-4 mt-3 flex items-center gap-3 rounded-2xl border border-border p-2.5"
-        >
-          <img
-            src={post.supplierProduct.image}
-            alt=""
-            className="size-14 shrink-0 rounded-xl object-cover"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[12.5px] font-bold text-foreground">
-              {post.supplierProduct.name ??
-                (post.supplierProduct.nameKey
-                  ? t(post.supplierProduct.nameKey)
-                  : t("supplier.productDetails"))}
-            </p>
-            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-              {post.supplierProduct.price !== undefined && !post.supplierProduct.priceHidden
-                ? `${new Intl.NumberFormat(locale).format(post.supplierProduct.price)} ${t("supplier.currency")}${post.supplierProduct.priceUnit ? ` / ${post.supplierProduct.priceUnit}` : ""}`
-                : t("supplier.contactForPrice")}
-            </p>
-          </div>
-          <span className="shrink-0 text-[11px] font-bold text-primary">
-            {t("supplier.viewProduct")}
-          </span>
-        </Link>
-      ) : null}
-
-      <div className="flex items-center gap-3 px-4 pt-3 text-[11.5px] font-medium text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
-          <Eye className="size-[13px]" />
-          {t("feed.views", { count: post.views })}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Bookmark className="size-[13px]" />
-          {t("feed.saves", { count: savesCount })}
+      <div
+        className="flex items-center justify-between px-4 py-2 text-[11.5px] font-medium text-muted-foreground"
+        data-testid={`post-totals-${post.id}`}
+      >
+        <span>{Number(liked)} إعجاب</span>
+        <span className="flex items-center gap-3">
+          <span>{post.comments.length} تعليق</span>
+          <span>{shareCount} مشاركة</span>
         </span>
       </div>
-
-      <div className="flex flex-wrap items-center gap-2 px-3 pb-4 pt-3">
+      <div className="mx-4 border-t border-border" />
+      <div className="grid grid-cols-3 px-2 py-1">
         <button
           type="button"
-          onClick={toggleSaved}
-          disabled={!saveAsPost && post.role === "supplier" && !favoritesReady}
-          aria-pressed={saved}
-          data-testid={`button-save-feed-post-${post.id}`}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition-colors duration-200 active:scale-[0.98] ${
-            saved ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"
+          onClick={() => setLiked((value) => !value)}
+          aria-pressed={liked}
+          data-testid={`button-like-feed-post-${post.id}`}
+          className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[12px] font-semibold ${
+            liked ? "text-[#ad5144]" : "text-secondary-foreground hover:bg-surface"
           }`}
         >
-          <Bookmark className={`size-[15px] ${saved ? "fill-current" : ""}`} />
-          {t(saveAsPost
-            ? saved ? "feed.action.postSaved" : "feed.action.savePost"
-            : saved
-              ? post.role === "supplier" ? "supplier.saved" : "feed.action.saved"
-              : post.role === "supplier" ? "supplier.save" : "feed.action.save")}
+          <Heart className={`size-4 ${liked ? "fill-current" : ""}`} />
+          إعجاب
         </button>
-
         <button
           type="button"
-          onClick={share}
-          data-testid={`button-share-feed-post-${post.id}`}
-          className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-2 text-[12.5px] font-semibold text-secondary-foreground active:scale-[0.98]"
+          onClick={() => void navigate({ to: "/posts/$postId", params: { postId: post.id } })}
+          data-testid={`button-comment-feed-post-${post.id}`}
+          className="flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[12px] font-semibold text-secondary-foreground hover:bg-surface"
         >
-          <Share2 className="size-[15px]" />
-          {t("feed.action.share")}
+          <MessageCircle className="size-4" />
+          تعليق
         </button>
-
-        <Link
-          to="/suppliers/$supplierId"
-          params={{ supplierId: post.profileId }}
-          data-testid={`link-view-feed-profile-${post.id}`}
-          className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-2 text-[12.5px] font-semibold text-secondary-foreground active:scale-[0.98]"
+        <button
+          type="button"
+          onClick={() => void share().catch(() => undefined)}
+          data-testid={`button-share-feed-post-${post.id}`}
+          className="flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[12px] font-semibold text-secondary-foreground hover:bg-surface"
         >
-          <User className="size-[15px]" />
-          {t("feed.action.viewProfile")}
-        </Link>
-
-        {post.role === "supplier" ? (
-          <a
-            href={`tel:${post.phone.replace(/\s/g, "")}`}
-            data-testid={`link-contact-feed-post-${post.id}`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
-          >
-            <ContextIcon className="size-[15px]" />
-            {t("supplier.contact")}
-          </a>
-        ) : post.phone ? (
-          <a
-            href={`tel:${post.phone.replace(/\s/g, "")}`}
-            data-testid={`link-contact-feed-post-${post.id}`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-[12.5px] font-semibold text-background active:scale-[0.98]"
-          >
-            <ContextIcon className="size-[15px]" />
-            {t(contextActionKey[contextAction[post.role]])}
-          </a>
-        ) : null}
+          <Share2 className="size-4" />
+          مشاركة
+        </button>
       </div>
       {lightboxIndex !== null ? (
         <PostMediaLightbox
@@ -446,15 +391,15 @@ export function PostCard({ post, saveAsPost = false }: { post: FeedPost; saveAsP
           authorAvatarUrl={post.avatar}
           authorDetails={`${t(roleKey[post.role])} · ${post.location}`}
           dateLabel={timeLabel}
-          likeCount={liked ? 1 : 0}
+          likeCount={Number(liked)}
           commentCount={post.comments.length}
-          shareCount={0}
+          shareCount={shareCount}
           likedByMe={liked}
           onLike={() => setLiked((value) => !value)}
           onComment={() => {
             void navigate({ to: "/posts/$postId", params: { postId: post.id } });
           }}
-          onShare={share}
+          onShare={() => void share().catch(() => undefined)}
           onClose={() => setLightboxIndex(null)}
         />
       ) : null}
