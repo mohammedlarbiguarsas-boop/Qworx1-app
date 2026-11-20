@@ -1448,8 +1448,14 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const [request] = await db.insert(qworxSupportRequests).values({ userId, body }).returning();
     result = { request };
   } else if (action === "markNotificationsRead") {
-    await db.update(qworxNotifications).set({ readAt: new Date() })
-      .where(and(eq(qworxNotifications.userId, userId), isNull(qworxNotifications.readAt)));
+    const notificationId = text(data.notificationId, 80);
+    await db.update(qworxNotifications)
+      .set({ readAt: new Date() })
+      .where(and(
+        eq(qworxNotifications.userId, userId),
+        isNull(qworxNotifications.readAt),
+        ...(notificationId ? [eq(qworxNotifications.id, notificationId)] : []),
+      ));
     result = { markedRead: true };
   }
 

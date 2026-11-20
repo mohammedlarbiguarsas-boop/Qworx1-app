@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Pencil,
   Send,
+  Share2,
   Trash2,
   X,
 } from "lucide-react";
