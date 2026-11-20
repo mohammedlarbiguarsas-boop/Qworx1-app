@@ -23,7 +23,8 @@ export const HealthCheckResponse = zod.object({
 export const GetQworxStateQueryParams = zod.object({
   "profileId": zod.coerce.string().optional(),
   "authorRole": zod.coerce.string().optional(),
-  "postId": zod.coerce.string().optional()
+  "postId": zod.coerce.string().optional(),
+  "includeFinance": zod.coerce.boolean().optional()
 })
 
 export const GetQworxStateResponse = zod.record(zod.string(), zod.unknown())
@@ -33,7 +34,7 @@ export const GetQworxStateResponse = zod.record(zod.string(), zod.unknown())
  * @summary Perform one validated Qworx workflow action
  */
 export const QworxActionBody = zod.object({
-  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'updatePost', 'deletePost', 'togglePostLike', 'addPostComment', 'editPostComment', 'deletePostComment', 'togglePostCommentLike', 'recordPostShare', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'broadcastSupplierOffer', 'toggleSavedProfile', 'toggleProfileFollow', 'publishStory', 'deleteStory', 'setStoryPrivacy', 'recordStoryView', 'reportStory', 'createSupportRequest']),
+  "action": zod.enum(['saveProfile', 'editProfile', 'createWorkshop', 'createInvite', 'joinWorkshop', 'apply', 'createTask', 'claimTask', 'completeTask', 'reviewWorker', 'publishPost', 'updatePost', 'deletePost', 'togglePostLike', 'addPostComment', 'editPostComment', 'deletePostComment', 'togglePostCommentLike', 'recordPostShare', 'settlePayroll', 'markNotificationsRead', 'addInventoryItem', 'adjustInventory', 'createPurchaseOrder', 'updatePurchaseOrderStatus', 'publishSupplierOffer', 'adjustSupplierOffer', 'createSupplierDebt', 'settleSupplierDebt', 'createWorkshopDebt', 'addWorkshopDebtPayment', 'createWorkshopSale', 'createWorkshopMoneyMovement', 'broadcastSupplierOffer', 'toggleSavedProfile', 'toggleProfileFollow', 'publishStory', 'deleteStory', 'setStoryPrivacy', 'recordStoryView', 'reportStory', 'createSupportRequest']),
   "data": zod.record(zod.string(), zod.unknown())
 })
 

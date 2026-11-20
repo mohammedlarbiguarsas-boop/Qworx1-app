@@ -1,5 +1,5 @@
 import { getAuth } from "@clerk/express";
-import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { Router, type IRouter } from "express";
 import {
@@ -27,6 +27,9 @@ import {
   qworxStoryReports,
   qworxStoryViews,
   qworxSupportRequests,
+  qworxWorkshopDebts,
+  qworxWorkshopMoneyMovements,
+  qworxWorkshopSales,
 } from "@workspace/db";
 import { QworxActionBody, QworxActionResponse, GetQworxStateResponse } from "@workspace/api-zod";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
@@ -36,6 +39,7 @@ const objectStorage = new ObjectStorageService();
 const stages = new Set(["carcass", "foam", "upholstery", "assembly", "ready"]);
 const text = (value: unknown, max = 200) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
+const debtReminderChecks = new Map<string, number>();
 const socialLinkKeys = ["facebook", "instagram", "tiktok", "youtube", "website"] as const;
 
 function parseSocialLinks(value: unknown): Record<string, string> | null {
@@ -65,6 +69,7 @@ router.get("/qworx/notifications", async (req, res): Promise<void> => {
     res.status(401).json({ error: "Sign in required" });
     return;
   }
+  await queueDebtDueNotifications(userId);
   const notifications = await db.select().from(qworxNotifications)
     .where(eq(qworxNotifications.userId, userId))
     .orderBy(desc(qworxNotifications.createdAt)).limit(30);
@@ -97,12 +102,125 @@ function currentAlgiersDate() {
   return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
+function addDateOnlyDays(value: string, days: number) {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function isDateOnly(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function isValidMoney(value: number, allowZero = false) {
+  return Number.isFinite(value) && value <= 9_999_999_999.99 &&
+    (allowZero ? value >= 0 : value > 0) &&
+    Math.abs(Number(value.toFixed(2)) - value) < 0.000001;
+}
+
 async function workshopForOwner(ownerId: string) {
   const [profile] = await db.select({ role: qworxProfiles.role })
     .from(qworxProfiles).where(eq(qworxProfiles.id, ownerId));
   if (profile?.role !== "workshopOwner") return undefined;
   const [workshop] = await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.ownerId, ownerId));
   return workshop;
+}
+
+async function queueDebtDueNotifications(userId: string) {
+  const now = Date.now();
+  if (now - (debtReminderChecks.get(userId) ?? 0) < 30_000) return;
+  debtReminderChecks.set(userId, now);
+
+  const workshop = await workshopForOwner(userId);
+  if (!workshop) return;
+  const today = currentAlgiersDate();
+  const reminderThrough = addDateOnlyDays(today, 3);
+  const dueDebts = await db.select().from(qworxWorkshopDebts).where(and(
+    eq(qworxWorkshopDebts.workshopId, workshop.id),
+    lte(qworxWorkshopDebts.dueDate, reminderThrough),
+    or(
+      isNull(qworxWorkshopDebts.lastReminderDate),
+      ne(qworxWorkshopDebts.lastReminderDate, today),
+    ),
+    sql`${qworxWorkshopDebts.amount} > ${qworxWorkshopDebts.paidAmount}`,
+  )).orderBy(asc(qworxWorkshopDebts.dueDate)).limit(100);
+
+  for (const debt of dueDebts) {
+    if (debt.lastReminderDate === today) continue;
+    await db.transaction(async (tx) => {
+      const [claimedDebt] = await tx.update(qworxWorkshopDebts)
+        .set({ lastReminderDate: today })
+        .where(and(
+          eq(qworxWorkshopDebts.id, debt.id),
+          or(
+            isNull(qworxWorkshopDebts.lastReminderDate),
+            ne(qworxWorkshopDebts.lastReminderDate, today),
+          ),
+          sql`${qworxWorkshopDebts.amount} > ${qworxWorkshopDebts.paidAmount}`,
+        ))
+        .returning();
+      if (!claimedDebt) return;
+
+      const remaining = Number(claimedDebt.amount) - Number(claimedDebt.paidAmount);
+      const dueText = claimedDebt.dueDate < today
+        ? `كان موعد خلاص ${claimedDebt.counterpartyName} في ${claimedDebt.dueDate}`
+        : claimedDebt.dueDate === today
+          ? `موعد خلاص ${claimedDebt.counterpartyName} اليوم`
+          : `اقترب موعد خلاص ${claimedDebt.counterpartyName} في ${claimedDebt.dueDate}`;
+      await tx.insert(qworxNotifications).values({
+        userId,
+        actorName: workshop.name,
+        kind: "debt_due",
+        title: "تذكير بموعد خلاص",
+        body: `${dueText} · المتبقي ${remaining.toFixed(2)} دج`,
+        href: "/management/finance",
+      });
+    });
+  }
+}
+
+async function workshopFinanceState(workshopId: string) {
+  const [debts, sales, movements, totals, debtTotals] = await Promise.all([
+    db.select().from(qworxWorkshopDebts)
+      .where(eq(qworxWorkshopDebts.workshopId, workshopId))
+      .orderBy(asc(qworxWorkshopDebts.dueDate)).limit(100),
+    db.select().from(qworxWorkshopSales)
+      .where(eq(qworxWorkshopSales.workshopId, workshopId))
+      .orderBy(desc(qworxWorkshopSales.saleDate), desc(qworxWorkshopSales.createdAt)).limit(100),
+    db.select().from(qworxWorkshopMoneyMovements)
+      .where(eq(qworxWorkshopMoneyMovements.workshopId, workshopId))
+      .orderBy(desc(qworxWorkshopMoneyMovements.movementDate), desc(qworxWorkshopMoneyMovements.createdAt))
+      .limit(100),
+    db.select({
+      income: sql<string>`coalesce(sum(case when ${qworxWorkshopMoneyMovements.kind} = 'income' then ${qworxWorkshopMoneyMovements.amount} else 0 end), 0)::text`,
+      expenses: sql<string>`coalesce(sum(case when ${qworxWorkshopMoneyMovements.kind} = 'expense' then ${qworxWorkshopMoneyMovements.amount} else 0 end), 0)::text`,
+    }).from(qworxWorkshopMoneyMovements)
+      .where(eq(qworxWorkshopMoneyMovements.workshopId, workshopId)),
+    db.select({
+      payable: sql<string>`coalesce(sum(case when ${qworxWorkshopDebts.direction} = 'payable' then ${qworxWorkshopDebts.amount} - ${qworxWorkshopDebts.paidAmount} else 0 end), 0)::text`,
+      receivable: sql<string>`coalesce(sum(case when ${qworxWorkshopDebts.direction} = 'receivable' then ${qworxWorkshopDebts.amount} - ${qworxWorkshopDebts.paidAmount} else 0 end), 0)::text`,
+    }).from(qworxWorkshopDebts)
+      .where(and(
+        eq(qworxWorkshopDebts.workshopId, workshopId),
+        sql`${qworxWorkshopDebts.amount} > ${qworxWorkshopDebts.paidAmount}`,
+      )),
+  ]);
+  const totalIncome = Number(totals[0]?.income ?? 0);
+  const totalExpenses = Number(totals[0]?.expenses ?? 0);
+  return {
+    workshopDebts: debts,
+    workshopSales: sales,
+    moneyMovements: movements,
+    financeSummary: {
+      totalIncome: totalIncome.toFixed(2),
+      totalExpenses: totalExpenses.toFixed(2),
+      balance: (totalIncome - totalExpenses).toFixed(2),
+      outstandingPayable: Number(debtTotals[0]?.payable ?? 0).toFixed(2),
+      outstandingReceivable: Number(debtTotals[0]?.receivable ?? 0).toFixed(2),
+    },
+  };
 }
 
 async function deleteStoredObjectIfPresent(objectPath: string | null | undefined) {
@@ -200,6 +318,35 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   const userId = getAuth(req).userId;
   if (!userId) {
     res.status(401).json({ error: "Sign in required" });
+    return;
+  }
+
+  if (req.query.includeFinance === "true") {
+    const [owner] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (owner?.role !== "workshopOwner") {
+      res.status(403).json({ error: "Workshop owner access required" });
+      return;
+    }
+    const [financeWorkshop] = await db.select({
+      id: qworxWorkshops.id,
+      name: qworxWorkshops.name,
+    }).from(qworxWorkshops).where(eq(qworxWorkshops.ownerId, userId));
+    const financeData = financeWorkshop
+      ? await workshopFinanceState(financeWorkshop.id)
+      : {
+          workshopDebts: [],
+          workshopSales: [],
+          moneyMovements: [],
+          financeSummary: {
+            totalIncome: "0.00",
+            totalExpenses: "0.00",
+            balance: "0.00",
+            outstandingPayable: "0.00",
+            outstandingReceivable: "0.00",
+          },
+        };
+    res.json({ workshop: financeWorkshop ?? null, ...financeData });
     return;
   }
 
@@ -1024,14 +1171,172 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(404).json({ error: "Workshop member not found" });
       return;
     }
-    const settled = await db.update(qworxTasks).set({ settledAt: new Date() }).where(and(
-      eq(qworxTasks.workshopId, workshop.id),
-      eq(qworxTasks.workerId, workerId),
-      eq(qworxTasks.status, "completed"),
-      gte(qworxTasks.completedAt, currentWeekStart()),
-      isNull(qworxTasks.settledAt),
-    )).returning({ payDzd: qworxTasks.payDzd });
-    result = { settledCount: settled.length, totalDzd: settled.reduce((sum, task) => sum + task.payDzd, 0) };
+    result = await db.transaction(async (tx) => {
+      const settled = await tx.update(qworxTasks).set({ settledAt: new Date() }).where(and(
+        eq(qworxTasks.workshopId, workshop.id),
+        eq(qworxTasks.workerId, workerId),
+        eq(qworxTasks.status, "completed"),
+        gte(qworxTasks.completedAt, currentWeekStart()),
+        isNull(qworxTasks.settledAt),
+      )).returning({ payDzd: qworxTasks.payDzd });
+      const totalDzd = settled.reduce((sum, task) => sum + task.payDzd, 0);
+      if (totalDzd > 0) {
+        await tx.insert(qworxWorkshopMoneyMovements).values({
+          workshopId: workshop.id,
+          kind: "expense",
+          amount: totalDzd.toFixed(2),
+          reason: "تسوية أجور أسبوعية",
+          movementDate: currentAlgiersDate(),
+          sourceType: "payroll",
+        });
+      }
+      return { settledCount: settled.length, totalDzd };
+    });
+  } else if (action === "createWorkshopDebt") {
+    const workshop = await workshopForOwner(userId);
+    const counterpartyName = text(data.counterpartyName, 120);
+    const counterpartyType = text(data.counterpartyType, 20);
+    const direction = text(data.direction, 20);
+    const amount = Number(data.amount);
+    const paidAmount = Number(data.paidAmount ?? 0);
+    const dueDate = data.dueDate;
+    const note = text(data.note, 250);
+    if (!workshop || !counterpartyName ||
+      !["supplier", "customer", "worker"].includes(counterpartyType) ||
+      !["payable", "receivable"].includes(direction) ||
+      !isValidMoney(amount) || !isValidMoney(paidAmount, true) || paidAmount > amount ||
+      !isDateOnly(dueDate)) {
+      res.status(400).json({ error: "Valid workshop debt details are required" });
+      return;
+    }
+    const debt = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(qworxWorkshopDebts).values({
+        workshopId: workshop.id,
+        counterpartyName,
+        counterpartyType,
+        direction,
+        amount: amount.toFixed(2),
+        paidAmount: paidAmount.toFixed(2),
+        dueDate,
+        note,
+      }).returning();
+      if (paidAmount > 0) {
+        await tx.insert(qworxWorkshopMoneyMovements).values({
+          workshopId: workshop.id,
+          kind: direction === "receivable" ? "income" : "expense",
+          amount: paidAmount.toFixed(2),
+          reason: `دفعة أولى من حساب ${counterpartyName}`,
+          movementDate: currentAlgiersDate(),
+          sourceType: "debt_initial",
+          sourceId: created.id,
+        });
+      }
+      return created;
+    });
+    result = { debt };
+  } else if (action === "addWorkshopDebtPayment") {
+    const workshop = await workshopForOwner(userId);
+    const debtId = text(data.debtId, 50);
+    const amount = Number(data.amount);
+    if (!workshop || !debtId || !isValidMoney(amount)) {
+      res.status(400).json({ error: "Valid workshop debt payment is required" });
+      return;
+    }
+    const payment = await db.transaction(async (tx) => {
+      const [debt] = await tx.select().from(qworxWorkshopDebts).where(and(
+        eq(qworxWorkshopDebts.id, debtId),
+        eq(qworxWorkshopDebts.workshopId, workshop.id),
+      )).for("update");
+      if (!debt) return null;
+      const remaining = Number(debt.amount) - Number(debt.paidAmount);
+      if (amount > remaining) return null;
+      const paidAmount = Number(debt.paidAmount) + amount;
+      const [updated] = await tx.update(qworxWorkshopDebts).set({
+        paidAmount: paidAmount.toFixed(2),
+      }).where(eq(qworxWorkshopDebts.id, debt.id)).returning();
+      await tx.insert(qworxWorkshopMoneyMovements).values({
+        workshopId: workshop.id,
+        kind: debt.direction === "receivable" ? "income" : "expense",
+        amount: amount.toFixed(2),
+        reason: `دفعة دين · ${debt.counterpartyName}`,
+        movementDate: currentAlgiersDate(),
+        sourceType: "debt_payment",
+        sourceId: debt.id,
+      });
+      return { debt: updated, paymentAmount: amount.toFixed(2) };
+    });
+    if (!payment) {
+      res.status(400).json({ error: "Debt not found or payment exceeds the remaining balance" });
+      return;
+    }
+    result = payment;
+  } else if (action === "createWorkshopSale") {
+    const workshop = await workshopForOwner(userId);
+    const buyerName = text(data.buyerName, 120);
+    const productType = text(data.productType, 120);
+    const totalAmount = Number(data.totalAmount);
+    const paymentStatus = text(data.paymentStatus, 20);
+    const paidAmount = paymentStatus === "paid"
+      ? totalAmount
+      : paymentStatus === "deposit"
+        ? Number(data.paidAmount)
+        : 0;
+    const saleDate = text(data.saleDate, 10) || currentAlgiersDate();
+    const note = text(data.note, 250);
+    if (!workshop || !buyerName || !productType || !isValidMoney(totalAmount) ||
+      !["paid", "deposit", "credit"].includes(paymentStatus) ||
+      !isValidMoney(paidAmount, true) || paidAmount > totalAmount ||
+      (paymentStatus === "deposit" && (paidAmount <= 0 || paidAmount >= totalAmount)) ||
+      (paymentStatus === "credit" && paidAmount !== 0) ||
+      !isDateOnly(saleDate)) {
+      res.status(400).json({ error: "Valid workshop sale details are required" });
+      return;
+    }
+    const sale = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(qworxWorkshopSales).values({
+        workshopId: workshop.id,
+        buyerName,
+        productType,
+        totalAmount: totalAmount.toFixed(2),
+        paidAmount: paidAmount.toFixed(2),
+        paymentStatus,
+        saleDate,
+        note,
+      }).returning();
+      if (paidAmount > 0) {
+        await tx.insert(qworxWorkshopMoneyMovements).values({
+          workshopId: workshop.id,
+          kind: "income",
+          amount: paidAmount.toFixed(2),
+          reason: `مبيعات · ${productType} · ${buyerName}`,
+          movementDate: saleDate,
+          sourceType: "sale_payment",
+          sourceId: created.id,
+        });
+      }
+      return created;
+    });
+    result = { sale };
+  } else if (action === "createWorkshopMoneyMovement") {
+    const workshop = await workshopForOwner(userId);
+    const kind = text(data.kind, 20);
+    const amount = Number(data.amount);
+    const reason = text(data.reason, 200);
+    const movementDate = text(data.movementDate, 10) || currentAlgiersDate();
+    if (!workshop || !["income", "expense"].includes(kind) ||
+      !isValidMoney(amount) || !reason || !isDateOnly(movementDate)) {
+      res.status(400).json({ error: "Valid workshop money movement details are required" });
+      return;
+    }
+    const [movement] = await db.insert(qworxWorkshopMoneyMovements).values({
+      workshopId: workshop.id,
+      kind,
+      amount: amount.toFixed(2),
+      reason,
+      movementDate,
+      sourceType: "manual",
+    }).returning();
+    result = { movement };
   } else if (action === "addInventoryItem") {
     const workshop = await workshopForOwner(userId);
     const name = text(data.name, 100);

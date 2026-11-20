@@ -20,3 +20,4 @@
 export * from "./qworx";
 export * from "./qworx-inventory";
 export * from "./qworx-social";
+export * from "./qworx-finance";

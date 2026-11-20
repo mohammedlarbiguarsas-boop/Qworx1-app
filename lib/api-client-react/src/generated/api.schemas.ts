@@ -42,6 +42,10 @@ export const QworxActionAction = {
   adjustSupplierOffer: 'adjustSupplierOffer',
   createSupplierDebt: 'createSupplierDebt',
   settleSupplierDebt: 'settleSupplierDebt',
+  createWorkshopDebt: 'createWorkshopDebt',
+  addWorkshopDebtPayment: 'addWorkshopDebtPayment',
+  createWorkshopSale: 'createWorkshopSale',
+  createWorkshopMoneyMovement: 'createWorkshopMoneyMovement',
   broadcastSupplierOffer: 'broadcastSupplierOffer',
   toggleSavedProfile: 'toggleSavedProfile',
   toggleProfileFollow: 'toggleProfileFollow',
@@ -164,5 +168,6 @@ export type GetQworxStateParams = {
 profileId?: string;
 authorRole?: string;
 postId?: string;
+includeFinance?: boolean;
 };
 

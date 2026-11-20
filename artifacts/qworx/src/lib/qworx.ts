@@ -62,6 +62,53 @@ export type QworxSupplierDebt = {
   createdAt: string;
 };
 
+export type QworxWorkshopDebt = {
+  id: string;
+  workshopId: string;
+  counterpartyName: string;
+  counterpartyType: "supplier" | "customer" | "worker";
+  direction: "payable" | "receivable";
+  amount: string;
+  paidAmount: string;
+  dueDate: string;
+  lastReminderDate: string | null;
+  note: string;
+  createdAt: string;
+};
+
+export type QworxWorkshopSale = {
+  id: string;
+  workshopId: string;
+  buyerName: string;
+  productType: string;
+  totalAmount: string;
+  paidAmount: string;
+  paymentStatus: "paid" | "deposit" | "credit";
+  saleDate: string;
+  note: string;
+  createdAt: string;
+};
+
+export type QworxWorkshopMoneyMovement = {
+  id: string;
+  workshopId: string;
+  kind: "income" | "expense";
+  amount: string;
+  reason: string;
+  movementDate: string;
+  sourceType: string;
+  sourceId: string | null;
+  createdAt: string;
+};
+
+export type QworxFinanceSummary = {
+  totalIncome: string;
+  totalExpenses: string;
+  balance: string;
+  outstandingPayable: string;
+  outstandingReceivable: string;
+};
+
 export type QworxPurchaseOrder = {
   id: string;
   supplierName: string;
@@ -163,6 +210,10 @@ export type QworxState = {
   inventoryMovements?: QworxInventoryMovement[];
   supplierOffers?: QworxSupplierOffer[];
   supplierDebts?: QworxSupplierDebt[];
+  workshopDebts?: QworxWorkshopDebt[];
+  workshopSales?: QworxWorkshopSale[];
+  moneyMovements?: QworxWorkshopMoneyMovement[];
+  financeSummary?: QworxFinanceSummary;
   workshopDirectory?: Array<{ id: string; name: string }>;
   supplierDirectory?: Array<{
     id: string;
@@ -211,15 +262,19 @@ export function useQworxNotifications() {
   return { ...query, notifications: query.data?.notifications ?? [], action };
 }
 
-export function useQworxState(profileId?: string, options?: { authorRole?: string; postId?: string }) {
+export function useQworxState(
+  profileId?: string,
+  options?: { authorRole?: string; postId?: string; includeFinance?: boolean },
+) {
   const { isLoaded, isSignedIn, user } = useUser();
   const queryClient = useQueryClient();
-  const params = profileId || options ? { ...(profileId ? { profileId } : {}), ...options } : undefined;
+  const params =
+    profileId || options ? { ...(profileId ? { profileId } : {}), ...options } : undefined;
   const query = useGetQworxState(params, {
     query: {
       enabled: isLoaded && !!isSignedIn,
       queryKey: [...getGetQworxStateQueryKey(params), user?.id],
-      refetchInterval: 4_000,
+      refetchInterval: options?.includeFinance ? 30_000 : 4_000,
     },
   });
   const action = useQworxAction({

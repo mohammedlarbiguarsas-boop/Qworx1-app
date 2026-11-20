@@ -30,6 +30,7 @@ import { Route as ArtisanProfileRouteImport } from './routes/artisan.profile'
 import { Route as ArtisanSpecialtyRouteImport } from './routes/artisan.specialty'
 import { Route as ArtisanWorkRouteImport } from './routes/artisan.work'
 import { Route as ManagementIndexRouteImport } from './routes/management.index'
+import { Route as ManagementFinanceRouteImport } from './routes/management.finance'
 import { Route as ManagementInventoryRouteImport } from './routes/management.inventory'
 import { Route as ManagementOrdersRouteImport } from './routes/management.orders'
 import { Route as ManagementWorkersRouteImport } from './routes/management.workers'
@@ -150,6 +151,11 @@ const ManagementIndexRoute = ManagementIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ManagementRoute,
 } as any)
+const ManagementFinanceRoute = ManagementFinanceRouteImport.update({
+  id: '/finance',
+  path: '/finance',
+  getParentRoute: () => ManagementRoute,
+} as any)
 const ManagementInventoryRoute = ManagementInventoryRouteImport.update({
   id: '/inventory',
   path: '/inventory',
@@ -245,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
+  '/management/finance': typeof ManagementFinanceRoute
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/orders': typeof ManagementOrdersRoute
   '/management/workers': typeof ManagementWorkersRoute
@@ -279,6 +286,7 @@ export interface FileRoutesByTo {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
+  '/management/finance': typeof ManagementFinanceRoute
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/orders': typeof ManagementOrdersRoute
   '/management/workers': typeof ManagementWorkersRoute
@@ -316,6 +324,7 @@ export interface FileRoutesById {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
+  '/management/finance': typeof ManagementFinanceRoute
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/orders': typeof ManagementOrdersRoute
   '/management/workers': typeof ManagementWorkersRoute
@@ -355,6 +364,7 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
+    | '/management/finance'
     | '/management/inventory'
     | '/management/orders'
     | '/management/workers'
@@ -389,6 +399,7 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
+    | '/management/finance'
     | '/management/inventory'
     | '/management/orders'
     | '/management/workers'
@@ -425,6 +436,7 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
+    | '/management/finance'
     | '/management/inventory'
     | '/management/orders'
     | '/management/workers'
@@ -613,6 +625,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ManagementIndexRouteImport
       parentRoute: typeof ManagementRoute
     }
+    '/management/finance': {
+      id: '/management/finance'
+      path: '/finance'
+      fullPath: '/management/finance'
+      preLoaderRoute: typeof ManagementFinanceRouteImport
+      parentRoute: typeof ManagementRoute
+    }
     '/management/inventory': {
       id: '/management/inventory'
       path: '/inventory'
@@ -774,6 +793,7 @@ const ArtisanRouteWithChildren =
   ArtisanRoute._addFileChildren(ArtisanRouteChildren)
 
 interface ManagementRouteChildren {
+  ManagementFinanceRoute: typeof ManagementFinanceRoute
   ManagementInventoryRoute: typeof ManagementInventoryRoute
   ManagementOrdersRoute: typeof ManagementOrdersRoute
   ManagementWorkersRoute: typeof ManagementWorkersRoute
@@ -781,6 +801,7 @@ interface ManagementRouteChildren {
 }
 
 const ManagementRouteChildren: ManagementRouteChildren = {
+  ManagementFinanceRoute: ManagementFinanceRoute,
   ManagementInventoryRoute: ManagementInventoryRoute,
   ManagementOrdersRoute: ManagementOrdersRoute,
   ManagementWorkersRoute: ManagementWorkersRoute,

@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   Bell,
+  Clock3,
   Check,
   CheckCheck,
   ClipboardList,
@@ -53,11 +54,13 @@ const activityStyles = {
   inventory: { icon: Package, tone: "bg-orange-100 text-orange-800", label: "مواد" },
   delivery: { icon: Truck, tone: "bg-sky-100 text-sky-800", label: "نقل" },
   people: { icon: UsersRound, tone: "bg-blue-100 text-blue-800", label: "فريق" },
+  reminder: { icon: Clock3, tone: "bg-rose-100 text-rose-800", label: "تذكير" },
   default: { icon: Sparkles, tone: "bg-slate-100 text-slate-700", label: "تحديث" },
 } satisfies Record<string, ActivityStyle>;
 
 function activityFor(kind: string): ActivityStyle {
   const value = kind.toLowerCase();
+  if (value.includes("debt") || value.includes("reminder")) return activityStyles.reminder;
   if (value.includes("message") || value.includes("conversation")) return activityStyles.message;
   if (value.includes("order") || value.includes("purchase")) return activityStyles.order;
   if (value.includes("task") || value.includes("work") || value.includes("application")) {
@@ -301,7 +304,10 @@ function NotificationsPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+        <p
+          role="alert"
+          className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800"
+        >
           {error}
         </p>
       ) : null}
