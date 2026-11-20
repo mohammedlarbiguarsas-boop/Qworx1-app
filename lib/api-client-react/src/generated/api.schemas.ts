@@ -49,6 +49,8 @@ export const QworxActionAction = {
   saveWorkshopModel: 'saveWorkshopModel',
   deleteWorkshopModel: 'deleteWorkshopModel',
   saveWorkshopMaterialCost: 'saveWorkshopMaterialCost',
+  saveSupplierProduct: 'saveSupplierProduct',
+  deleteSupplierProduct: 'deleteSupplierProduct',
   broadcastSupplierOffer: 'broadcastSupplierOffer',
   toggleSavedProfile: 'toggleSavedProfile',
   toggleProfileFollow: 'toggleProfileFollow',

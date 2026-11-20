@@ -2,5 +2,6 @@
 type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
 export const modules: ModuleMap = {
   "./components/mockups/qworx-profile/Current.tsx": () => import("../components/mockups/qworx-profile/Current.tsx"),
+  "./components/mockups/qworx-profile/DetailsRefresh.tsx": () => import("../components/mockups/qworx-profile/DetailsRefresh.tsx"),
   "./components/mockups/qworx-profile/Refresh.tsx": () => import("../components/mockups/qworx-profile/Refresh.tsx")
 };

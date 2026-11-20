@@ -5,7 +5,14 @@ import { useI18n } from "@/lib/i18n";
 import { useQworxNotifications, useQworxState } from "@/lib/qworx";
 import { useScrollVisibility } from "@/hooks/useScrollVisibility";
 
-type NavPath = "/" | "/artisan" | "/marketplace" | "/artisan/market" | "/profile" | "/artisan/profile" | "/reels";
+type NavPath =
+  | "/"
+  | "/artisan"
+  | "/marketplace"
+  | "/artisan/market"
+  | "/profile"
+  | "/artisan/profile"
+  | "/reels";
 type NavItem = {
   id: "home" | "marketplace" | "reels" | "notifications" | "profile";
   to: NavPath | "/notifications";
@@ -30,6 +37,7 @@ export function QworxBottomNav({
   const { state } = useQworxState();
   const visible = useScrollVisibility();
   const isOwner = state?.profile?.role === "workshopOwner";
+  const isSupplier = state?.profile?.role === "supplier";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const items: NavItem[] = [
     { id: "home", to: homeTo, icon: House, label: t("nav.home") },
@@ -50,7 +58,16 @@ export function QworxBottomNav({
           <button
             key={id}
             type="button"
-            onClick={() => void navigate({ to })}
+            onClick={() => {
+              if (id === "profile" && isSupplier && state?.profile?.id) {
+                void navigate({
+                  to: "/suppliers/$supplierId",
+                  params: { supplierId: state.profile.id },
+                });
+                return;
+              }
+              void navigate({ to });
+            }}
             aria-label={label}
             aria-current={active === id ? "page" : undefined}
             data-testid={`link-qworx-nav-${id}`}
@@ -58,7 +75,9 @@ export function QworxBottomNav({
               active === id ? "text-foreground" : "text-muted-foreground"
             }`}
           >
-            <span className={`relative flex size-6 items-center justify-center rounded-lg ${active === id ? "bg-foreground text-background" : ""}`}>
+            <span
+              className={`relative flex size-6 items-center justify-center rounded-lg ${active === id ? "bg-foreground text-background" : ""}`}
+            >
               <Icon className="size-4" />
               {id === "notifications" && unreadCount > 0 ? (
                 <span className="absolute -end-2 -top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-4 text-white">

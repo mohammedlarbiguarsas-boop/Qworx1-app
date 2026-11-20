@@ -12,13 +12,15 @@ import {
   type Material,
 } from "@/lib/suppliers";
 import {
+  clearSavedSupplierProducts,
+  readSavedSupplierProducts,
   saveSupplierPosts,
-  saveSupplierProducts,
   type SupplierPost,
 } from "@/lib/supplier-local";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
+import { profileImageUrl } from "@/components/ProfileEditor";
 
 type ProductDraft = {
   name: string;
@@ -60,31 +62,38 @@ function materialCategory(material: Material, t: (key: never) => string) {
 
 function offerCategory(category: string) {
   const value = category.toLowerCase();
-  return /fabric|cloth|leather|قماش|جلد/.test(value) ? "fabric" :
-    /foam|اسفنج|إسفنج/.test(value) ? "foam" :
-    /wood|خشب/.test(value) ? "wood" : "accessories";
+  return /fabric|cloth|leather|قماش|جلد/.test(value)
+    ? "fabric"
+    : /foam|اسفنج|إسفنج/.test(value)
+      ? "foam"
+      : /wood|خشب/.test(value)
+        ? "wood"
+        : "accessories";
 }
 
 function offerUnit(unit: string) {
   const value = unit.toLowerCase();
-  return /meter|metre|متر|\/m/.test(value) ? "meter" :
-    /board|لوح/.test(value) ? "board" :
-    /box|علبة/.test(value) ? "box" :
-    /kg|كغ|كيلو/.test(value) ? "kg" : "piece";
+  return /meter|metre|متر|\/m/.test(value)
+    ? "meter"
+    : /board|لوح/.test(value)
+      ? "board"
+      : /box|علبة/.test(value)
+        ? "box"
+        : /kg|كغ|كيلو/.test(value)
+          ? "kg"
+          : "piece";
 }
 
 export function SupplierManagementPanel({
   business,
   products,
   posts,
-  onProductsChange,
   onPostsChange,
   onClose,
 }: {
-  business: BusinessProfile;
+  business: Pick<BusinessProfile, "id">;
   products: Material[];
   posts: SupplierPost[];
-  onProductsChange: (products: Material[]) => void;
   onPostsChange: (posts: SupplierPost[]) => void;
   onClose: () => void;
 }) {
@@ -97,6 +106,7 @@ export function SupplierManagementPanel({
   const [postImages, setPostImages] = useState<string[]>([]);
   const [postImageFile, setPostImageFile] = useState<File | null>(null);
   const legacyMigrationStarted = useRef(false);
+  const legacyProductMigrationStarted = useRef(false);
   const [mediaError, setMediaError] = useState("");
   const [storageError, setStorageError] = useState("");
   const [notice, setNotice] = useState("");
@@ -134,17 +144,34 @@ export function SupplierManagementPanel({
         const progressKey = `${marker}.progress`;
         const migrated = new Set<string>(JSON.parse(localStorage.getItem(progressKey) ?? "[]"));
         for (const post of posts) {
-          const images = post.images.filter((image) => image.startsWith("data:image/"));
+          const images = post.images;
           for (const [index, image] of images.entries()) {
             const migrationId = `${post.id}:${index}`;
             if (migrated.has(migrationId)) continue;
-            const blob = await (await fetch(image)).blob();
-            const file = new File([blob], `legacy-${index + 1}.jpg`, { type: blob.type || "image/jpeg" });
-            const upload = await requestUploadUrl.mutateAsync({ data: { name: file.name, size: file.size, contentType: file.type } });
-            const response = await fetch(upload.uploadURL, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
-            if (!response.ok) throw new Error("Legacy image upload failed");
+            let mediaUrl = image;
+            if (!mediaUrl.startsWith("/objects/")) {
+              const blob = await (await fetch(image)).blob();
+              const file = new File([blob], `legacy-${index + 1}.jpg`, {
+                type: blob.type || "image/jpeg",
+              });
+              const upload = await requestUploadUrl.mutateAsync({
+                data: { name: file.name, size: file.size, contentType: file.type },
+              });
+              const response = await fetch(upload.uploadURL, {
+                method: "PUT",
+                headers: { "Content-Type": file.type },
+                body: file,
+              });
+              if (!response.ok) throw new Error("Legacy image upload failed");
+              mediaUrl = upload.objectPath;
+            }
             const suffix = images.length > 1 ? ` (${index + 1}/${images.length})` : "";
-            await cloudAction.mutateAsync({ data: { action: "publishPost", data: { caption: `${post.text}${suffix}`, mediaUrl: upload.objectPath } } });
+            await cloudAction.mutateAsync({
+              data: {
+                action: "publishPost",
+                data: { caption: `${post.text}${suffix}`, mediaUrl, mediaType: "photo" },
+              },
+            });
             migrated.add(migrationId);
             localStorage.setItem(progressKey, JSON.stringify([...migrated]));
           }
@@ -158,18 +185,107 @@ export function SupplierManagementPanel({
       }
     })();
   }, [business.id, posts, requestUploadUrl, cloudAction, onPostsChange]);
+  useEffect(() => {
+    if (legacyProductMigrationStarted.current) return;
+    legacyProductMigrationStarted.current = true;
+    const legacyProducts = readSavedSupplierProducts(business.id);
+    if (!legacyProducts.length) return;
+    const progressKey = `qworx.shared-product-migration.v1.${business.id}.progress`;
+    void (async () => {
+      try {
+        const completed = new Set<string>(
+          JSON.parse(localStorage.getItem(progressKey) ?? "[]") as string[],
+        );
+        for (const product of legacyProducts) {
+          if (completed.has(product.id)) continue;
+          const duplicate = products.some(
+            (saved) =>
+              materialName(saved, t as (key: never) => string)
+                .trim()
+                .toLowerCase() ===
+                materialName(product, t as (key: never) => string)
+                  .trim()
+                  .toLowerCase() &&
+              materialCategory(saved, t as (key: never) => string)
+                .trim()
+                .toLowerCase() ===
+                materialCategory(product, t as (key: never) => string)
+                  .trim()
+                  .toLowerCase() &&
+              (saved.description ?? "").trim() === (product.description ?? "").trim() &&
+              (saved.details ?? "").trim() === (product.details ?? "").trim() &&
+              (saved.price ?? null) === (product.price ?? null) &&
+              (saved.priceUnit ?? "") === (product.priceUnit ?? "") &&
+              Boolean(saved.priceHidden) === Boolean(product.priceHidden) &&
+              saved.availability === product.availability &&
+              (!product.image.startsWith("/objects/") || saved.image === product.image),
+          );
+          if (!duplicate) {
+            let mediaUrl = product.image;
+            if (!mediaUrl.startsWith("/objects/")) {
+              const blob = await (await fetch(mediaUrl)).blob();
+              const file = new File([blob], `legacy-product-${product.id}.jpg`, {
+                type: blob.type || "image/jpeg",
+              });
+              const upload = await requestUploadUrl.mutateAsync({
+                data: { name: file.name, size: file.size, contentType: file.type },
+              });
+              const response = await fetch(upload.uploadURL, {
+                method: "PUT",
+                headers: { "Content-Type": file.type },
+                body: file,
+              });
+              if (!response.ok) throw new Error("Legacy product image upload failed");
+              mediaUrl = upload.objectPath;
+            }
+            await cloudAction.mutateAsync({
+              data: {
+                action: "saveSupplierProduct",
+                data: {
+                  name: materialName(product, t as (key: never) => string),
+                  category: materialCategory(product, t as (key: never) => string),
+                  mediaUrl,
+                  description: product.description ?? "",
+                  details: product.details ?? "",
+                  unitPrice: product.price ?? null,
+                  priceUnit: product.priceUnit ?? "",
+                  priceHidden: product.priceHidden ?? false,
+                  availability: product.availability,
+                },
+              },
+            });
+          }
+          completed.add(product.id);
+          localStorage.setItem(progressKey, JSON.stringify([...completed]));
+        }
+        if (legacyProducts.every((product) => completed.has(product.id))) {
+          if (clearSavedSupplierProducts(business.id)) localStorage.removeItem(progressKey);
+          setNotice("تم نقل المنتجات المحفوظة سابقاً إلى المتجر السحابي.");
+        }
+      } catch {
+        setMediaError(
+          "تعذر نقل بعض المنتجات القديمة. بقيت محفوظة على هذا الجهاز ويمكن إعادة المحاولة.",
+        );
+      }
+    })();
+  }, [business.id, cloudAction, products, requestUploadUrl, t]);
   const publishOffer = async (product: Material) => {
     if (product.priceHidden || typeof product.price !== "number") {
       setStorageError("أظهر السعر للتمكن من نشر العرض للموردين.");
       return;
     }
     try {
-      await action.mutateAsync({ data: { action: "publishSupplierOffer", data: {
-        materialName: materialName(product, t as (key: never) => string),
-        category: offerCategory(materialCategory(product, t as (key: never) => string)),
-        unit: offerUnit(product.priceUnit ?? ""),
-        unitPrice: product.price,
-      } } });
+      await action.mutateAsync({
+        data: {
+          action: "publishSupplierOffer",
+          data: {
+            materialName: materialName(product, t as (key: never) => string),
+            category: offerCategory(materialCategory(product, t as (key: never) => string)),
+            unit: offerUnit(product.priceUnit ?? ""),
+            unitPrice: product.price,
+          },
+        },
+      });
       setNotice("تم نشر العرض في سوق الموردين.");
       setStorageError("");
     } catch {
@@ -236,9 +352,18 @@ export function SupplierManagementPanel({
       return;
     }
     try {
-      setProductImage(await readImage(file));
+      const upload = await requestUploadUrl.mutateAsync({
+        data: { name: file.name, size: file.size, contentType: file.type },
+      });
+      const response = await fetch(upload.uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!response.ok) throw new Error("Upload failed");
+      setProductImage(upload.objectPath);
     } catch {
-      setMediaError(t("supplier.imageReadError"));
+      setMediaError("تعذر رفع صورة المنتج إلى التخزين السحابي.");
     }
   };
 
@@ -252,54 +377,81 @@ export function SupplierManagementPanel({
       setMediaError(t("supplier.invalidPrice"));
       return;
     }
-    const product: Material = {
-      id: editingId ?? `product-${Date.now()}`,
-      name: values.name.trim(),
-      category: values.category.trim(),
-      image: productImage,
-      availability: values.availability,
-      description: values.description.trim(),
-      details: values.details.trim(),
-      ...(price !== undefined ? { price } : {}),
-      priceUnit: values.priceUnit.trim(),
-      priceHidden: values.priceHidden,
-    };
-    const next = editingId
-      ? products.map((item) => (item.id === editingId ? product : item))
-      : [product, ...products];
-    const result = saveSupplierProducts(business.id, next);
-    if (result !== "saved") {
-      setStorageError(t(result === "limit" ? "supplier.storageLimitError" : "supplier.storageError"));
+    try {
+      await cloudAction.mutateAsync({
+        data: {
+          action: "saveSupplierProduct",
+          data: {
+            ...(editingId ? { productId: editingId } : {}),
+            name: values.name.trim(),
+            category: values.category.trim(),
+            mediaUrl: productImage,
+            description: values.description.trim(),
+            details: values.details.trim(),
+            unitPrice: price ?? null,
+            priceUnit: values.priceUnit.trim(),
+            priceHidden: values.priceHidden,
+            availability: values.availability,
+          },
+        },
+      });
+    } catch {
+      setStorageError("تعذر حفظ تفاصيل المنتج في السحابة.");
       return;
     }
     const existingOffer = supplierOffers.find((offer) => offer.materialName === values.name.trim());
     if (price !== undefined) {
       try {
         if (existingOffer) {
-          await cloudAction.mutateAsync({ data: { action: "adjustSupplierOffer", data: {
-            offerId: existingOffer.id, unitPrice: price,
-          } } });
+          await cloudAction.mutateAsync({
+            data: {
+              action: "adjustSupplierOffer",
+              data: {
+                offerId: existingOffer.id,
+                unitPrice: price,
+              },
+            },
+          });
         } else {
-          await cloudAction.mutateAsync({ data: { action: "publishSupplierOffer", data: {
-            materialName: values.name.trim(),
-            category: offerCategory(values.category.trim()),
-            unit: offerUnit(values.priceUnit.trim()),
-            unitPrice: price,
-          } } });
+          await cloudAction.mutateAsync({
+            data: {
+              action: "publishSupplierOffer",
+              data: {
+                materialName: values.name.trim(),
+                category: offerCategory(values.category.trim()),
+                unit: offerUnit(values.priceUnit.trim()),
+                unitPrice: price,
+              },
+            },
+          });
         }
       } catch {
         setStorageError("تعذر مزامنة السعر مع السوق السحابي.");
         return;
       }
     }
-    onProductsChange(next);
     setNotice(t(editingId ? "supplier.productUpdated" : "supplier.productSaved"));
     resetProductForm();
   });
 
+  const deleteProduct = async (productId: string) => {
+    if (!window.confirm("هل تريد حذف هذا المنتج من المتجر؟")) return;
+    try {
+      await cloudAction.mutateAsync({
+        data: { action: "deleteSupplierProduct", data: { productId } },
+      });
+      setNotice("تم حذف المنتج من المتجر.");
+      setStorageError("");
+    } catch {
+      setStorageError("تعذر حذف المنتج.");
+    }
+  };
+
   const adjustStock = async (offerId: string, quantityDelta: number) => {
     try {
-      await cloudAction.mutateAsync({ data: { action: "adjustSupplierOffer", data: { offerId, quantityDelta } } });
+      await cloudAction.mutateAsync({
+        data: { action: "adjustSupplierOffer", data: { offerId, quantityDelta } },
+      });
       setNotice("تم تحديث رصيد المخزون.");
       setStorageError("");
     } catch {
@@ -309,7 +461,9 @@ export function SupplierManagementPanel({
 
   const broadcastOffer = async () => {
     try {
-      await cloudAction.mutateAsync({ data: { action: "broadcastSupplierOffer", data: { message: broadcastText } } });
+      await cloudAction.mutateAsync({
+        data: { action: "broadcastSupplierOffer", data: { message: broadcastText } },
+      });
       setNotice("تم إرسال العرض إلى الورشات.");
       setStorageError("");
     } catch {
@@ -320,9 +474,16 @@ export function SupplierManagementPanel({
   const addDebt = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     try {
-      await cloudAction.mutateAsync({ data: { action: "createSupplierDebt", data: {
-        workshopId: debtWorkshop, amount: Number(debtAmount), note: debtNote,
-      } } });
+      await cloudAction.mutateAsync({
+        data: {
+          action: "createSupplierDebt",
+          data: {
+            workshopId: debtWorkshop,
+            amount: Number(debtAmount),
+            note: debtNote,
+          },
+        },
+      });
       setDebtAmount("");
       setDebtNote("");
       setNotice("تم تسجيل الدين.");
@@ -335,7 +496,9 @@ export function SupplierManagementPanel({
     const amount = Number(window.prompt("المبلغ المسدد بالدينار؟", String(outstanding)));
     if (!Number.isFinite(amount) || amount <= 0) return;
     try {
-      await cloudAction.mutateAsync({ data: { action: "settleSupplierDebt", data: { debtId, amount } } });
+      await cloudAction.mutateAsync({
+        data: { action: "settleSupplierDebt", data: { debtId, amount } },
+      });
       setNotice("تم تحديث المبلغ المسدد.");
     } catch {
       setStorageError("تعذر تحديث الدين.");
@@ -374,10 +537,25 @@ export function SupplierManagementPanel({
     }
     try {
       if (!postImageFile) return;
-      const upload = await requestUploadUrl.mutateAsync({ data: { name: postImageFile.name, size: postImageFile.size, contentType: postImageFile.type } });
-      const response = await fetch(upload.uploadURL, { method: "PUT", headers: { "Content-Type": postImageFile.type }, body: postImageFile });
+      const upload = await requestUploadUrl.mutateAsync({
+        data: {
+          name: postImageFile.name,
+          size: postImageFile.size,
+          contentType: postImageFile.type,
+        },
+      });
+      const response = await fetch(upload.uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": postImageFile.type },
+        body: postImageFile,
+      });
       if (!response.ok) throw new Error("Image upload failed");
-      await cloudAction.mutateAsync({ data: { action: "publishPost", data: { caption: values.text.trim(), mediaUrl: upload.objectPath, mediaType: "photo" } } });
+      await cloudAction.mutateAsync({
+        data: {
+          action: "publishPost",
+          data: { caption: values.text.trim(), mediaUrl: upload.objectPath, mediaType: "photo" },
+        },
+      });
       setNotice(t("supplier.postPublished"));
       setPostImages([]);
       setPostImageFile(null);
@@ -406,10 +584,15 @@ export function SupplierManagementPanel({
       >
         <header className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="supplier-management-title" className="text-[19px] font-extrabold text-foreground">
+            <h2
+              id="supplier-management-title"
+              className="text-[19px] font-extrabold text-foreground"
+            >
               {t("supplier.manageCatalog")}
             </h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">الأسعار والمخزون والطلبيات والديون محفوظة سحابياً. صور المنتجات وتفاصيلها الإضافية محفوظة على هذا الجهاز.</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+              تفاصيل المنتجات وصورها والأسعار والمخزون محفوظة سحابياً.
+            </p>
           </div>
           <button
             type="button"
@@ -425,7 +608,11 @@ export function SupplierManagementPanel({
         <div className="mt-5 grid grid-cols-4 gap-1.5 rounded-2xl bg-surface p-1">
           <button
             type="button"
-            onClick={() => { setTab("products"); setNotice(""); setStorageError(""); }}
+            onClick={() => {
+              setTab("products");
+              setNotice("");
+              setStorageError("");
+            }}
             data-testid="tab-supplier-products"
             aria-pressed={tab === "products"}
             className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "products" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
@@ -434,23 +621,62 @@ export function SupplierManagementPanel({
           </button>
           <button
             type="button"
-            onClick={() => { setTab("posts"); setNotice(""); setStorageError(""); }}
+            onClick={() => {
+              setTab("posts");
+              setNotice("");
+              setStorageError("");
+            }}
             data-testid="tab-supplier-posts"
             aria-pressed={tab === "posts"}
             className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "posts" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
           >
             {t("supplier.managePosts")} ({posts.length})
           </button>
-          <button type="button" onClick={() => setTab("orders")} aria-pressed={tab === "orders"} className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "orders" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+          <button
+            type="button"
+            onClick={() => setTab("orders")}
+            aria-pressed={tab === "orders"}
+            data-testid="tab-supplier-orders"
+            className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "orders" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+          >
             طلبيات ({supplierOrders.length})
           </button>
-          <button type="button" onClick={() => setTab("ledger")} aria-pressed={tab === "ledger"} className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "ledger" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+          <button
+            type="button"
+            onClick={() => setTab("ledger")}
+            aria-pressed={tab === "ledger"}
+            data-testid="tab-supplier-ledger"
+            className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "ledger" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+          >
             الديون ({supplierDebts.length})
           </button>
         </div>
 
-        {notice ? <p role="status" className="mt-4 rounded-2xl bg-surface px-3.5 py-3 text-[12px] font-bold">{notice}</p> : null}
-        {storageError ? <p role="alert" className="mt-4 rounded-2xl bg-destructive/10 px-3.5 py-3 text-[12px] font-semibold text-destructive">{storageError}</p> : null}
+        {notice ? (
+          <p
+            role="status"
+            className="mt-4 rounded-2xl bg-surface px-3.5 py-3 text-[12px] font-bold"
+          >
+            {notice}
+          </p>
+        ) : null}
+        {storageError ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-2xl bg-destructive/10 px-3.5 py-3 text-[12px] font-semibold text-destructive"
+          >
+            {storageError}
+          </p>
+        ) : null}
+        {mediaError ? (
+          <p
+            role="alert"
+            data-testid="alert-supplier-media-error"
+            className="mt-4 rounded-2xl bg-destructive/10 px-3.5 py-3 text-[12px] font-semibold text-destructive"
+          >
+            {mediaError}
+          </p>
+        ) : null}
 
         {tab === "products" ? (
           <div className="mt-4">
@@ -459,9 +685,22 @@ export function SupplierManagementPanel({
                 <section className="mb-3 rounded-2xl border border-border bg-surface p-3">
                   <label className="mb-2 block text-[11px] font-bold">نشر عرض حصري للورشات</label>
                   <div className="flex gap-2">
-                    <Input value={broadcastText} maxLength={180} onChange={(event) => setBroadcastText(event.target.value)} className="h-10 text-[11px]" />
-                    <button type="button" onClick={() => void broadcastOffer()} disabled={cloudAction.isPending} className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-foreground px-3 text-[10px] font-bold text-background">
-                      <Megaphone className="size-3.5" />نشر
+                    <Input
+                      value={broadcastText}
+                      maxLength={180}
+                      data-testid="input-supplier-broadcast-offer"
+                      onChange={(event) => setBroadcastText(event.target.value)}
+                      className="h-10 text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void broadcastOffer()}
+                      disabled={cloudAction.isPending}
+                      data-testid="button-broadcast-supplier-offer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-foreground px-3 text-[10px] font-bold text-background"
+                    >
+                      <Megaphone className="size-3.5" />
+                      نشر
                     </button>
                   </div>
                 </section>
@@ -471,17 +710,38 @@ export function SupplierManagementPanel({
                   data-testid="button-supplier-add-product"
                   className="flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3 text-[12px] font-extrabold text-background"
                 >
-                  <Plus className="size-4" />{t("supplier.addProduct")}
+                  <Plus className="size-4" />
+                  {t("supplier.addProduct")}
                 </button>
                 <div className="mt-3 space-y-2">
                   {products.map((product) => (
-                    <div key={product.id} className="flex items-center gap-3 rounded-2xl border border-border p-3">
-                      <img src={product.image} alt="" className="size-12 rounded-xl object-cover" />
+                    <div
+                      key={product.id}
+                      className="flex items-center gap-3 rounded-2xl border border-border p-3"
+                    >
+                      <img
+                        src={profileImageUrl(product.image)}
+                        alt=""
+                        className="size-12 rounded-xl object-cover"
+                        data-testid={`img-managed-product-${product.id}`}
+                      />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-bold">{materialName(product, t as (key: never) => string)}</p>
-                        <p className="truncate text-[10.5px] text-muted-foreground">{materialCategory(product, t as (key: never) => string)}</p>
+                        <p className="truncate text-[12px] font-bold">
+                          {materialName(product, t as (key: never) => string)}
+                        </p>
+                        <p className="truncate text-[10.5px] text-muted-foreground">
+                          {materialCategory(product, t as (key: never) => string)}
+                        </p>
                       </div>
-                      <button type="button" onClick={() => void publishOffer(product)} title="نشر العرض للموردين" className="rounded-xl bg-surface px-2 py-2 text-[10px] font-bold">نشر العرض</button>
+                      <button
+                        type="button"
+                        onClick={() => void publishOffer(product)}
+                        title="نشر العرض للموردين"
+                        data-testid={`button-publish-offer-${product.id}`}
+                        className="rounded-xl bg-surface px-2 py-2 text-[10px] font-bold"
+                      >
+                        نشر العرض
+                      </button>
                       <button
                         type="button"
                         onClick={() => editProduct(product)}
@@ -491,77 +751,188 @@ export function SupplierManagementPanel({
                       >
                         <Pencil className="size-3.5" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteProduct(product.id)}
+                        aria-label={`حذف ${materialName(product, t as (key: never) => string)}`}
+                        data-testid={`button-delete-supplier-product-${product.id}`}
+                        className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border text-destructive"
+                      >
+                        <X className="size-3.5" />
+                      </button>
                     </div>
                   ))}
                 </div>
                 <h3 className="mb-2 mt-5 text-[12px] font-extrabold">المخزون والأسعار السحابية</h3>
-                {supplierOffers.length ? supplierOffers.map((offer) => (
-                  <article key={offer.id} className="mb-2 rounded-2xl border border-border p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-[12px] font-bold">{offer.materialName}</p>
-                        <p className="text-[10px] text-muted-foreground">{new Intl.NumberFormat("fr-DZ").format(Number(offer.unitPrice))} دج / {offer.unit}</p>
+                {supplierOffers.length ? (
+                  supplierOffers.map((offer) => (
+                    <article key={offer.id} className="mb-2 rounded-2xl border border-border p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-[12px] font-bold">{offer.materialName}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {new Intl.NumberFormat("fr-DZ").format(Number(offer.unitPrice))} دج /{" "}
+                            {offer.unit}
+                          </p>
+                        </div>
+                        <span className="text-[11px] font-bold">المتاح: {offer.quantity}</span>
                       </div>
-                      <span className="text-[11px] font-bold">المتاح: {offer.quantity}</span>
-                    </div>
-                    <div className="mt-2 flex gap-2">
-                      <button type="button" onClick={() => void adjustStock(offer.id, 1)} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-surface py-2 text-[10px] font-bold"><Plus className="size-3" />تزويد</button>
-                      <button type="button" onClick={() => void adjustStock(offer.id, -1)} disabled={Number(offer.quantity) <= 0} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-surface py-2 text-[10px] font-bold disabled:opacity-40"><Minus className="size-3" />خصم</button>
-                    </div>
-                  </article>
-                )) : <p className="rounded-xl bg-surface p-3 text-[11px] text-muted-foreground">احفظ منتجاً بسعر لإضافته إلى الكتالوج السحابي.</p>}
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void adjustStock(offer.id, 1)}
+                          data-testid={`button-increase-offer-stock-${offer.id}`}
+                          className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-surface py-2 text-[10px] font-bold"
+                        >
+                          <Plus className="size-3" />
+                          تزويد
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void adjustStock(offer.id, -1)}
+                          disabled={Number(offer.quantity) <= 0}
+                          data-testid={`button-decrease-offer-stock-${offer.id}`}
+                          className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-surface py-2 text-[10px] font-bold disabled:opacity-40"
+                        >
+                          <Minus className="size-3" />
+                          خصم
+                        </button>
+                      </div>
+                    </article>
+                  ))
+                ) : (
+                  <p className="rounded-xl bg-surface p-3 text-[11px] text-muted-foreground">
+                    احفظ منتجاً بسعر لإضافته إلى الكتالوج السحابي.
+                  </p>
+                )}
               </>
             ) : (
               <Form {...productForm}>
                 <form onSubmit={saveProduct} className="space-y-3.5">
-                  <h3 className="text-[14px] font-extrabold">{t(editingId ? "supplier.editProduct" : "supplier.addProduct")}</h3>
+                  <h3 className="text-[14px] font-extrabold">
+                    {t(editingId ? "supplier.editProduct" : "supplier.addProduct")}
+                  </h3>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     {t("supplier.productName")}
-                    <Input maxLength={90} data-testid="input-supplier-product-name" {...productForm.register("name", { required: true })} />
+                    <Input
+                      maxLength={90}
+                      data-testid="input-supplier-product-name"
+                      {...productForm.register("name", { required: true })}
+                    />
                   </label>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     {t("supplier.productCategory")}
-                    <Input maxLength={60} placeholder={t("supplier.categoryPlaceholder")} data-testid="input-supplier-product-category" {...productForm.register("category", { required: true })} />
+                    <Input
+                      maxLength={60}
+                      placeholder={t("supplier.categoryPlaceholder")}
+                      data-testid="input-supplier-product-category"
+                      {...productForm.register("category", { required: true })}
+                    />
                   </label>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     {t("supplier.productImage")}
-                    <input type="file" accept="image/*" data-testid="input-supplier-product-image" onChange={(event) => void chooseProductImage(event.currentTarget.files?.[0])} className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      data-testid="input-supplier-product-image"
+                      onChange={(event) => void chooseProductImage(event.currentTarget.files?.[0])}
+                      className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]"
+                    />
                   </label>
-                  {productImage ? <img src={productImage} alt={t("supplier.productImage")} className="max-h-44 w-full rounded-2xl object-cover" /> : null}
+                  {productImage ? (
+                    <img
+                      src={profileImageUrl(productImage)}
+                      alt={t("supplier.productImage")}
+                      className="max-h-44 w-full rounded-2xl object-cover"
+                      data-testid="img-supplier-product-preview"
+                    />
+                  ) : null}
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     {t("supplier.productDescription")}
-                    <Textarea maxLength={240} rows={2} data-testid="textarea-supplier-product-description" {...productForm.register("description")} />
+                    <Textarea
+                      maxLength={240}
+                      rows={2}
+                      data-testid="textarea-supplier-product-description"
+                      {...productForm.register("description")}
+                    />
                   </label>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     {t("supplier.productDetails")}
-                    <Textarea maxLength={240} rows={2} data-testid="textarea-supplier-product-details" {...productForm.register("details")} />
+                    <Textarea
+                      maxLength={240}
+                      rows={2}
+                      data-testid="textarea-supplier-product-details"
+                      {...productForm.register("details")}
+                    />
                   </label>
                   <div className="grid grid-cols-2 gap-2.5">
                     <label className="grid gap-1.5 text-[11px] font-bold">
                       {t("supplier.price")}
-                      <Input type="number" min="0" step="1" inputMode="decimal" data-testid="input-supplier-product-price" {...productForm.register("price")} />
+                      <Input
+                        type="number"
+                        min="0"
+                        step="1"
+                        inputMode="decimal"
+                        data-testid="input-supplier-product-price"
+                        {...productForm.register("price")}
+                      />
                     </label>
                     <label className="grid gap-1.5 text-[11px] font-bold">
                       {t("supplier.priceUnit")}
-                      <Input maxLength={30} placeholder={t("supplier.priceUnitPlaceholder")} data-testid="input-supplier-product-unit" {...productForm.register("priceUnit")} />
+                      <Input
+                        maxLength={30}
+                        placeholder={t("supplier.priceUnitPlaceholder")}
+                        data-testid="input-supplier-product-unit"
+                        {...productForm.register("priceUnit")}
+                      />
                     </label>
                   </div>
                   <label className="flex items-center gap-2 text-[11px] font-semibold text-secondary-foreground">
-                    <input type="checkbox" data-testid="checkbox-hide-supplier-price" className="size-4 accent-foreground" {...productForm.register("priceHidden")} />
+                    <input
+                      type="checkbox"
+                      data-testid="checkbox-hide-supplier-price"
+                      className="size-4 accent-foreground"
+                      {...productForm.register("priceHidden")}
+                    />
                     {t("supplier.hidePrice")}
                   </label>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     {t("supplier.availability")}
-                    <select data-testid="select-supplier-product-availability" className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]" {...productForm.register("availability")}>
+                    <select
+                      data-testid="select-supplier-product-availability"
+                      className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]"
+                      {...productForm.register("availability")}
+                    >
                       {(["inStock", "limited", "onOrder"] as Availability[]).map((availability) => (
-                        <option key={availability} value={availability}>{t(availabilityKey[availability])}</option>
+                        <option key={availability} value={availability}>
+                          {t(availabilityKey[availability])}
+                        </option>
                       ))}
                     </select>
                   </label>
-                  {mediaError ? <p role="alert" className="text-[11px] font-semibold text-destructive">{mediaError}</p> : null}
+                  {mediaError ? (
+                    <p role="alert" className="text-[11px] font-semibold text-destructive">
+                      {mediaError}
+                    </p>
+                  ) : null}
                   <div className="flex gap-2">
-                    <button type="button" onClick={resetProductForm} className="flex-1 rounded-xl border border-border px-3 py-3 text-[11px] font-bold">{t("supplier.cancel")}</button>
-                    <button type="submit" data-testid="button-save-supplier-product" className="flex-1 rounded-xl bg-foreground px-3 py-3 text-[11px] font-extrabold text-background">{t("supplier.saveProduct")}</button>
+                    <button
+                      type="button"
+                      onClick={resetProductForm}
+                      className="flex-1 rounded-xl border border-border px-3 py-3 text-[11px] font-bold"
+                    >
+                      {t("supplier.cancel")}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={cloudAction.isPending || requestUploadUrl.isPending}
+                      data-testid="button-save-supplier-product"
+                      className="flex-1 rounded-xl bg-foreground px-3 py-3 text-[11px] font-extrabold text-background disabled:opacity-50"
+                    >
+                      {cloudAction.isPending || requestUploadUrl.isPending
+                        ? "جارٍ الحفظ…"
+                        : t("supplier.saveProduct")}
+                    </button>
                   </div>
                 </form>
               </Form>
@@ -572,7 +943,10 @@ export function SupplierManagementPanel({
             {posts.length ? (
               <div className="mb-4 space-y-2">
                 {posts.slice(0, 3).map((post) => (
-                  <div key={post.id} className="flex items-center gap-3 rounded-2xl border border-border p-3">
+                  <div
+                    key={post.id}
+                    className="flex items-center gap-3 rounded-2xl border border-border p-3"
+                  >
                     <img src={post.images[0]} alt="" className="size-12 rounded-xl object-cover" />
                     <p className="line-clamp-2 text-[11px] leading-relaxed">{post.text}</p>
                   </div>
@@ -583,65 +957,223 @@ export function SupplierManagementPanel({
               <form onSubmit={publishPost} className="space-y-3.5">
                 <label className="grid gap-1.5 text-[11px] font-bold">
                   {t("supplier.postText")}
-                  <Textarea maxLength={360} rows={3} data-testid="textarea-supplier-post-text" {...postForm.register("text", { required: true, minLength: 4 })} />
+                  <Textarea
+                    maxLength={360}
+                    rows={3}
+                    data-testid="textarea-supplier-post-text"
+                    {...postForm.register("text", { required: true, minLength: 4 })}
+                  />
                 </label>
                 <label className="grid gap-1.5 text-[11px] font-bold">
                   {t("supplier.postImages")}
-                  <input type="file" accept="image/*" data-testid="input-supplier-post-images" onChange={(event) => void choosePostImages(event.currentTarget.files)} className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]" />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    data-testid="input-supplier-post-images"
+                    onChange={(event) => void choosePostImages(event.currentTarget.files)}
+                    className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]"
+                  />
                 </label>
                 {postImages.length ? (
                   <div className="grid grid-cols-3 gap-2">
-                    {postImages.map((image, index) => <img key={`${index}-${image.slice(0, 24)}`} src={image} alt="" className="aspect-square w-full rounded-xl object-cover" />)}
+                    {postImages.map((image, index) => (
+                      <img
+                        key={`${index}-${image.slice(0, 24)}`}
+                        src={image}
+                        alt=""
+                        className="aspect-square w-full rounded-xl object-cover"
+                      />
+                    ))}
                   </div>
                 ) : null}
                 <label className="grid gap-1.5 text-[11px] font-bold">
                   {t("supplier.attachProduct")}
-                  <select data-testid="select-supplier-post-product" className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]" {...postForm.register("productId")}>
+                  <select
+                    data-testid="select-supplier-post-product"
+                    className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]"
+                    {...postForm.register("productId")}
+                  >
                     <option value="">{t("supplier.noLinkedProduct")}</option>
-                    {products.map((product) => <option key={product.id} value={product.id}>{materialName(product, t as (key: never) => string)}</option>)}
+                    {products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {materialName(product, t as (key: never) => string)}
+                      </option>
+                    ))}
                   </select>
                 </label>
-                {mediaError ? <p role="alert" className="text-[11px] font-semibold text-destructive">{mediaError}</p> : null}
-                <button type="submit" data-testid="button-publish-supplier-post" className="flex w-full items-center justify-center gap-2 rounded-xl bg-foreground px-3 py-3 text-[11px] font-extrabold text-background">
-                  <Send className="size-3.5" />{t("supplier.publishPost")}
+                {mediaError ? (
+                  <p role="alert" className="text-[11px] font-semibold text-destructive">
+                    {mediaError}
+                  </p>
+                ) : null}
+                <button
+                  type="submit"
+                  data-testid="button-publish-supplier-post"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-foreground px-3 py-3 text-[11px] font-extrabold text-background"
+                >
+                  <Send className="size-3.5" />
+                  {t("supplier.publishPost")}
                 </button>
               </form>
             </Form>
           </div>
         ) : tab === "orders" ? (
           <div className="mt-4 space-y-2">
-            {supplierOrders.length ? supplierOrders.map((order) => (
-              <article key={order.id} className="rounded-2xl border border-border p-3">
-                <div className="flex justify-between gap-2"><strong className="text-xs">{order.materialName} · {order.quantity}</strong><span className="text-[10px]">{order.status === "pending" ? "بانتظار التأكيد" : order.status === "confirmed" ? "تم التأكيد" : order.status === "delivered" ? "تم التوصيل" : "تم الاستلام"}</span></div>
-                <p className="mt-1 text-[10px] text-muted-foreground">{order.workshopName} · {new Intl.NumberFormat("fr-DZ").format(Number(order.totalPrice))} دج</p>
-                {order.status === "pending" && <button type="button" disabled={cloudAction.isPending} onClick={() => void cloudAction.mutateAsync({ data: { action: "updatePurchaseOrderStatus", data: { orderId: order.id, status: "confirmed" } } }).then(() => setNotice("تم تأكيد الطلبية.")).catch(() => setStorageError("تعذر تأكيد الطلبية."))} className="mt-2 rounded-lg bg-foreground px-3 py-2 text-[10px] font-bold text-background">تأكيد الطلبية</button>}
-                {order.status === "confirmed" && <button type="button" disabled={cloudAction.isPending} onClick={() => void cloudAction.mutateAsync({ data: { action: "updatePurchaseOrderStatus", data: { orderId: order.id, status: "delivered" } } }).then(() => setNotice("تم التوصيل وتحديث المخزونين.")).catch(() => setStorageError("تعذر تحديث حالة التوصيل."))} className="mt-2 inline-flex items-center gap-1 rounded-lg bg-foreground px-3 py-2 text-[10px] font-bold text-background"><Truck className="size-3" />تسجيل التوصيل</button>}
-              </article>
-            )) : <p className="rounded-2xl bg-surface p-4 text-xs text-muted-foreground">لا توجد طلبيات واردة.</p>}
+            {supplierOrders.length ? (
+              supplierOrders.map((order) => (
+                <article key={order.id} className="rounded-2xl border border-border p-3">
+                  <div className="flex justify-between gap-2">
+                    <strong className="text-xs">
+                      {order.materialName} · {order.quantity}
+                    </strong>
+                    <span className="text-[10px]">
+                      {order.status === "pending"
+                        ? "بانتظار التأكيد"
+                        : order.status === "confirmed"
+                          ? "تم التأكيد"
+                          : order.status === "delivered"
+                            ? "تم التوصيل"
+                            : "تم الاستلام"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {order.workshopName} ·{" "}
+                    {new Intl.NumberFormat("fr-DZ").format(Number(order.totalPrice))} دج
+                  </p>
+                  {order.status === "pending" && (
+                    <button
+                      type="button"
+                      disabled={cloudAction.isPending}
+                      onClick={() =>
+                        void cloudAction
+                          .mutateAsync({
+                            data: {
+                              action: "updatePurchaseOrderStatus",
+                              data: { orderId: order.id, status: "confirmed" },
+                            },
+                          })
+                          .then(() => setNotice("تم تأكيد الطلبية."))
+                          .catch(() => setStorageError("تعذر تأكيد الطلبية."))
+                      }
+                      className="mt-2 rounded-lg bg-foreground px-3 py-2 text-[10px] font-bold text-background"
+                    >
+                      تأكيد الطلبية
+                    </button>
+                  )}
+                  {order.status === "confirmed" && (
+                    <button
+                      type="button"
+                      disabled={cloudAction.isPending}
+                      onClick={() =>
+                        void cloudAction
+                          .mutateAsync({
+                            data: {
+                              action: "updatePurchaseOrderStatus",
+                              data: { orderId: order.id, status: "delivered" },
+                            },
+                          })
+                          .then(() => setNotice("تم التوصيل وتحديث المخزونين."))
+                          .catch(() => setStorageError("تعذر تحديث حالة التوصيل."))
+                      }
+                      className="mt-2 inline-flex items-center gap-1 rounded-lg bg-foreground px-3 py-2 text-[10px] font-bold text-background"
+                    >
+                      <Truck className="size-3" />
+                      تسجيل التوصيل
+                    </button>
+                  )}
+                </article>
+              ))
+            ) : (
+              <p className="rounded-2xl bg-surface p-4 text-xs text-muted-foreground">
+                لا توجد طلبيات واردة.
+              </p>
+            )}
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            <form onSubmit={(event) => void addDebt(event)} className="space-y-2 rounded-2xl border border-border p-3">
-              <div className="flex items-center gap-2 text-[12px] font-extrabold"><Wallet className="size-4" />تسجيل دين ورشة</div>
-              <select value={debtWorkshop} onChange={(event) => setDebtWorkshop(event.target.value)} required className="h-10 w-full rounded-xl border border-border bg-background px-3 text-[11px]">
+            <form
+              onSubmit={(event) => void addDebt(event)}
+              className="space-y-2 rounded-2xl border border-border p-3"
+            >
+              <div className="flex items-center gap-2 text-[12px] font-extrabold">
+                <Wallet className="size-4" />
+                تسجيل دين ورشة
+              </div>
+              <select
+                value={debtWorkshop}
+                onChange={(event) => setDebtWorkshop(event.target.value)}
+                required
+                data-testid="select-supplier-debt-workshop"
+                className="h-10 w-full rounded-xl border border-border bg-background px-3 text-[11px]"
+              >
                 <option value="">اختر الورشة</option>
-                {workshops.map((workshop) => <option key={workshop.id} value={workshop.id}>{workshop.name}</option>)}
+                {workshops.map((workshop) => (
+                  <option key={workshop.id} value={workshop.id}>
+                    {workshop.name}
+                  </option>
+                ))}
               </select>
               <div className="grid grid-cols-2 gap-2">
-                <Input type="number" min="1" value={debtAmount} onChange={(event) => setDebtAmount(event.target.value)} placeholder="المبلغ دج" required />
-                <Input value={debtNote} onChange={(event) => setDebtNote(event.target.value)} maxLength={200} placeholder="ملاحظة" />
+                <Input
+                  type="number"
+                  min="1"
+                  value={debtAmount}
+                  onChange={(event) => setDebtAmount(event.target.value)}
+                  data-testid="input-supplier-debt-amount"
+                  placeholder="المبلغ دج"
+                  required
+                />
+                <Input
+                  value={debtNote}
+                  onChange={(event) => setDebtNote(event.target.value)}
+                  maxLength={200}
+                  data-testid="input-supplier-debt-note"
+                  placeholder="ملاحظة"
+                />
               </div>
-              <button type="submit" className="w-full rounded-xl bg-foreground py-2.5 text-[11px] font-bold text-background">حفظ الدين</button>
+              <button
+                type="submit"
+                data-testid="button-save-supplier-debt"
+                className="w-full rounded-xl bg-foreground py-2.5 text-[11px] font-bold text-background"
+              >
+                حفظ الدين
+              </button>
             </form>
-            {supplierDebts.length ? supplierDebts.map((debt) => {
-              const remaining = Math.max(0, Number(debt.amount) - Number(debt.paidAmount));
-              return <article key={debt.id} className="rounded-2xl border border-border p-3">
-                <div className="flex items-start justify-between gap-2"><strong className="text-[12px]">{debt.workshopName}</strong><span className="text-[10px] font-bold text-destructive">{new Intl.NumberFormat("fr-DZ").format(remaining)} دج مستحق</span></div>
-                <p className="mt-1 text-[10px] text-muted-foreground">الأصل {new Intl.NumberFormat("fr-DZ").format(Number(debt.amount))} دج · مسدد {new Intl.NumberFormat("fr-DZ").format(Number(debt.paidAmount))} دج</p>
-                {debt.note ? <p className="mt-1 text-[10px] text-muted-foreground">{debt.note}</p> : null}
-                {remaining > 0 ? <button type="button" onClick={() => void settleDebt(debt.id, remaining)} className="mt-2 rounded-lg bg-surface px-3 py-2 text-[10px] font-bold">تسجيل سداد</button> : null}
-              </article>;
-            }) : <p className="rounded-xl bg-surface p-4 text-center text-[11px] text-muted-foreground">لا توجد ديون مسجلة.</p>}
+            {supplierDebts.length ? (
+              supplierDebts.map((debt) => {
+                const remaining = Math.max(0, Number(debt.amount) - Number(debt.paidAmount));
+                return (
+                  <article key={debt.id} className="rounded-2xl border border-border p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <strong className="text-[12px]">{debt.workshopName}</strong>
+                      <span className="text-[10px] font-bold text-destructive">
+                        {new Intl.NumberFormat("fr-DZ").format(remaining)} دج مستحق
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      الأصل {new Intl.NumberFormat("fr-DZ").format(Number(debt.amount))} دج · مسدد{" "}
+                      {new Intl.NumberFormat("fr-DZ").format(Number(debt.paidAmount))} دج
+                    </p>
+                    {debt.note ? (
+                      <p className="mt-1 text-[10px] text-muted-foreground">{debt.note}</p>
+                    ) : null}
+                    {remaining > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => void settleDebt(debt.id, remaining)}
+                        className="mt-2 rounded-lg bg-surface px-3 py-2 text-[10px] font-bold"
+                      >
+                        تسجيل سداد
+                      </button>
+                    ) : null}
+                  </article>
+                );
+              })
+            ) : (
+              <p className="rounded-xl bg-surface p-4 text-center text-[11px] text-muted-foreground">
+                لا توجد ديون مسجلة.
+              </p>
+            )}
           </div>
         )}
       </section>

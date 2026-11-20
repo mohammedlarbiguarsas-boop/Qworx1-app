@@ -12,6 +12,7 @@ import {
   qworxInventoryMovements,
   qworxPurchaseOrders,
   qworxSupplierOffers,
+  qworxSupplierProducts,
   qworxSupplierDebts,
   qworxPosts,
   qworxPostComments,
@@ -45,6 +46,8 @@ const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const debtReminderChecks = new Map<string, number>();
 const socialLinkKeys = ["facebook", "instagram", "tiktok", "youtube", "website"] as const;
+const supplierCategories = new Set(["fabric", "foam", "wood", "accessories", "general"]);
+const supplierPaymentTerms = new Set(["cash", "credit"]);
 
 function parseSocialLinks(value: unknown): Record<string, string> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -409,6 +412,16 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     const reviews = profile.role === "worker"
       ? await db.select().from(qworxReviews).where(eq(qworxReviews.workerId, requestedProfile)).orderBy(desc(qworxReviews.createdAt))
       : [];
+    const supplierProducts = profile.role === "supplier"
+      ? await db.select().from(qworxSupplierProducts)
+          .where(eq(qworxSupplierProducts.supplierId, requestedProfile))
+          .orderBy(desc(qworxSupplierProducts.createdAt))
+      : [];
+    const supplierOffers = profile.role === "supplier"
+      ? await db.select().from(qworxSupplierOffers)
+          .where(eq(qworxSupplierOffers.supplierId, requestedProfile))
+          .orderBy(desc(qworxSupplierOffers.createdAt))
+      : [];
     const memberships = profile.role === "worker"
       ? await db.select({ workshopId: qworxMemberships.workshopId, joinedAt: qworxMemberships.joinedAt })
           .from(qworxMemberships).where(eq(qworxMemberships.workerId, requestedProfile))
@@ -417,7 +430,14 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     const workshops = workshopIds.length
       ? await db.select().from(qworxWorkshops).where(inArray(qworxWorkshops.id, workshopIds))
       : [];
-    res.json(GetQworxStateResponse.parse({ profile, posts, reviews, relations: workshops }));
+    res.json(GetQworxStateResponse.parse({
+      profile,
+      posts,
+      reviews,
+      relations: workshops,
+      supplierProducts,
+      supplierOffers,
+    }));
     return;
   }
 
@@ -524,19 +544,31 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     ? await db.select({ id: qworxWorkshops.id, name: qworxWorkshops.name }).from(qworxWorkshops)
         .orderBy(desc(qworxWorkshops.createdAt)).limit(100)
     : [];
+  const supplierProducts = profile?.role === "supplier"
+    ? await db.select().from(qworxSupplierProducts)
+        .where(eq(qworxSupplierProducts.supplierId, userId))
+        .orderBy(desc(qworxSupplierProducts.createdAt))
+    : [];
   const supplierDirectory = await db.select({
     id: qworxProfiles.id,
-    name: qworxProfiles.name,
+    name: sql<string>`coalesce(nullif(${qworxProfiles.storeName}, ''), ${qworxProfiles.name})`,
     city: qworxProfiles.city,
     bio: qworxProfiles.bio,
     phone: qworxProfiles.phone,
     avatarUrl: qworxProfiles.avatarUrl,
     coverUrl: qworxProfiles.coverUrl,
+    storeName: qworxProfiles.storeName,
+    supplierCategory: qworxProfiles.supplierCategory,
+    supplierPaymentTerms: qworxProfiles.supplierPaymentTerms,
+    supplierDeliveryAvailable: qworxProfiles.supplierDeliveryAvailable,
+    supplierDeliveryDetails: qworxProfiles.supplierDeliveryDetails,
   }).from(qworxProfiles).where(eq(qworxProfiles.role, "supplier"));
   const profileDirectory = await db.select({
     id: qworxProfiles.id,
     role: qworxProfiles.role,
-    name: qworxProfiles.name,
+    name: sql<string>`CASE WHEN ${qworxProfiles.role} = 'supplier'
+      THEN coalesce(nullif(${qworxProfiles.storeName}, ''), ${qworxProfiles.name})
+      ELSE ${qworxProfiles.name} END`,
     city: qworxProfiles.city,
     bio: qworxProfiles.bio,
     avatarUrl: qworxProfiles.avatarUrl,
@@ -548,7 +580,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   const savedProfiles = await db.select({
     id: qworxProfiles.id,
     role: qworxProfiles.role,
-    name: qworxProfiles.name,
+    name: sql<string>`CASE WHEN ${qworxProfiles.role} = 'supplier'
+      THEN coalesce(nullif(${qworxProfiles.storeName}, ''), ${qworxProfiles.name})
+      ELSE ${qworxProfiles.name} END`,
     avatarUrl: qworxProfiles.avatarUrl,
     city: qworxProfiles.city,
   }).from(qworxSavedProfiles)
@@ -558,7 +592,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   const followingProfiles = await db.select({
     id: qworxProfiles.id,
     role: qworxProfiles.role,
-    name: qworxProfiles.name,
+    name: sql<string>`CASE WHEN ${qworxProfiles.role} = 'supplier'
+      THEN coalesce(nullif(${qworxProfiles.storeName}, ''), ${qworxProfiles.name})
+      ELSE ${qworxProfiles.name} END`,
     city: qworxProfiles.city,
     bio: qworxProfiles.bio,
     avatarUrl: qworxProfiles.avatarUrl,
@@ -610,6 +646,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     purchaseOrders,
     supplierOrders,
     supplierOffers,
+    supplierProducts,
     supplierDebts,
     workshopDirectory,
     supplierDirectory,
@@ -676,6 +713,38 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "Social links must be valid HTTPS URLs" });
       return;
     }
+    const supplierCategory = profile.role === "supplier" && data.supplierCategory !== undefined
+      ? text(data.supplierCategory, 40)
+      : profile.supplierCategory;
+    let nextSupplierTerms = profile.supplierPaymentTerms;
+    if (profile.role === "supplier" && data.supplierPaymentTerms !== undefined) {
+      const suppliedTerms = data.supplierPaymentTerms;
+      if (
+        !Array.isArray(suppliedTerms) ||
+        !suppliedTerms.every(
+          (term): term is string => typeof term === "string" && supplierPaymentTerms.has(term),
+        )
+      ) {
+        res.status(400).json({ error: "Valid supplier payment terms are required" });
+        return;
+      }
+      nextSupplierTerms = [...new Set(suppliedTerms as string[])];
+    }
+    const storeName = profile.role === "supplier"
+      ? data.storeName === undefined ? profile.storeName : text(data.storeName, 120)
+      : profile.storeName;
+    if (
+      profile.role === "supplier" &&
+      (!supplierCategories.has(supplierCategory) ||
+        (data.storeName !== undefined && typeof data.storeName !== "string") ||
+        (data.supplierDeliveryAvailable !== undefined &&
+          typeof data.supplierDeliveryAvailable !== "boolean") ||
+        (data.supplierDeliveryDetails !== undefined &&
+          typeof data.supplierDeliveryDetails !== "string"))
+    ) {
+      res.status(400).json({ error: "Valid supplier category is required" });
+      return;
+    }
     const [saved] = await db.update(qworxProfiles).set({
       name,
       bio: text(data.bio, 800),
@@ -684,13 +753,26 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       avatarUrl: text(data.avatarUrl, 500),
       coverUrl: text(data.coverUrl, 500),
       socialLinks,
+      ...(profile.role === "supplier" ? {
+        storeName,
+        supplierCategory,
+        supplierPaymentTerms: nextSupplierTerms,
+        supplierDeliveryAvailable: data.supplierDeliveryAvailable === undefined
+          ? profile.supplierDeliveryAvailable
+          : data.supplierDeliveryAvailable === true,
+        supplierDeliveryDetails: data.supplierDeliveryDetails === undefined
+          ? profile.supplierDeliveryDetails
+          : text(data.supplierDeliveryDetails, 240),
+      } : {}),
       updatedAt: new Date(),
     }).where(eq(qworxProfiles.id, userId)).returning();
     if (profile.role === "workshopOwner") {
       await db.update(qworxWorkshops).set({ name }).where(eq(qworxWorkshops.ownerId, userId));
     }
     if (profile.role === "supplier") {
-      await db.update(qworxSupplierOffers).set({ supplierName: name }).where(eq(qworxSupplierOffers.supplierId, userId));
+      await db.update(qworxSupplierOffers)
+        .set({ supplierName: storeName || name })
+        .where(eq(qworxSupplierOffers.supplierId, userId));
     }
     result = { profile: saved };
   } else if (action === "createWorkshop") {
@@ -910,7 +992,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     const [post] = await db.insert(qworxPosts).values({
       workerId: userId,
-      authorName: profile.name,
+      authorName: profile.role === "supplier" ? profile.storeName || profile.name : profile.name,
       authorRole: profile.role,
       authorSpecialties: profile.specialties,
       authorAvatarUrl: profile.avatarUrl,
@@ -1690,7 +1772,11 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     const [offer] = await db.insert(qworxSupplierOffers).values({
-      supplierId: userId, supplierName: profile.name, materialName, category, unit,
+      supplierId: userId,
+      supplierName: profile.storeName || profile.name,
+      materialName,
+      category,
+      unit,
       unitPrice: unitPrice.toFixed(2), quantity: quantity.toFixed(2),
     }).returning();
     result = { offer };
@@ -1717,6 +1803,87 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       quantity: nextQuantity.toFixed(2),
     }).where(eq(qworxSupplierOffers.id, offer.id)).returning();
     result = { offer: updated };
+  } else if (action === "saveSupplierProduct") {
+    const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    if (profile?.role !== "supplier") {
+      res.status(403).json({ error: "Supplier profile required" });
+      return;
+    }
+    const productId = text(data.productId, 50);
+    const name = text(data.name, 100);
+    const category = text(data.category, 60);
+    const mediaUrl = text(data.mediaUrl, 500);
+    const description = text(data.description, 240);
+    const details = text(data.details, 240);
+    const priceUnit = text(data.priceUnit, 30);
+    const availability = text(data.availability, 20);
+    const unitPrice = data.unitPrice === undefined || data.unitPrice === null || data.unitPrice === ""
+      ? null
+      : Number(data.unitPrice);
+    if (
+      !name ||
+      !category ||
+      !mediaUrl.startsWith("/objects/") ||
+      !["inStock", "limited", "onOrder"].includes(availability) ||
+      (unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0)) ||
+      (data.priceHidden !== undefined && typeof data.priceHidden !== "boolean")
+    ) {
+      res.status(400).json({ error: "Valid supplier product details and image are required" });
+      return;
+    }
+    const productValues = {
+      supplierId: userId,
+      name,
+      category,
+      mediaUrl,
+      description,
+      details,
+      unitPrice: unitPrice === null ? null : unitPrice.toFixed(2),
+      priceUnit,
+      priceHidden: data.priceHidden === true,
+      availability,
+      updatedAt: new Date(),
+    };
+    if (productId) {
+      if (!isUuid(productId)) {
+        res.status(400).json({ error: "Valid product ID is required" });
+        return;
+      }
+      const [product] = await db.update(qworxSupplierProducts)
+        .set(productValues)
+        .where(and(
+          eq(qworxSupplierProducts.id, productId),
+          eq(qworxSupplierProducts.supplierId, userId),
+        ))
+        .returning();
+      if (!product) {
+        res.status(404).json({ error: "Supplier product not found" });
+        return;
+      }
+      result = { product };
+    } else {
+      const [product] = await db.insert(qworxSupplierProducts)
+        .values(productValues)
+        .returning();
+      result = { product };
+    }
+  } else if (action === "deleteSupplierProduct") {
+    const profile = (await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const productId = text(data.productId, 50);
+    if (profile?.role !== "supplier" || !isUuid(productId)) {
+      res.status(403).json({ error: "Supplier profile and valid product ID are required" });
+      return;
+    }
+    const [product] = await db.delete(qworxSupplierProducts).where(and(
+      eq(qworxSupplierProducts.id, productId),
+      eq(qworxSupplierProducts.supplierId, userId),
+    )).returning({ id: qworxSupplierProducts.id });
+    if (!product) {
+      res.status(404).json({ error: "Supplier product not found" });
+      return;
+    }
+    result = { productId: product.id };
   } else if (action === "createSupplierDebt") {
     const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
     const workshopId = text(data.workshopId, 50);

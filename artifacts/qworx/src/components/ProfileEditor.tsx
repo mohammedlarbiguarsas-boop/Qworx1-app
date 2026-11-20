@@ -22,6 +22,11 @@ type ProfileDraft = {
   bio: string;
   city: string;
   phone: string;
+  storeName: string;
+  supplierCategory: "fabric" | "foam" | "wood" | "accessories" | "general";
+  supplierPaymentTerms: Array<"cash" | "credit">;
+  supplierDeliveryAvailable: boolean;
+  supplierDeliveryDetails: string;
   facebook: string;
   instagram: string;
   tiktok: string;
@@ -89,6 +94,11 @@ export function ProfileEditor({
     bio: profile?.bio ?? "",
     city: profile?.city ?? "",
     phone: profile?.phone ?? "",
+    storeName: profile?.storeName ?? "",
+    supplierCategory: profile?.supplierCategory ?? "general",
+    supplierPaymentTerms: profile?.supplierPaymentTerms ?? [],
+    supplierDeliveryAvailable: profile?.supplierDeliveryAvailable ?? false,
+    supplierDeliveryDetails: profile?.supplierDeliveryDetails ?? "",
     facebook: profile?.socialLinks?.["facebook"] ?? "",
     instagram: profile?.socialLinks?.["instagram"] ?? "",
     tiktok: profile?.socialLinks?.["tiktok"] ?? "",
@@ -180,6 +190,15 @@ export function ProfileEditor({
             bio: next.bio,
             city: next.city,
             phone: next.phone,
+            ...(profile.role === "supplier"
+              ? {
+                  storeName: next.storeName,
+                  supplierCategory: next.supplierCategory,
+                  supplierPaymentTerms: next.supplierPaymentTerms,
+                  supplierDeliveryAvailable: next.supplierDeliveryAvailable,
+                  supplierDeliveryDetails: next.supplierDeliveryDetails,
+                }
+              : {}),
             avatarUrl: next.avatarUrl,
             coverUrl: next.coverUrl,
             socialLinks: next.socialLinks,
@@ -331,6 +350,69 @@ export function ProfileEditor({
                   />
                 </label>
               </div>
+              {profile?.role === "supplier" ? (
+                <section
+                  className="space-y-3 rounded-2xl border border-border bg-surface p-3"
+                  data-testid="section-supplier-profile-fields"
+                >
+                  <h3 className="text-[12px] font-extrabold">معلومات المتجر والتوريد</h3>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    اسم المتجر الظاهر
+                    <Input
+                      maxLength={100}
+                      data-testid="input-supplier-store-name"
+                      {...form.register("storeName")}
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    التخصص / الفئة
+                    <select
+                      className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]"
+                      data-testid="select-supplier-category"
+                      {...form.register("supplierCategory")}
+                    >
+                      <option value="fabric">الأقمشة والجلود</option>
+                      <option value="foam">الإسفنج</option>
+                      <option value="wood">الخشب</option>
+                      <option value="accessories">الإكسسوارات</option>
+                      <option value="general">مواد متنوعة</option>
+                    </select>
+                  </label>
+                  <fieldset className="space-y-2">
+                    <legend className="text-[11px] font-bold">شروط الدفع</legend>
+                    {(["cash", "credit"] as const).map((term) => (
+                      <label key={term} className="flex items-center gap-2 text-[11px] font-medium">
+                        <input
+                          type="checkbox"
+                          value={term}
+                          data-testid={`checkbox-supplier-payment-${term}`}
+                          className="size-4 accent-foreground"
+                          {...form.register("supplierPaymentTerms")}
+                        />
+                        {term === "cash" ? "نقداً" : "بالآجل"}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <label className="flex items-center gap-2 text-[11px] font-bold">
+                    <input
+                      type="checkbox"
+                      data-testid="checkbox-supplier-delivery-available"
+                      className="size-4 accent-foreground"
+                      {...form.register("supplierDeliveryAvailable")}
+                    />
+                    التوصيل متاح
+                  </label>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    تفاصيل التوصيل والمناطق المغطاة
+                    <Textarea
+                      rows={2}
+                      maxLength={240}
+                      data-testid="textarea-supplier-delivery-details"
+                      {...form.register("supplierDeliveryDetails")}
+                    />
+                  </label>
+                </section>
+              ) : null}
               <div className="space-y-2 border-t border-border pt-3">
                 <h3 className="text-[12px] font-extrabold">روابط التواصل</h3>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -410,6 +492,15 @@ export function ProfileImageQuickEdit({ kind }: { kind: ImageKind }) {
             bio: profile.bio,
             city: profile.city,
             phone: profile.phone,
+            ...(profile.role === "supplier"
+              ? {
+                  storeName: profile.storeName,
+                  supplierCategory: profile.supplierCategory,
+                  supplierPaymentTerms: profile.supplierPaymentTerms,
+                  supplierDeliveryAvailable: profile.supplierDeliveryAvailable,
+                  supplierDeliveryDetails: profile.supplierDeliveryDetails,
+                }
+              : {}),
             avatarUrl: kind === "avatar" ? objectPath : profile.avatarUrl,
             coverUrl: kind === "cover" ? objectPath : profile.coverUrl,
             socialLinks: profile.socialLinks ?? {},

@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   BarChart3,
+  Bell,
   Boxes,
   BriefcaseBusiness,
   Menu,
@@ -18,7 +19,7 @@ import { QworxContentComposer, type QworxComposerMode } from "@/components/Qworx
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useScrollVisibility } from "@/hooks/useScrollVisibility";
 import { useI18n } from "@/lib/i18n";
-import { useQworxState } from "@/lib/qworx";
+import { useQworxNotifications, useQworxState } from "@/lib/qworx";
 import {
   Sheet,
   SheetContent,
@@ -43,7 +44,9 @@ export function QworxHeaderProvider({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   return (
     <FeedFilterContext.Provider value={{ feedFilter, setFeedFilter }}>
-      <DrawerContext.Provider value={{ openDrawer: () => setDrawerOpen(true), drawerOpen, setDrawerOpen }}>
+      <DrawerContext.Provider
+        value={{ openDrawer: () => setDrawerOpen(true), drawerOpen, setDrawerOpen }}
+      >
         {children}
       </DrawerContext.Provider>
     </FeedFilterContext.Provider>
@@ -65,6 +68,8 @@ export function useQworxFeedFilter() {
 export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const { t, dir } = useI18n();
   const { state } = useQworxState();
+  const { notifications } = useQworxNotifications();
+  const navigate = useNavigate();
   const visible = useScrollVisibility();
   const drawerContext = useContext(DrawerContext);
   if (!drawerContext) throw new Error("QworxHeader must be used inside QworxHeaderProvider");
@@ -74,6 +79,8 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const [followedRole, setFollowedRole] = useState("supplier");
   const [showStats, setShowStats] = useState(false);
   const isOwner = state?.profile?.role === "workshopOwner";
+  const isSupplier = state?.profile?.role === "supplier";
+  const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const followedRoles = [
     { id: "supplier", label: "الموردون" },
     { id: "worker", label: "الحرفيون" },
@@ -81,11 +88,10 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
     { id: "showroom", label: "المعارض" },
     { id: "workshops", label: "الورش" },
   ];
-  const selectedFollowed = (state?.followingProfiles ?? []).filter(
-    (profile) =>
-      followedRole === "workshops"
-        ? profile.role === "workshop" || profile.role === "workshopOwner"
-        : profile.role === followedRole,
+  const selectedFollowed = (state?.followingProfiles ?? []).filter((profile) =>
+    followedRole === "workshops"
+      ? profile.role === "workshop" || profile.role === "workshopOwner"
+      : profile.role === followedRole,
   );
   const stats = [
     {
@@ -137,55 +143,74 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
             role="group"
             aria-label={t("header.actions")}
           >
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setAddMenuOpen((open) => !open)}
-                aria-label={t("header.add")}
-                aria-expanded={addMenuOpen}
-                className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
+            {isSupplier ? (
+              <Link
+                to="/notifications"
+                onClick={() => setAddMenuOpen(false)}
+                aria-label={t("nav.notifications")}
+                data-testid="link-supplier-header-notifications"
+                className="relative flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
               >
-                <Plus className="size-5" />
-              </button>
-              {addMenuOpen ? (
-                <div
-                  className="absolute right-0 top-10 z-50 w-40 rounded-2xl border border-border bg-card p-1.5 shadow-lg"
-                  dir={dir}
-                >
-                  {(
-                    [
-                      ["post", "نشر منشور"],
-                      ["video", "نشر فيديو مهني"],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => contentMode(mode)}
-                      className="block w-full rounded-xl px-3 py-2.5 text-start text-xs font-bold hover:bg-surface"
+                <Bell className="size-5" />
+                {unreadCount > 0 ? (
+                  <span className="absolute -end-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-4 text-white">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                ) : null}
+              </Link>
+            ) : (
+              <>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setAddMenuOpen((open) => !open)}
+                    aria-label={t("header.add")}
+                    aria-expanded={addMenuOpen}
+                    className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
+                  >
+                    <Plus className="size-5" />
+                  </button>
+                  {addMenuOpen ? (
+                    <div
+                      className="absolute right-0 top-10 z-50 w-40 rounded-2xl border border-border bg-card p-1.5 shadow-lg"
+                      dir={dir}
                     >
-                      {label}
-                    </button>
-                  ))}
+                      {(
+                        [
+                          ["post", "نشر منشور"],
+                          ["video", "نشر فيديو مهني"],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => contentMode(mode)}
+                          className="block w-full rounded-xl px-3 py-2.5 text-start text-xs font-bold hover:bg-surface"
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-            <Link
-              to="/search"
-              onClick={() => setAddMenuOpen(false)}
-              aria-label={t("header.search")}
-              className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
-            >
-              <Search className="size-5" />
-            </Link>
-            <Link
-              to="/messages"
-              onClick={() => setAddMenuOpen(false)}
-              aria-label={t("header.messages")}
-              className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
-            >
-              <MessageCircle className="size-5" />
-            </Link>
+                <Link
+                  to="/search"
+                  onClick={() => setAddMenuOpen(false)}
+                  aria-label={t("header.search")}
+                  className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
+                >
+                  <Search className="size-5" />
+                </Link>
+                <Link
+                  to="/messages"
+                  onClick={() => setAddMenuOpen(false)}
+                  aria-label={t("header.messages")}
+                  className="flex size-9 items-center justify-center rounded-full hover:bg-amber-900/5"
+                >
+                  <MessageCircle className="size-5" />
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -203,7 +228,16 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
           <div className="flex-1">
             <Link
               to={state?.profile?.role === "worker" ? "/artisan/profile" : "/profile"}
-              onClick={() => setDrawerOpen(false)}
+              onClick={(event) => {
+                setDrawerOpen(false);
+                if (isSupplier && state?.profile?.id) {
+                  event.preventDefault();
+                  void navigate({
+                    to: "/suppliers/$supplierId",
+                    params: { supplierId: state.profile.id },
+                  });
+                }
+              }}
               className="mt-5 flex items-center gap-3 rounded-2xl bg-surface p-3"
             >
               {state?.profile?.avatarUrl ? (
@@ -219,7 +253,9 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
               )}
               <span className="min-w-0">
                 <span className="block truncate text-sm font-extrabold">
-                  {state?.profile?.name ?? "حساب Qworx"}
+                  {(isSupplier && state?.profile?.storeName) ||
+                    state?.profile?.name ||
+                    "حساب Qworx"}
                 </span>
                 <span className="block text-xs text-muted-foreground">
                   {state?.profile?.role ?? "الملف الشخصي"}

@@ -16,16 +16,8 @@ import { useQworxState } from "@/lib/qworx";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { PostMediaLightbox } from "@/components/PostMediaLightbox";
 import { QworxContentComposer, type QworxComposerMode } from "@/components/QworxContentComposer";
-import {
-  feedPosts,
-  roleKey,
-  type FeedPost,
-} from "@/lib/feed";
+import { feedPosts, roleKey, type FeedPost } from "@/lib/feed";
 import { feedPriority, useProfession } from "@/lib/profession";
-import {
-  supplierPostsAsFeedPosts,
-  useSupplierPosts,
-} from "@/lib/supplier-local";
 export type FeedFilter = "all" | "workshops" | "partnerships" | "materials";
 
 export function FeedQuickFilters({
@@ -46,7 +38,9 @@ export function FeedQuickFilters({
           aria-pressed={value === filter}
           data-testid={`button-feed-filter-${filter}`}
           className={`shrink-0 rounded-full px-4 py-2 text-[12px] font-semibold ${
-            value === filter ? "bg-foreground text-background" : "bg-surface text-secondary-foreground"
+            value === filter
+              ? "bg-foreground text-background"
+              : "bg-surface text-secondary-foreground"
           }`}
         >
           {t(`feed.filter.${filter}` as const)}
@@ -57,6 +51,8 @@ export function FeedQuickFilters({
 }
 
 export function FeedComposer() {
+  const { state } = useQworxState();
+  const isSupplier = state?.profile?.role === "supplier";
   const [mode, setMode] = useState<QworxComposerMode>("post");
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -73,12 +69,12 @@ export function FeedComposer() {
         <button
           type="button"
           dir="rtl"
-          aria-label="اكتب منشوراً"
+          aria-label={isSupplier ? "أعلن عن مواد أو عروض جديدة" : "اكتب منشوراً"}
           data-testid="input-feed-composer"
           onClick={() => openComposer("post")}
           className="flex h-12 min-w-0 flex-1 items-center rounded-2xl border border-border bg-card px-4 text-start text-[13px] font-medium text-[#898176] transition-colors hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806148]"
         >
-          شارك عملاً أو فكرة…
+          {isSupplier ? "أعلن عن مخزون جديد أو مواد وعروض…" : "شارك عملاً أو فكرة…"}
         </button>
         <div className="relative shrink-0">
           <button
@@ -139,7 +135,8 @@ export function PostCard({ post }: { post: FeedPost; saveAsPost?: boolean }) {
   const captionWords = caption.trim().split(/\s+/).filter(Boolean);
   const captionIsLong = captionWords.length > 34;
   const canExpand = captionIsLong;
-  const visibleCaption = expanded || !captionIsLong ? caption : `${captionWords.slice(0, 34).join(" ")}…`;
+  const visibleCaption =
+    expanded || !captionIsLong ? caption : `${captionWords.slice(0, 34).join(" ")}…`;
   const publishedDate = post.publishedAt ? new Date(post.publishedAt) : null;
   const timeLabel =
     publishedDate && !Number.isNaN(publishedDate.getTime())
@@ -408,10 +405,9 @@ export function ProfessionalFeed({
   const { t } = useI18n();
   const { profession } = useProfession();
   const { state } = useQworxState();
-  const { posts: localSupplierPosts } = useSupplierPosts();
 
   // Same feed for everyone — only the ordering is personalized.
-  const allPosts = [...supplierPostsAsFeedPosts(localSupplierPosts), ...feedPosts];
+  const allPosts = feedPosts;
   const sortedPosts = profession
     ? [...allPosts].sort(
         (a, b) =>
@@ -421,7 +417,8 @@ export function ProfessionalFeed({
   const posts = feedFilter
     ? sortedPosts.filter((post) => {
         if (feedFilter === "workshops") return post.role === "workshop";
-        if (feedFilter === "partnerships") return post.role === "worker" || post.role === "transporter";
+        if (feedFilter === "partnerships")
+          return post.role === "worker" || post.role === "transporter";
         if (feedFilter === "materials") return post.role === "supplier";
         return true;
       })
@@ -429,18 +426,22 @@ export function ProfessionalFeed({
 
   return (
     <section className={hideTitle ? "mt-4" : "mt-10"} data-testid="professional-feed">
-      {!hideTitle ? <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2> : null}
+      {!hideTitle ? (
+        <h2 className="text-[17px] font-bold text-foreground">{t("feed.title")}</h2>
+      ) : null}
       <div className="-mx-5 mt-4">
         {state?.profile ? <FeedComposer /> : null}
-        {state?.feedPosts?.filter((post) => {
-          if (!feedFilter || feedFilter === "all") return true;
-          const role = post.authorRole === "workshopOwner" ? "workshop" : post.authorRole;
-          if (feedFilter === "workshops") return role === "workshop";
-          if (feedFilter === "partnerships") return role === "worker" || role === "transporter";
-          return role === "supplier";
-        }).map((post) => (
-        <ConnectedPostCard key={`cloud-${post.id}`} post={post} />
-        ))}
+        {state?.feedPosts
+          ?.filter((post) => {
+            if (!feedFilter || feedFilter === "all") return true;
+            const role = post.authorRole === "workshopOwner" ? "workshop" : post.authorRole;
+            if (feedFilter === "workshops") return role === "workshop";
+            if (feedFilter === "partnerships") return role === "worker" || role === "transporter";
+            return role === "supplier";
+          })
+          .map((post) => (
+            <ConnectedPostCard key={`cloud-${post.id}`} post={post} />
+          ))}
         {posts.map((post) => (
           <PostCard key={post.id} post={post} />
         ))}

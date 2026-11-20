@@ -71,10 +71,7 @@ function getSeedProducts(supplierId: string) {
   return getBusiness(supplierId)?.materials ?? [];
 }
 
-function readArray<T>(
-  key: string,
-  validate: (value: unknown) => value is T,
-): T[] | null {
+function readArray<T>(key: string, validate: (value: unknown) => value is T): T[] | null {
   if (typeof window === "undefined") return null;
   try {
     const stored = window.localStorage.getItem(key);
@@ -88,6 +85,29 @@ function readArray<T>(
 
 export function readSupplierProducts(supplierId: string): Material[] {
   return readArray(productStorageKey(supplierId), isMaterial) ?? getSeedProducts(supplierId);
+}
+
+/** Only read products explicitly written by the legacy editor, never its fixture fallback. */
+export function readSavedSupplierProducts(supplierId: string): Material[] {
+  const saved = readArray(productStorageKey(supplierId), isMaterial);
+  if (!saved) return [];
+  const fixtureIds = new Set(getSeedProducts(supplierId).map((product) => product.id));
+  return saved.filter((product) => !fixtureIds.has(product.id));
+}
+
+export function clearSavedSupplierProducts(supplierId: string): boolean {
+  if (typeof window === "undefined") return false;
+  const saved = readArray(productStorageKey(supplierId), isMaterial);
+  if (!saved) return false;
+  const fixtureIds = new Set(getSeedProducts(supplierId).map((product) => product.id));
+  if (saved.some((product) => fixtureIds.has(product.id))) return false;
+  try {
+    window.localStorage.removeItem(productStorageKey(supplierId));
+    notifyStore();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function readSupplierPostsFor(supplierId: string): SupplierPost[] {
@@ -160,7 +180,11 @@ export function readSupplierFavorites(): string[] {
       businesses.filter((business) => business.role === "supplier").map((business) => business.id),
     );
     return Array.isArray(stored)
-      ? [...new Set(stored.filter((id): id is string => typeof id === "string" && validIds.has(id)))]
+      ? [
+          ...new Set(
+            stored.filter((id): id is string => typeof id === "string" && validIds.has(id)),
+          ),
+        ]
       : [];
   } catch {
     return [];
@@ -278,7 +302,9 @@ export function supplierPostToFeedPost(post: SupplierPost): FeedPost | null {
     timeCount: 0,
     image,
     images: post.images,
-    imageAlt: supplierProduct ? String(productName(supplierProduct) ?? business.name) : business.name,
+    imageAlt: supplierProduct
+      ? String(productName(supplierProduct) ?? business.name)
+      : business.name,
     media: "image",
     views: 0,
     saves: 0,

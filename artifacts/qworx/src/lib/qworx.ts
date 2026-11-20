@@ -19,6 +19,11 @@ export type QworxProfile = {
   coverUrl: string;
   specialties: string[];
   socialLinks?: Record<string, string>;
+  storeName: string;
+  supplierCategory: "fabric" | "foam" | "wood" | "accessories" | "general";
+  supplierPaymentTerms: Array<"cash" | "credit">;
+  supplierDeliveryAvailable: boolean;
+  supplierDeliveryDetails: string;
 };
 
 export type QworxTask = {
@@ -50,6 +55,22 @@ export type QworxSupplierOffer = {
   unit: string;
   unitPrice: string;
   quantity: string;
+};
+
+export type QworxSupplierProduct = {
+  id: string;
+  supplierId: string;
+  name: string;
+  category: string;
+  mediaUrl: string;
+  description: string;
+  details: string;
+  unitPrice: string | null;
+  priceUnit: string;
+  priceHidden: boolean;
+  availability: "inStock" | "limited" | "onOrder";
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type QworxSupplierDebt = {
@@ -237,6 +258,7 @@ export type QworxState = {
   inventory?: QworxInventoryItem[];
   inventoryMovements?: QworxInventoryMovement[];
   supplierOffers?: QworxSupplierOffer[];
+  supplierProducts?: QworxSupplierProduct[];
   supplierDebts?: QworxSupplierDebt[];
   workshopDebts?: QworxWorkshopDebt[];
   workshopSales?: QworxWorkshopSale[];
@@ -253,6 +275,11 @@ export type QworxState = {
     phone: string;
     avatarUrl: string;
     coverUrl: string;
+    storeName: string;
+    supplierCategory: QworxProfile["supplierCategory"];
+    supplierPaymentTerms: QworxProfile["supplierPaymentTerms"];
+    supplierDeliveryAvailable: boolean;
+    supplierDeliveryDetails: string;
   }>;
   purchaseOrders?: QworxPurchaseOrder[];
   supplierOrders?: QworxPurchaseOrder[];

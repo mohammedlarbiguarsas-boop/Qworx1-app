@@ -22,3 +22,4 @@ export * from "./qworx-inventory";
 export * from "./qworx-social";
 export * from "./qworx-finance";
 export * from "./qworx-workshop-models";
+export * from "./qworx-supplier-products";
