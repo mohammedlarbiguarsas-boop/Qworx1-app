@@ -29,6 +29,8 @@ import {
   qworxSupportRequests,
   qworxWorkshopDebts,
   qworxWorkshopMoneyMovements,
+  qworxWorkshopModels,
+  qworxWorkshopMaterialCosts,
   qworxWorkshopSales,
 } from "@workspace/db";
 import { QworxActionBody, QworxActionResponse, GetQworxStateResponse } from "@workspace/api-zod";
@@ -39,6 +41,8 @@ const objectStorage = new ObjectStorageService();
 const stages = new Set(["carcass", "foam", "upholstery", "assembly", "ready"]);
 const text = (value: unknown, max = 200) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
+const isUuid = (value: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const debtReminderChecks = new Map<string, number>();
 const socialLinkKeys = ["facebook", "instagram", "tiktok", "youtube", "website"] as const;
 
@@ -223,6 +227,20 @@ async function workshopFinanceState(workshopId: string) {
   };
 }
 
+async function workshopCalculatorState(workshopId: string) {
+  const [workshopModels, materialCosts, inventory] = await Promise.all([
+    db.select().from(qworxWorkshopModels)
+      .where(eq(qworxWorkshopModels.workshopId, workshopId))
+      .orderBy(asc(qworxWorkshopModels.name)),
+    db.select().from(qworxWorkshopMaterialCosts)
+      .where(eq(qworxWorkshopMaterialCosts.workshopId, workshopId)),
+    db.select().from(qworxInventoryItems)
+      .where(eq(qworxInventoryItems.workshopId, workshopId))
+      .orderBy(asc(qworxInventoryItems.name)),
+  ]);
+  return { workshopModels, materialCosts, inventory };
+}
+
 async function deleteStoredObjectIfPresent(objectPath: string | null | undefined) {
   if (!objectPath?.startsWith("/objects/")) return;
   try {
@@ -347,6 +365,17 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           },
         };
     res.json({ workshop: financeWorkshop ?? null, ...financeData });
+    return;
+  }
+
+  if (req.query.includeWorkshopCalculator === "true") {
+    const workshop = await workshopForOwner(userId);
+    if (!workshop) {
+      res.status(403).json({ error: "Workshop owner access required" });
+      return;
+    }
+    const calculatorData = await workshopCalculatorState(workshop.id);
+    res.json({ workshop: { id: workshop.id, name: workshop.name }, ...calculatorData });
     return;
   }
 
@@ -1337,6 +1366,134 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       sourceType: "manual",
     }).returning();
     result = { movement };
+  } else if (action === "saveWorkshopModel") {
+    const workshop = await workshopForOwner(userId);
+    const modelId = text(data.modelId, 50);
+    const name = text(data.name, 80);
+    const sofaType = text(data.sofaType, 20);
+    const standardLengthCm = Number(data.standardLengthCm);
+    const standardWidthCm = Number(data.standardWidthCm);
+    const seatCount = Number(data.seatCount);
+    const woodQuantity = Number(data.woodQuantity);
+    const fabricQuantity = Number(data.fabricQuantity);
+    const foamQuantity = Number(data.foamQuantity);
+    const glueQuantity = Number(data.glueQuantity);
+    const agrafesQuantity = Number(data.agrafesQuantity);
+    const laborCost = Number(data.laborCost);
+    const materialQuantities = [
+      woodQuantity,
+      fabricQuantity,
+      foamQuantity,
+      glueQuantity,
+      agrafesQuantity,
+    ];
+    if (
+      !workshop ||
+      !name ||
+      !["7-seat", "6-seat", "L", "U"].includes(sofaType) ||
+      !Number.isInteger(standardLengthCm) ||
+      standardLengthCm < 50 ||
+      standardLengthCm > 2000 ||
+      !Number.isInteger(standardWidthCm) ||
+      standardWidthCm < 30 ||
+      standardWidthCm > 2000 ||
+      !Number.isInteger(seatCount) ||
+      seatCount < 1 ||
+      seatCount > 30 ||
+      materialQuantities.some((quantity) => !isValidMoney(quantity, true)) ||
+      !isValidMoney(laborCost, true)
+    ) {
+      res.status(400).json({ error: "Valid workshop model and consumption details are required" });
+      return;
+    }
+
+    const values = {
+      name,
+      sofaType,
+      standardLengthCm,
+      standardWidthCm,
+      seatCount,
+      woodQuantity: woodQuantity.toFixed(2),
+      fabricQuantity: fabricQuantity.toFixed(2),
+      foamQuantity: foamQuantity.toFixed(2),
+      glueQuantity: glueQuantity.toFixed(2),
+      agrafesQuantity: agrafesQuantity.toFixed(2),
+      laborCost: laborCost.toFixed(2),
+      updatedAt: new Date(),
+    };
+
+    if (modelId) {
+      if (!isUuid(modelId)) {
+        res.status(404).json({ error: "Workshop model not found" });
+        return;
+      }
+      const [model] = await db.update(qworxWorkshopModels).set(values).where(and(
+        eq(qworxWorkshopModels.id, modelId),
+        eq(qworxWorkshopModels.workshopId, workshop.id),
+      )).returning();
+      if (!model) {
+        res.status(404).json({ error: "Workshop model not found" });
+        return;
+      }
+      result = { model };
+    } else {
+      const [model] = await db.insert(qworxWorkshopModels).values({
+        workshopId: workshop.id,
+        ...values,
+      }).returning();
+      result = { model };
+    }
+  } else if (action === "deleteWorkshopModel") {
+    const workshop = await workshopForOwner(userId);
+    const modelId = text(data.modelId, 50);
+    const [model] = workshop && isUuid(modelId)
+      ? await db.delete(qworxWorkshopModels).where(and(
+          eq(qworxWorkshopModels.id, modelId),
+          eq(qworxWorkshopModels.workshopId, workshop.id),
+        )).returning()
+      : [];
+    if (!model) {
+      res.status(404).json({ error: "Workshop model not found" });
+      return;
+    }
+    result = { model };
+  } else if (action === "saveWorkshopMaterialCost") {
+    const workshop = await workshopForOwner(userId);
+    const materialKey = text(data.materialKey, 20);
+    const unit = text(data.unit, 20);
+    const unitCost = Number(data.unitCost);
+    const inventoryItemId = text(data.inventoryItemId, 50) || null;
+    const validKeys = ["wood", "fabric", "foam", "glue", "agrafes"];
+    const validUnits = ["meter", "board", "box", "piece", "kg"];
+    const [inventoryItem] = workshop && inventoryItemId && isUuid(inventoryItemId)
+      ? await db.select().from(qworxInventoryItems).where(and(
+          eq(qworxInventoryItems.id, inventoryItemId),
+          eq(qworxInventoryItems.workshopId, workshop.id),
+        ))
+      : [];
+    if (
+      !workshop ||
+      !validKeys.includes(materialKey) ||
+      !validUnits.includes(unit) ||
+      !isValidMoney(unitCost, true) ||
+      (inventoryItemId &&
+        (!isUuid(inventoryItemId) || !inventoryItem || inventoryItem.unit !== unit))
+    ) {
+      res.status(400).json({ error: "Valid workshop material pricing details are required" });
+      return;
+    }
+    const [materialCost] = await db.insert(qworxWorkshopMaterialCosts).values({
+      workshopId: workshop.id,
+      materialKey,
+      unit,
+      unitCost: unitCost.toFixed(2),
+      inventoryItemId,
+      updatedAt: new Date(),
+    }).onConflictDoUpdate({
+      target: [qworxWorkshopMaterialCosts.workshopId, qworxWorkshopMaterialCosts.materialKey],
+      set: { unit, unitCost: unitCost.toFixed(2), inventoryItemId, updatedAt: new Date() },
+    }).returning();
+    result = { materialCost };
   } else if (action === "addInventoryItem") {
     const workshop = await workshopForOwner(userId);
     const name = text(data.name, 100);

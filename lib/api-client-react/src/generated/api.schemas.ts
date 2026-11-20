@@ -46,6 +46,9 @@ export const QworxActionAction = {
   addWorkshopDebtPayment: 'addWorkshopDebtPayment',
   createWorkshopSale: 'createWorkshopSale',
   createWorkshopMoneyMovement: 'createWorkshopMoneyMovement',
+  saveWorkshopModel: 'saveWorkshopModel',
+  deleteWorkshopModel: 'deleteWorkshopModel',
+  saveWorkshopMaterialCost: 'saveWorkshopMaterialCost',
   broadcastSupplierOffer: 'broadcastSupplierOffer',
   toggleSavedProfile: 'toggleSavedProfile',
   toggleProfileFollow: 'toggleProfileFollow',
@@ -169,5 +172,6 @@ profileId?: string;
 authorRole?: string;
 postId?: string;
 includeFinance?: boolean;
+includeWorkshopCalculator?: boolean;
 };
 

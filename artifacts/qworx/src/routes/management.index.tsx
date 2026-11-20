@@ -1,5 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Boxes, ClipboardList, Link2, Users, X, WalletCards } from "lucide-react";
+import {
+  ArrowRight,
+  Boxes,
+  Calculator,
+  ClipboardList,
+  Link2,
+  Settings2,
+  Users,
+  X,
+  WalletCards,
+} from "lucide-react";
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -50,6 +60,18 @@ function ManagementDashboard() {
       icon: WalletCards,
       title: "مالية الورشة",
       note: "الذمم · المبيعات · حركة الأموال",
+    },
+    {
+      to: "/management/models" as const,
+      icon: Settings2,
+      title: "موديلات الورشة والاستهلاك",
+      note: "المقاسات · استهلاك المواد · أسعار الوحدة",
+    },
+    {
+      to: "/management/calculator" as const,
+      icon: Calculator,
+      title: "حاسبة تكلفة الصالون",
+      note: "التكلفة الحقيقية · سعر البيع · الربح",
     },
   ];
 

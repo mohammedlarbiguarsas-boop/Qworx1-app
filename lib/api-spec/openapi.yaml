@@ -48,6 +48,10 @@ paths:
           in: query
           required: false
           schema: { type: boolean }
+        - name: includeWorkshopCalculator
+          in: query
+          required: false
+          schema: { type: boolean }
       responses:
         "200":
           description: User or public worker profile state
@@ -226,7 +230,7 @@ components:
       properties:
         action:
           type: string
-          enum: [saveProfile, editProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, updatePost, deletePost, togglePostLike, addPostComment, editPostComment, deletePostComment, togglePostCommentLike, recordPostShare, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, createWorkshopDebt, addWorkshopDebtPayment, createWorkshopSale, createWorkshopMoneyMovement, broadcastSupplierOffer, toggleSavedProfile, toggleProfileFollow, publishStory, deleteStory, setStoryPrivacy, recordStoryView, reportStory, createSupportRequest]
+          enum: [saveProfile, editProfile, createWorkshop, createInvite, joinWorkshop, apply, createTask, claimTask, completeTask, reviewWorker, publishPost, updatePost, deletePost, togglePostLike, addPostComment, editPostComment, deletePostComment, togglePostCommentLike, recordPostShare, settlePayroll, markNotificationsRead, addInventoryItem, adjustInventory, createPurchaseOrder, updatePurchaseOrderStatus, publishSupplierOffer, adjustSupplierOffer, createSupplierDebt, settleSupplierDebt, createWorkshopDebt, addWorkshopDebtPayment, createWorkshopSale, createWorkshopMoneyMovement, saveWorkshopModel, deleteWorkshopModel, saveWorkshopMaterialCost, broadcastSupplierOffer, toggleSavedProfile, toggleProfileFollow, publishStory, deleteStory, setStoryPrivacy, recordStoryView, reportStory, createSupportRequest]
         data:
           type: object
           additionalProperties: true

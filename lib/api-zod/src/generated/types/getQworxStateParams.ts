@@ -11,4 +11,5 @@ profileId?: string;
 authorRole?: string;
 postId?: string;
 includeFinance?: boolean;
+includeWorkshopCalculator?: boolean;
 };

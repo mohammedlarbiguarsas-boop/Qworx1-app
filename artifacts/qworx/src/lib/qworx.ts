@@ -109,6 +109,34 @@ export type QworxFinanceSummary = {
   outstandingReceivable: string;
 };
 
+export type QworxWorkshopModel = {
+  id: string;
+  workshopId: string;
+  name: string;
+  sofaType: "7-seat" | "6-seat" | "L" | "U";
+  standardLengthCm: number;
+  standardWidthCm: number;
+  seatCount: number;
+  woodQuantity: string;
+  fabricQuantity: string;
+  foamQuantity: string;
+  glueQuantity: string;
+  agrafesQuantity: string;
+  laborCost: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type QworxWorkshopMaterialCost = {
+  id: string;
+  workshopId: string;
+  materialKey: "wood" | "fabric" | "foam" | "glue" | "agrafes";
+  unit: "meter" | "board" | "box" | "piece" | "kg";
+  unitCost: string;
+  inventoryItemId: string | null;
+  updatedAt: string;
+};
+
 export type QworxPurchaseOrder = {
   id: string;
   supplierName: string;
@@ -214,6 +242,8 @@ export type QworxState = {
   workshopSales?: QworxWorkshopSale[];
   moneyMovements?: QworxWorkshopMoneyMovement[];
   financeSummary?: QworxFinanceSummary;
+  workshopModels?: QworxWorkshopModel[];
+  materialCosts?: QworxWorkshopMaterialCost[];
   workshopDirectory?: Array<{ id: string; name: string }>;
   supplierDirectory?: Array<{
     id: string;
@@ -264,7 +294,12 @@ export function useQworxNotifications() {
 
 export function useQworxState(
   profileId?: string,
-  options?: { authorRole?: string; postId?: string; includeFinance?: boolean },
+  options?: {
+    authorRole?: string;
+    postId?: string;
+    includeFinance?: boolean;
+    includeWorkshopCalculator?: boolean;
+  },
 ) {
   const { isLoaded, isSignedIn, user } = useUser();
   const queryClient = useQueryClient();
@@ -274,7 +309,8 @@ export function useQworxState(
     query: {
       enabled: isLoaded && !!isSignedIn,
       queryKey: [...getGetQworxStateQueryKey(params), user?.id],
-      refetchInterval: options?.includeFinance ? 30_000 : 4_000,
+      refetchInterval:
+        options?.includeFinance || options?.includeWorkshopCalculator ? 30_000 : 4_000,
     },
   });
   const action = useQworxAction({

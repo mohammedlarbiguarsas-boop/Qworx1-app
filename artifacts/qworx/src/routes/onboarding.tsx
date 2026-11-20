@@ -10,7 +10,8 @@ import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/onboarding")({
   validateSearch: (search: Record<string, unknown>): { changeProfession?: boolean } => {
-    const changeProfession = search["changeProfession"] === true || search["changeProfession"] === "true";
+    const changeProfession =
+      search["changeProfession"] === true || search["changeProfession"] === "true";
     return changeProfession ? { changeProfession: true } : {};
   },
   head: () => ({
@@ -64,9 +65,15 @@ function OnboardingScreen() {
     if (profession === "supplier") {
       setSaving(true);
       setError("");
-      const name = user?.fullName || user?.username || user?.primaryEmailAddress?.emailAddress?.split("@")[0] || "Qworx Supplier";
+      const name =
+        user?.fullName ||
+        user?.username ||
+        user?.primaryEmailAddress?.emailAddress?.split("@")[0] ||
+        "Qworx Supplier";
       try {
-        await saveProfile.mutateAsync({ data: { action: "saveProfile", data: { role: "supplier", name } } });
+        await saveProfile.mutateAsync({
+          data: { action: "saveProfile", data: { role: "supplier", name } },
+        });
         navigate({ to: "/suppliers/$supplierId", params: { supplierId: user?.id ?? "messaoud" } });
       } catch {
         setError("تعذر حفظ حساب المورد.");
@@ -81,14 +88,18 @@ function OnboardingScreen() {
     }
     setSaving(true);
     setError("");
-    const name = user?.fullName || user?.username || user?.primaryEmailAddress?.emailAddress?.split("@")[0] || "Qworx User";
+    const name =
+      user?.fullName ||
+      user?.username ||
+      user?.primaryEmailAddress?.emailAddress?.split("@")[0] ||
+      "Qworx User";
     try {
       await saveProfile.mutateAsync({
         data: { action: "saveProfile", data: { role: profession, name } },
       });
       if (profession === "workshopOwner") {
         await saveProfile.mutateAsync({ data: { action: "createWorkshop", data: { name } } });
-        navigate({ to: "/management" });
+        navigate({ to: "/management/models" });
       } else {
         navigate({ to: "/artisan/specialty" });
       }
@@ -112,18 +123,30 @@ function OnboardingScreen() {
         {!isSignedIn && (
           <div className="mt-8 space-y-3">
             <SignUpButton mode="modal">
-              <button className="w-full rounded-2xl bg-foreground px-5 py-4 text-sm font-bold text-background">إنشاء حساب للمتابعة</button>
+              <button className="w-full rounded-2xl bg-foreground px-5 py-4 text-sm font-bold text-background">
+                إنشاء حساب للمتابعة
+              </button>
             </SignUpButton>
             <SignInButton mode="modal">
-              <button className="w-full rounded-2xl border border-border bg-card px-5 py-4 text-sm font-bold text-foreground">لدي حساب بالفعل</button>
+              <button className="w-full rounded-2xl border border-border bg-card px-5 py-4 text-sm font-bold text-foreground">
+                لدي حساب بالفعل
+              </button>
             </SignInButton>
           </div>
         )}
         {isSignedIn && (
           <div className="mt-8">
             <ProfessionCards onSelect={selectProfession} />
-            {saving && <p role="status" className="mt-3 text-center text-sm text-muted-foreground">جارٍ حفظ الحساب…</p>}
-            {error && <p role="alert" className="mt-3 text-center text-sm text-destructive">{error}</p>}
+            {saving && (
+              <p role="status" className="mt-3 text-center text-sm text-muted-foreground">
+                جارٍ حفظ الحساب…
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mt-3 text-center text-sm text-destructive">
+                {error}
+              </p>
+            )}
           </div>
         )}
       </main>

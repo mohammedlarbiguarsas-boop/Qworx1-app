@@ -1,0 +1,74 @@
+import {
+  integer,
+  index,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+import { qworxInventoryItems } from "./qworx-inventory";
+import { qworxWorkshops } from "./qworx";
+
+export const qworxWorkshopModels = pgTable(
+  "qworx_workshop_models",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workshopId: uuid("workshop_id")
+      .notNull()
+      .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    sofaType: text("sofa_type").notNull(),
+    standardLengthCm: integer("standard_length_cm").notNull(),
+    standardWidthCm: integer("standard_width_cm").notNull(),
+    seatCount: integer("seat_count").notNull(),
+    woodQuantity: numeric("wood_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+    fabricQuantity: numeric("fabric_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+    foamQuantity: numeric("foam_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+    glueQuantity: numeric("glue_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+    agrafesQuantity: numeric("agrafes_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+    laborCost: numeric("labor_cost", { precision: 12, scale: 2 }).notNull().default("0"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("qworx_workshop_models_workshop_idx").on(table.workshopId)],
+);
+
+export const qworxWorkshopMaterialCosts = pgTable(
+  "qworx_workshop_material_costs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workshopId: uuid("workshop_id")
+      .notNull()
+      .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+    materialKey: text("material_key").notNull(),
+    unit: text("unit").notNull(),
+    unitCost: numeric("unit_cost", { precision: 12, scale: 2 }).notNull().default("0"),
+    inventoryItemId: uuid("inventory_item_id").references(() => qworxInventoryItems.id, {
+      onDelete: "set null",
+    }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("qworx_workshop_material_costs_unique").on(table.workshopId, table.materialKey),
+  ],
+);
+
+export const insertQworxWorkshopModelSchema = createInsertSchema(qworxWorkshopModels).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export const insertQworxWorkshopMaterialCostSchema = createInsertSchema(
+  qworxWorkshopMaterialCosts,
+).omit({ id: true, updatedAt: true });
+
+export type QworxWorkshopModel = typeof qworxWorkshopModels.$inferSelect;
+export type QworxWorkshopMaterialCost = typeof qworxWorkshopMaterialCosts.$inferSelect;
+export type InsertQworxWorkshopModel = z.infer<typeof insertQworxWorkshopModelSchema>;
+export type InsertQworxWorkshopMaterialCost = z.infer<
+  typeof insertQworxWorkshopMaterialCostSchema
+>;
