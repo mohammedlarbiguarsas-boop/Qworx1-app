@@ -20,3 +20,9 @@ Daily workshop reservations are calendar-day records, calculated by the server i
 **Why:** A reservation is for a local work day, not a moment in time; server-side dates prevent client timezone differences and simultaneous claims from producing inconsistent bookings.
 
 **How to apply:** Store booking dates as PostgreSQL `DATE` values in `YYYY-MM-DD` form, derive them on the server, and retain the date when the work is completed.
+
+Linked supplier invoices are completed atomically across both stock ledgers, the paired debt books, and cash movements. Cancellation keeps an auditable cancelled invoice, reverses stock with a return movement, offsets any paid amount with opposite cash entries, and removes the paired debts.
+
+**Why:** Deleting the original financial rows would erase audit history, while silently cancelling after workshop materials have already been consumed could create negative stock or an inaccurate balance.
+
+**How to apply:** Keep invoice cancellation transactional and idempotent. Refuse it when the workshop no longer has enough of the supplied material to reverse; clean only the reserved demo workshop and its dependent records in development.

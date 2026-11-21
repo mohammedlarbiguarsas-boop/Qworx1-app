@@ -154,7 +154,10 @@ function InventoryManagement() {
         {(state?.inventoryMovements ?? []).length ? state!.inventoryMovements!.map((movement) => (
           <article key={movement.id} className="flex items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-xs">
             <div><strong>{items.find((item) => item.id === movement.itemId)?.name ?? "مادة"}</strong>{movement.note && <p className="mt-1 text-muted-foreground">{movement.note}</p>}</div>
-            <span className="shrink-0 font-bold">{movement.kind === "consumption" ? "−" : "+"}{movement.quantity}</span>
+            <span className="shrink-0 font-bold">
+              {movement.kind === "consumption" || movement.kind === "supplier_return" ? "−" : "+"}
+              {movement.quantity}
+            </span>
           </article>
         )) : <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">لا توجد حركات مسجلة بعد.</p>}
       </section>

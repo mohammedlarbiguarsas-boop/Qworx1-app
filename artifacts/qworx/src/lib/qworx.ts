@@ -92,6 +92,8 @@ export type QworxSupplierInvoice = {
   id: string;
   workshopId?: string | null;
   purchaseOrderId?: string | null;
+  status?: "completed" | "cancelled";
+  cancelledAt?: string | null;
   invoiceNumber: string;
   customerName: string;
   description: string;

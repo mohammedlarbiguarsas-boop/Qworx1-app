@@ -406,6 +406,313 @@ async function createLinkedSupplierInvoice(input: {
   });
 }
 
+async function cancelLinkedSupplierInvoice(supplierId: string, invoiceId: string) {
+  return db.transaction(async (tx) => {
+    const [invoice] = await tx.select().from(qworxSupplierInvoices).where(and(
+      eq(qworxSupplierInvoices.id, invoiceId),
+      eq(qworxSupplierInvoices.supplierId, supplierId),
+    )).for("update");
+    if (!invoice) return { kind: "invoice_missing" as const };
+    if (invoice.status === "cancelled") return { kind: "already_cancelled" as const };
+    if (!invoice.workshopId) return { kind: "not_linked" as const };
+
+    const [workshop] = await tx.select().from(qworxWorkshops)
+      .where(eq(qworxWorkshops.id, invoice.workshopId)).for("update");
+    if (!workshop) return { kind: "workshop_missing" as const };
+    const [supplier] = await tx.select({
+      name: qworxProfiles.name,
+      storeName: qworxProfiles.storeName,
+    }).from(qworxProfiles).where(eq(qworxProfiles.id, supplierId));
+    if (!supplier) return { kind: "invoice_missing" as const };
+    const lines = await tx.select().from(qworxSupplierInvoiceItems)
+      .where(eq(qworxSupplierInvoiceItems.invoiceId, invoice.id));
+    if (!lines.length) return { kind: "stock_conflict" as const };
+
+    const offerReturns = new Map<string, {
+      offer: typeof qworxSupplierOffers.$inferSelect | null;
+      materialName: string;
+      category: string;
+      unit: string;
+      unitPrice: string;
+      quantity: number;
+    }>();
+    const inventoryReturns = new Map<string, {
+      item: typeof qworxInventoryItems.$inferSelect;
+      quantity: number;
+    }>();
+    for (const line of lines) {
+      const materialKey = `material:${line.materialName.toLocaleLowerCase()}:${line.category}:${line.unit}`;
+      let offer: typeof qworxSupplierOffers.$inferSelect | undefined;
+      if (line.offerId) {
+        [offer] = await tx.select().from(qworxSupplierOffers).where(and(
+          eq(qworxSupplierOffers.id, line.offerId),
+          eq(qworxSupplierOffers.supplierId, supplierId),
+        )).for("update");
+      }
+      if (!offer) {
+        [offer] = await tx.select().from(qworxSupplierOffers).where(and(
+          eq(qworxSupplierOffers.supplierId, supplierId),
+          eq(qworxSupplierOffers.materialName, line.materialName),
+          eq(qworxSupplierOffers.category, line.category),
+          eq(qworxSupplierOffers.unit, line.unit),
+        )).for("update").limit(1);
+      }
+      const offerKey = offer?.id ?? materialKey;
+      let offerReturn = offerReturns.get(offerKey);
+      if (!offerReturn) {
+        offerReturn = {
+          offer: offer ?? null,
+          materialName: line.materialName,
+          category: line.category,
+          unit: line.unit,
+          unitPrice: line.unitPrice,
+          quantity: 0,
+        };
+        offerReturns.set(offerKey, offerReturn);
+      }
+      offerReturn.quantity += Number(line.quantity);
+
+      const [item] = await tx.select().from(qworxInventoryItems).where(and(
+        eq(qworxInventoryItems.workshopId, workshop.id),
+        sql`lower(${qworxInventoryItems.name}) = lower(${line.materialName})`,
+        eq(qworxInventoryItems.category, line.category),
+        eq(qworxInventoryItems.unit, line.unit),
+      )).for("update").limit(1);
+      if (!item) return { kind: "stock_conflict" as const };
+      const inventoryReturn = inventoryReturns.get(item.id) ?? { item, quantity: 0 };
+      inventoryReturn.quantity += Number(line.quantity);
+      inventoryReturns.set(item.id, inventoryReturn);
+    }
+    if ([...inventoryReturns.values()].some(
+      ({ item, quantity }) => Number(item.quantity) < quantity,
+    )) {
+      return { kind: "stock_conflict" as const };
+    }
+
+    for (const { offer, materialName, category, unit, unitPrice, quantity } of offerReturns.values()) {
+      const [updatedOffer] = offer
+        ? await tx.update(qworxSupplierOffers).set({
+            quantity: sql`${qworxSupplierOffers.quantity} + ${quantity.toFixed(2)}`,
+          }).where(and(
+            eq(qworxSupplierOffers.id, offer.id),
+            eq(qworxSupplierOffers.supplierId, supplierId),
+          )).returning()
+        : await tx.insert(qworxSupplierOffers).values({
+            supplierId,
+            supplierName: supplier.storeName || supplier.name,
+            materialName,
+            category,
+            unit,
+            unitPrice,
+            quantity: quantity.toFixed(2),
+          }).returning();
+      if (offer?.productId && updatedOffer) {
+        await tx.update(qworxSupplierProducts).set({
+          quantity: updatedOffer.quantity,
+          availability: Number(updatedOffer.quantity) > 0 ? "inStock" : "limited",
+          updatedAt: new Date(),
+        }).where(and(
+          eq(qworxSupplierProducts.id, offer.productId),
+          eq(qworxSupplierProducts.supplierId, supplierId),
+        ));
+      }
+    }
+    for (const { item, quantity } of inventoryReturns.values()) {
+      await tx.update(qworxInventoryItems).set({
+        quantity: sql`${qworxInventoryItems.quantity} - ${quantity.toFixed(2)}`,
+      }).where(and(
+        eq(qworxInventoryItems.id, item.id),
+        eq(qworxInventoryItems.workshopId, workshop.id),
+        gte(qworxInventoryItems.quantity, quantity.toFixed(2)),
+      ));
+      await tx.insert(qworxInventoryMovements).values({
+        workshopId: workshop.id,
+        itemId: item.id,
+        kind: "supplier_return",
+        quantity: quantity.toFixed(2),
+        note: `إلغاء فاتورة ${invoice.invoiceNumber} · إرجاع إلى المورد`,
+        referenceType: "supplier_invoice_cancel",
+        referenceId: `cancel:${invoice.id}:${item.id}`,
+      });
+    }
+
+    const paidAmount = Number(invoice.paidAmount);
+    if (paidAmount > 0) {
+      await tx.insert(qworxSupplierMoneyMovements).values({
+        supplierId,
+        kind: "expense",
+        amount: paidAmount.toFixed(2),
+        reason: `عكس قبض فاتورة ملغاة ${invoice.invoiceNumber}`,
+        referenceType: "supplier_invoice_cancel",
+        referenceId: invoice.id,
+      });
+      await tx.insert(qworxWorkshopMoneyMovements).values({
+        workshopId: workshop.id,
+        kind: "income",
+        amount: paidAmount.toFixed(2),
+        reason: `عكس دفع فاتورة ملغاة ${invoice.invoiceNumber}`,
+        movementDate: currentAlgiersDate(),
+        sourceType: "supplier_invoice_cancel",
+        sourceId: invoice.id,
+      });
+    }
+
+    await tx.delete(qworxSupplierDebts).where(and(
+      eq(qworxSupplierDebts.supplierId, supplierId),
+      eq(qworxSupplierDebts.invoiceId, invoice.id),
+    ));
+    await tx.delete(qworxWorkshopDebts).where(and(
+      eq(qworxWorkshopDebts.workshopId, workshop.id),
+      eq(qworxWorkshopDebts.invoiceId, invoice.id),
+    ));
+    if (invoice.purchaseOrderId) {
+      await tx.update(qworxPurchaseOrders).set({ status: "cancelled" })
+        .where(eq(qworxPurchaseOrders.id, invoice.purchaseOrderId));
+    }
+    const [cancelledInvoice] = await tx.update(qworxSupplierInvoices).set({
+      status: "cancelled",
+      cancelledAt: new Date(),
+      updatedAt: new Date(),
+    }).where(and(
+      eq(qworxSupplierInvoices.id, invoice.id),
+      ne(qworxSupplierInvoices.status, "cancelled"),
+    )).returning();
+    if (!cancelledInvoice) return { kind: "already_cancelled" as const };
+    return { kind: "cancelled" as const, invoice: cancelledInvoice };
+  });
+}
+
+async function clearSupplierDemoData(supplierId: string) {
+  return db.transaction(async (tx) => {
+    const [supplier] = await tx.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, supplierId)).for("update");
+    if (supplier?.role !== "supplier") return { kind: "supplier_missing" as const };
+
+    const [demoWorkshop] = await tx.select().from(qworxWorkshops)
+      .where(eq(qworxWorkshops.publicCode, demoWorkshopCode)).for("update");
+    if (demoWorkshop && demoWorkshop.ownerId !== demoWorkshopOwnerId) {
+      return { kind: "reserved_code_conflict" as const };
+    }
+    const demoKey = stableUuid(`qworx-supplier-demo:${supplierId}`);
+    const demoInvoices = demoWorkshop
+      ? await tx.select().from(qworxSupplierInvoices).where(and(
+          eq(qworxSupplierInvoices.workshopId, demoWorkshop.id),
+        )).for("update")
+      : await tx.select().from(qworxSupplierInvoices).where(and(
+          eq(qworxSupplierInvoices.supplierId, supplierId),
+          eq(qworxSupplierInvoices.idempotencyKey, demoKey),
+        )).for("update");
+    const invoiceIds = demoInvoices.map((invoice) => invoice.id);
+    const debtRows = invoiceIds.length
+      ? await tx.select().from(qworxSupplierDebts)
+          .where(inArray(qworxSupplierDebts.invoiceId, invoiceIds)).for("update")
+      : [];
+    const linkedSuppliers = demoWorkshop
+      ? await tx.select({ supplierId: qworxWorkshopSuppliers.supplierId })
+          .from(qworxWorkshopSuppliers)
+          .where(eq(qworxWorkshopSuppliers.workshopId, demoWorkshop.id))
+      : [];
+    const cleanupSupplierIds = new Set([
+      supplierId,
+      ...demoInvoices.map((invoice) => invoice.supplierId),
+      ...linkedSuppliers.map((relation) => relation.supplierId),
+    ]);
+
+    for (const invoice of demoInvoices) {
+      const lines = await tx.select().from(qworxSupplierInvoiceItems)
+        .where(eq(qworxSupplierInvoiceItems.invoiceId, invoice.id));
+      if (invoice.status !== "cancelled") {
+        for (const line of lines) {
+          if (!line.offerId) continue;
+          const [offer] = await tx.select().from(qworxSupplierOffers).where(and(
+            eq(qworxSupplierOffers.id, line.offerId),
+            eq(qworxSupplierOffers.supplierId, invoice.supplierId),
+          )).for("update");
+          if (!offer) continue;
+          const [updatedOffer] = await tx.update(qworxSupplierOffers).set({
+            quantity: sql`${qworxSupplierOffers.quantity} + ${line.quantity}`,
+          }).where(eq(qworxSupplierOffers.id, offer.id)).returning();
+          if (offer.productId && updatedOffer) {
+            await tx.update(qworxSupplierProducts).set({
+              quantity: updatedOffer.quantity,
+              availability: Number(updatedOffer.quantity) > 0 ? "inStock" : "limited",
+              updatedAt: new Date(),
+            }).where(and(
+              eq(qworxSupplierProducts.id, offer.productId),
+              eq(qworxSupplierProducts.supplierId, invoice.supplierId),
+            ));
+          }
+        }
+      }
+    }
+
+    for (const id of invoiceIds) {
+      await tx.delete(qworxSupplierMoneyMovements).where(and(
+        inArray(qworxSupplierMoneyMovements.supplierId, [...cleanupSupplierIds]),
+        eq(qworxSupplierMoneyMovements.referenceId, id),
+      ));
+    }
+    const debtIds = debtRows.map((debt) => debt.id);
+    if (debtIds.length) {
+      await tx.delete(qworxSupplierMoneyMovements).where(and(
+        inArray(qworxSupplierMoneyMovements.supplierId, [...cleanupSupplierIds]),
+        inArray(qworxSupplierMoneyMovements.referenceId, debtIds),
+      ));
+    }
+    if (demoWorkshop) {
+      await tx.delete(qworxSupplierMoneyMovements).where(and(
+        inArray(qworxSupplierMoneyMovements.supplierId, [...cleanupSupplierIds]),
+        eq(qworxSupplierMoneyMovements.referenceType, "workshop_debt_payment"),
+        eq(qworxSupplierMoneyMovements.reason, `دفعة من ورشة ${demoWorkshop.id}`),
+      ));
+    }
+    if (invoiceIds.length) {
+      await tx.delete(qworxSupplierInvoices)
+        .where(inArray(qworxSupplierInvoices.id, invoiceIds));
+    }
+    let removedFixtureOffers = 0;
+    for (const cleanupId of cleanupSupplierIds) {
+      for (const material of demoMaterials) {
+        const [offer] = await tx.select().from(qworxSupplierOffers).where(and(
+          eq(qworxSupplierOffers.supplierId, cleanupId),
+          eq(qworxSupplierOffers.materialName, material.name),
+          eq(qworxSupplierOffers.category, material.category),
+          eq(qworxSupplierOffers.unit, material.unit),
+          isNull(qworxSupplierOffers.productId),
+        )).for("update");
+        if (!offer) continue;
+        const [orderReference] = demoWorkshop
+          ? await tx.select({ id: qworxPurchaseOrders.id }).from(qworxPurchaseOrders)
+              .where(and(
+                eq(qworxPurchaseOrders.offerId, offer.id),
+                ne(qworxPurchaseOrders.workshopId, demoWorkshop.id),
+              )).limit(1)
+          : await tx.select({ id: qworxPurchaseOrders.id }).from(qworxPurchaseOrders)
+              .where(eq(qworxPurchaseOrders.offerId, offer.id)).limit(1);
+        if (!orderReference) {
+          await tx.delete(qworxSupplierOffers).where(eq(qworxSupplierOffers.id, offer.id));
+          removedFixtureOffers += 1;
+        }
+      }
+    }
+    if (demoWorkshop) {
+      await tx.delete(qworxWorkshops).where(and(
+        eq(qworxWorkshops.id, demoWorkshop.id),
+        eq(qworxWorkshops.ownerId, demoWorkshopOwnerId),
+      ));
+    }
+    await tx.delete(qworxProfiles).where(and(
+      eq(qworxProfiles.id, demoWorkshopOwnerId),
+      eq(qworxProfiles.role, "workshopOwner"),
+    ));
+    return {
+      kind: "cleared" as const,
+      removedInvoices: invoiceIds.length,
+      removedFixtureOffers,
+    };
+  });
+}
+
 function parseSocialLinks(value: unknown): Record<string, string> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 
@@ -1251,6 +1558,25 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }).returning();
     const workshop = await workshopForOwner(userId) ?? created;
     result = { workshop };
+  } else if (action === "clearSupplierDemoData") {
+    if (process.env.NODE_ENV !== "development") {
+      res.status(404).json({ error: "Demo cleanup is only available in development" });
+      return;
+    }
+    const cleared = await clearSupplierDemoData(userId);
+    if (cleared.kind === "supplier_missing") {
+      res.status(403).json({ error: "Supplier profile required" });
+      return;
+    }
+    if (cleared.kind === "reserved_code_conflict") {
+      res.status(409).json({ error: "Reserved demo workshop code is already in use" });
+      return;
+    }
+    result = {
+      cleared: true,
+      removedInvoices: cleared.removedInvoices,
+      removedFixtureOffers: cleared.removedFixtureOffers,
+    };
   } else if (action === "runSupplierWorkshopDemo") {
     if (process.env.NODE_ENV !== "development") {
       res.status(404).json({ error: "Demo workflow is only available in development" });
@@ -1279,6 +1605,10 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         quantity: demoMaterials[index]!.deliveryQuantity,
       })),
     });
+    if (invoiceResult.kind === "duplicate" && invoiceResult.invoice.status === "cancelled") {
+      res.status(409).json({ error: "Clear the demo data before running the test again" });
+      return;
+    }
     if (invoiceResult.kind !== "created" && invoiceResult.kind !== "duplicate") {
       res.status(409).json({ error: "Could not complete the demo supply invoice" });
       return;
@@ -3159,6 +3489,37 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return created;
     });
     result = { invoice };
+  } else if (action === "cancelSupplierInvoice") {
+    const [profile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const invoiceId = text(data.invoiceId, 50);
+    if (profile?.role !== "supplier" || !isUuid(invoiceId)) {
+      res.status(400).json({ error: "Valid supplier invoice is required" });
+      return;
+    }
+    const cancelled = await cancelLinkedSupplierInvoice(userId, invoiceId);
+    if (cancelled.kind === "invoice_missing") {
+      res.status(404).json({ error: "Supplier invoice not found" });
+      return;
+    }
+    if (cancelled.kind === "workshop_missing") {
+      res.status(404).json({ error: "Linked workshop not found" });
+      return;
+    }
+    if (cancelled.kind === "not_linked") {
+      res.status(409).json({ error: "Only linked workshop invoices can be cancelled" });
+      return;
+    }
+    if (cancelled.kind === "stock_conflict") {
+      res.status(409).json({
+        error: "Invoice stock cannot be safely reversed; linked inventory has changed",
+      });
+      return;
+    }
+    result = {
+      invoice: cancelled.kind === "cancelled" ? cancelled.invoice : undefined,
+      alreadyCancelled: cancelled.kind === "already_cancelled",
+    };
   } else if (action === "recordSupplierInvoicePayment") {
     const profile = (await db.select({ role: qworxProfiles.role })
       .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
@@ -3173,7 +3534,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         eq(qworxSupplierInvoices.id, invoiceId),
         eq(qworxSupplierInvoices.supplierId, userId),
       )).for("update");
-      if (!current) return null;
+      if (!current || current.status === "cancelled") return null;
       const remaining = Math.max(0, Number(current.totalAmount) - Number(current.paidAmount));
       const paidNow = Math.min(remaining, amount);
       if (paidNow <= 0) return current;

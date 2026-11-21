@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, BookOpen, Check, ChevronLeft, Copy, FileText, Link2, Megaphone, Minus, PackageOpen, Pencil, Plus, Send, Truck, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Check, ChevronLeft, Copy, FileText, Link2, Megaphone, Minus, PackageOpen, Pencil, Plus, Send, Trash2, Truck, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "@tanstack/react-router";
@@ -584,6 +584,38 @@ export function SupplierManagementPanel({
       setStorageError("");
     } catch {
       setStorageError("تعذر إنشاء الفاتورة. تحقق من البيانات ثم أعد المحاولة.");
+    }
+  };
+
+  const cancelInvoice = async (invoiceId: string, invoiceNumber: string) => {
+    if (!window.confirm(
+      `هل تريد إلغاء فاتورة ${invoiceNumber}؟ سيُعكس المخزون والقيود المالية المرتبطة بها، وتبقى الفاتورة محفوظة كسجل ملغى.`,
+    )) return;
+    setStorageError("");
+    try {
+      await cloudAction.mutateAsync({
+        data: { action: "cancelSupplierInvoice", data: { invoiceId } },
+      });
+      setNotice(`تم إلغاء فاتورة ${invoiceNumber} وعكس أثرها على المخزون والدفاتر.`);
+    } catch {
+      setStorageError("تعذر إلغاء الفاتورة. تحقق من توفر الكمية في المخزون المرتبط ثم أعد المحاولة.");
+    }
+  };
+
+  const clearDemoData = async () => {
+    if (!window.confirm(
+      "سيتم حذف ورشة الاختبار WRK-34-TEST وفواتيرها وقيودها التجريبية فقط، دون المساس بالورش الحقيقية. هل تتابع؟",
+    )) return;
+    setStorageError("");
+    try {
+      const response = await cloudAction.mutateAsync({
+        data: { action: "clearSupplierDemoData", data: {} },
+      });
+      const result = response.result as { removedInvoices?: number } | undefined;
+      setSupplierDemoResult(null);
+      setNotice(`تم مسح بيانات الورشة التجريبية (${result?.removedInvoices ?? 0} فاتورة).`);
+    } catch {
+      setStorageError("تعذر مسح بيانات التجربة. لم تُحذف البيانات الحقيقية.");
     }
   };
 
@@ -1327,7 +1359,7 @@ export function SupplierManagementPanel({
           </div>
         ) : tab === "workshops" ? (
           <div className="mt-4 space-y-4" data-testid="section-supplier-linked-workshops">
-            <section
+            {import.meta.env.DEV ? <section
               className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/70 p-4"
               data-testid="section-supplier-workshop-demo"
             >
@@ -1337,7 +1369,7 @@ export function SupplierManagementPanel({
                 </h3>
                 <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                   تنشئ ورشة اختبار بالرمز WRK-34-TEST ومواد موسومة كتجريبية، ثم تنفذ فاتورة آجل
-                  مرة واحدة عبر نفس مسار المخزون والديون الحقيقي. متاحة في بيئة التطوير فقط.
+                  عبر مسار المخزون والديون الحقيقي. يمكن مسح هذه البيانات دون التأثير على الورش الحقيقية.
                 </p>
               </div>
               <button
@@ -1349,6 +1381,16 @@ export function SupplierManagementPanel({
               >
                 <Link2 className="size-4" />
                 {cloudAction.isPending ? "جارٍ تجهيز التجربة…" : "تجهيز الورشة وتنفيذ فاتورة تجريبية"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void clearDemoData()}
+                disabled={cloudAction.isPending}
+                data-testid="button-clear-supplier-demo-data"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-destructive/30 bg-white px-4 py-2.5 text-xs font-bold text-destructive disabled:opacity-50"
+              >
+                <Trash2 className="size-4" />
+                مسح بيانات الورشة التجريبية وفواتيرها
               </button>
               {supplierDemoResult ? (
                 <div className="space-y-3 rounded-xl border border-amber-200 bg-white p-3" data-testid="supplier-workshop-demo-result">
@@ -1416,7 +1458,7 @@ export function SupplierManagementPanel({
                   </div>
                 </div>
               ) : null}
-            </section>
+            </section> : null}
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -1529,7 +1571,9 @@ export function SupplierManagementPanel({
                           ? "تم التأكيد"
                           : order.status === "delivered"
                             ? "تم التوصيل"
-                            : "تم الاستلام"}
+                            : order.status === "cancelled"
+                              ? "ملغاة"
+                              : "تم الاستلام"}
                     </span>
                   </div>
                   <p className="mt-1 text-[10px] text-muted-foreground">
@@ -1848,7 +1892,8 @@ export function SupplierManagementPanel({
             <div className="space-y-2">
               {supplierInvoices.length ? supplierInvoices.map((invoice) => {
                 const remaining = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
-                return <article key={invoice.id} className="rounded-2xl border border-border p-4" data-testid={`card-supplier-invoice-${invoice.id}`}>
+                const cancelled = invoice.status === "cancelled";
+                return <article key={invoice.id} className={`rounded-2xl border border-border p-4 ${cancelled ? "opacity-75" : ""}`} data-testid={`card-supplier-invoice-${invoice.id}`}>
                   <div className="flex justify-between gap-3">
                     <div><p className="text-sm font-extrabold">فاتورة {invoice.invoiceNumber || invoice.id.slice(0, 8)}</p><p className="mt-1 text-xs text-muted-foreground">{invoice.customerName} · {invoice.description}</p></div>
                     <span className="shrink-0 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(invoice.totalAmount))} دج</span>
@@ -1858,6 +1903,11 @@ export function SupplierManagementPanel({
                     {" · "}مدفوع {new Intl.NumberFormat("ar-DZ").format(Number(invoice.paidAmount))} دج · متبقٍ {new Intl.NumberFormat("ar-DZ").format(remaining)} دج
                     {invoice.dueDate ? ` · الاستحقاق ${invoice.dueDate}` : ""}
                   </p>
+                  {cancelled ? (
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-[10px] font-bold text-destructive" data-testid={`label-invoice-cancelled-${invoice.id}`}>
+                      <Undo2 className="size-3.5" /> ملغاة · تم عكس المخزون والقيود
+                    </p>
+                  ) : null}
                   {(cloudState?.supplierInvoiceItems ?? []).filter((item) => item.invoiceId === invoice.id).length ? (
                     <ul className="mt-2 space-y-1 text-[10px] text-muted-foreground">
                       {(cloudState?.supplierInvoiceItems ?? []).filter((item) => item.invoiceId === invoice.id).map((item) => (
@@ -1865,10 +1915,21 @@ export function SupplierManagementPanel({
                       ))}
                     </ul>
                   ) : null}
-                  {remaining > 0 ? <div className="mt-3 flex gap-2">
+                  {!cancelled && remaining > 0 ? <div className="mt-3 flex gap-2">
                     <Input type="number" min="1" max={remaining} value={settlementAmount[invoice.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [invoice.id]: event.target.value }))} placeholder="مبلغ الدفعة" aria-label={`مبلغ دفعة الفاتورة ${invoice.invoiceNumber || invoice.id.slice(0, 8)}`} data-testid={`input-invoice-payment-${invoice.id}`} />
                     <button type="button" disabled={cloudAction.isPending} onClick={() => void payInvoice(invoice.id)} data-testid={`button-record-invoice-payment-${invoice.id}`} className="shrink-0 rounded-xl bg-surface px-4 text-xs font-bold">تسجيل دفعة</button>
-                  </div> : <p className="mt-2 text-xs font-bold text-primary">مسددة بالكامل</p>}
+                  </div> : !cancelled ? <p className="mt-2 text-xs font-bold text-primary">مسددة بالكامل</p> : null}
+                  {invoice.workshopId && !cancelled ? (
+                    <button
+                      type="button"
+                      disabled={cloudAction.isPending}
+                      onClick={() => void cancelInvoice(invoice.id, invoice.invoiceNumber || invoice.id.slice(0, 8))}
+                      data-testid={`button-cancel-supplier-invoice-${invoice.id}`}
+                      className="mt-3 inline-flex items-center gap-2 rounded-lg border border-destructive/25 px-3 py-2 text-[10px] font-bold text-destructive disabled:opacity-50"
+                    >
+                      <Undo2 className="size-3.5" /> إلغاء الفاتورة وعكسها
+                    </button>
+                  ) : null}
                 </article>;
               }) : <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">لا توجد فواتير بعد. أنشئ فاتورة لتسجيل المستحقات والمدفوعات.</p>}
             </div>

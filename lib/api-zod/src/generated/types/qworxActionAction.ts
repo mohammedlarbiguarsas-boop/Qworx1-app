@@ -14,6 +14,8 @@ export const QworxActionAction = {
   editProfile: 'editProfile',
   createWorkshop: 'createWorkshop',
   runSupplierWorkshopDemo: 'runSupplierWorkshopDemo',
+  clearSupplierDemoData: 'clearSupplierDemoData',
+  cancelSupplierInvoice: 'cancelSupplierInvoice',
   previewSupplierWorkshop: 'previewSupplierWorkshop',
   linkSupplierWorkshop: 'linkSupplierWorkshop',
   createInvite: 'createInvite',
