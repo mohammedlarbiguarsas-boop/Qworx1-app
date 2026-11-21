@@ -2,6 +2,7 @@ import { ArrowDownLeft, ArrowUpRight, BookOpen, Check, ChevronLeft, Copy, FileTe
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "@tanstack/react-router";
+import { QRCodeSVG } from "qrcode.react";
 
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,16 @@ import { useQworxState, type QworxState } from "@/lib/qworx";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { WorkshopQrScanner } from "@/components/WorkshopQrScanner";
+
+type SupplierDemoResult = {
+  workshop: { id: string; name: string; publicCode: string };
+  invoice: { invoiceNumber: string; totalAmount: string; paymentMode: string };
+  supplierStock: Array<{ name: string; quantity: string }>;
+  workshopStock: Array<{ name: string; quantity: string }>;
+  debtAmount: string;
+  workshopDebtAmount: string;
+  transferLines: Array<{ name: string; unit: string; quantity: number }>;
+};
 
 type ProductDraft = {
   name: string;
@@ -96,7 +107,7 @@ export function SupplierManagementPanel({
   onPostsChange,
 }: {
   business: Pick<BusinessProfile, "id">;
-  initialTab?: "products" | "posts";
+  initialTab?: "products" | "posts" | "workshops";
   products: Material[];
   posts: SupplierPost[];
   cloudPosts: NonNullable<QworxState["posts"]>;
@@ -154,6 +165,7 @@ export function SupplierManagementPanel({
     linked: boolean;
   } | null>(null);
   const [workshopLinkNotice, setWorkshopLinkNotice] = useState("");
+  const [supplierDemoResult, setSupplierDemoResult] = useState<SupplierDemoResult | null>(null);
   const [payableProvider, setPayableProvider] = useState("");
   const [payableNote, setPayableNote] = useState("");
   const [payableAmount, setPayableAmount] = useState("");
@@ -623,6 +635,35 @@ export function SupplierManagementPanel({
   const scanWorkshopCode = (value: string) => {
     setWorkshopCode(value);
     void previewWorkshopCode(value);
+  };
+
+  const runSupplierWorkshopDemo = async () => {
+    setSupplierDemoResult(null);
+    setWorkshopLinkNotice("");
+    setStorageError("");
+    try {
+      const response = await cloudAction.mutateAsync({
+        data: { action: "runSupplierWorkshopDemo", data: {} },
+      });
+      const result = response.result as SupplierDemoResult | undefined;
+      if (
+        !result?.workshop?.publicCode ||
+        !result.invoice ||
+        !result.supplierStock ||
+        !result.workshopStock ||
+        !result.transferLines
+      ) {
+        throw new Error("invalid demo response");
+      }
+      setSupplierDemoResult(result);
+      setWorkshopCode(result.workshop.publicCode);
+      setWorkshopLinkNotice("اكتملت تجربة الربط والتوريد. الفاتورة والمخزون والدين محفوظة في قاعدة البيانات.");
+      setNotice("تم إنشاء وربط الورشة التجريبية وإتمام فاتورة آجل مرة واحدة.");
+    } catch {
+      setStorageError(
+        "تعذر تشغيل بيانات الاختبار. هذه التجربة متاحة في بيئة التطوير فقط، وتأكد من تسجيل الدخول بحساب مورّد.",
+      );
+    }
   };
 
   const payInvoice = async (invoiceId: string) => {
@@ -1286,6 +1327,96 @@ export function SupplierManagementPanel({
           </div>
         ) : tab === "workshops" ? (
           <div className="mt-4 space-y-4" data-testid="section-supplier-linked-workshops">
+            <section
+              className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/70 p-4"
+              data-testid="section-supplier-workshop-demo"
+            >
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#5B3A1E]">
+                  <PackageOpen className="size-4" /> تجربة الربط والتوريد
+                </h3>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                  تنشئ ورشة اختبار بالرمز WRK-34-TEST ومواد موسومة كتجريبية، ثم تنفذ فاتورة آجل
+                  مرة واحدة عبر نفس مسار المخزون والديون الحقيقي. متاحة في بيئة التطوير فقط.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void runSupplierWorkshopDemo()}
+                disabled={cloudAction.isPending}
+                data-testid="button-run-supplier-workshop-demo"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B3A1E] px-4 py-3 text-xs font-extrabold text-white disabled:opacity-50"
+              >
+                <Link2 className="size-4" />
+                {cloudAction.isPending ? "جارٍ تجهيز التجربة…" : "تجهيز الورشة وتنفيذ فاتورة تجريبية"}
+              </button>
+              {supplierDemoResult ? (
+                <div className="space-y-3 rounded-xl border border-amber-200 bg-white p-3" data-testid="supplier-workshop-demo-result">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-extrabold">{supplierDemoResult.workshop.name}</p>
+                      <p className="mt-1 text-[10px] text-muted-foreground" dir="ltr">
+                        {supplierDemoResult.workshop.publicCode}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <QRCodeSVG
+                        value={supplierDemoResult.workshop.publicCode}
+                        size={64}
+                        title="رمز QR للورشة التجريبية"
+                        className="rounded bg-white p-1"
+                      />
+                      <Check className="size-5 text-primary" />
+                    </div>
+                  </div>
+                  <p className="rounded-lg bg-surface px-3 py-2 text-[11px] font-bold">
+                    تم الربط · فاتورة {supplierDemoResult.invoice.invoiceNumber} ·{" "}
+                    {new Intl.NumberFormat("ar-DZ").format(Number(supplierDemoResult.invoice.totalAmount))} دج
+                    · بالدين
+                  </p>
+                  <div className="space-y-2">
+                    {supplierDemoResult.transferLines.map((line) => {
+                      const supplierItem = supplierDemoResult.supplierStock.find(
+                        (stock) => stock.name === line.name,
+                      );
+                      const workshopItem = supplierDemoResult.workshopStock.find(
+                        (stock) => stock.name === line.name,
+                      );
+                      return (
+                        <div key={line.name} className="rounded-lg bg-surface px-2.5 py-2 text-[10px]">
+                          <p className="truncate font-semibold">{line.name}</p>
+                          <p className="mt-1 leading-relaxed text-muted-foreground">
+                            خُصم {line.quantity} {line.unit} للمورد · المتبقي{" "}
+                            {supplierItem?.quantity ?? "—"}؛ زاد مخزون الورشة {line.quantity} · الرصيد{" "}
+                            {workshopItem?.quantity ?? "—"}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] font-bold text-destructive">
+                    دفتر المورد: {new Intl.NumberFormat("ar-DZ").format(Number(supplierDemoResult.debtAmount))} دج
+                    {" · "}دفتر الورشة: {new Intl.NumberFormat("ar-DZ").format(Number(supplierDemoResult.workshopDebtAmount))} دج
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTab("invoices")}
+                      className="flex-1 rounded-lg bg-surface px-3 py-2 text-[10px] font-bold"
+                    >
+                      عرض الفاتورة
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab("ledger")}
+                      className="flex-1 rounded-lg bg-surface px-3 py-2 text-[10px] font-bold"
+                    >
+                      عرض الدين
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </section>
             <form
               onSubmit={(event) => {
                 event.preventDefault();

@@ -10,7 +10,12 @@ import type { Material } from "@/lib/suppliers";
 
 export const Route = createFileRoute("/suppliers/$supplierId/manage")({
   validateSearch: (search: Record<string, unknown>) => ({
-    tab: search["tab"] === "posts" ? "posts" as const : undefined,
+    tab:
+      search["tab"] === "posts"
+        ? "posts" as const
+        : search["tab"] === "workshops"
+          ? "workshops" as const
+          : undefined,
   }),
   head: () => ({
     meta: [
@@ -90,7 +95,7 @@ function SupplierManagementPage() {
     <div dir={dir} className="min-h-[100dvh] bg-background">
       <SupplierManagementPanel
         business={{ id: supplierId }}
-        initialTab={tab === "posts" ? "posts" : "products"}
+        initialTab={tab === "posts" ? "posts" : tab === "workshops" ? "workshops" : "products"}
         products={products}
         posts={posts}
         cloudPosts={cloudPosts}

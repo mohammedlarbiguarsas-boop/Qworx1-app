@@ -1,6 +1,6 @@
 import { getAuth } from "@clerk/express";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { Router, type IRouter } from "express";
 import {
   db,
@@ -68,10 +68,124 @@ const debtReminderChecks = new Map<string, number>();
 const socialLinkKeys = ["facebook", "instagram", "tiktok", "youtube", "website"] as const;
 const supplierCategories = new Set(["fabric", "foam", "wood", "accessories", "general"]);
 const supplierPaymentTerms = new Set(["cash", "credit", "deposit"]);
+const demoWorkshopOwnerId = "qworx-demo-workshop-owner";
+const demoWorkshopCode = "WRK-34-TEST";
+const demoMaterials = [
+  {
+    name: "تجريبي - قماش بوكليه",
+    category: "fabric",
+    unit: "meter",
+    unitPrice: "500.00",
+    supplierQuantity: "30.00",
+    deliveryQuantity: 2,
+    workshopOpeningQuantity: "3.00",
+  },
+  {
+    name: "تجريبي - إسفنج",
+    category: "foam",
+    unit: "piece",
+    unitPrice: "800.00",
+    supplierQuantity: "20.00",
+    deliveryQuantity: 1,
+    workshopOpeningQuantity: "2.00",
+  },
+] as const;
 
 class SupplierStockConflict extends Error {}
 
 type SupplierInvoiceLineInput = { offerId: string; quantity: number };
+
+function stableUuid(value: string) {
+  const bytes = createHash("sha256").update(value).digest().subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+async function prepareSupplierDemo(supplierId: string) {
+  return db.transaction(async (tx) => {
+    const [supplier] = await tx.select({
+      storeName: qworxProfiles.storeName,
+      name: qworxProfiles.name,
+    }).from(qworxProfiles).where(eq(qworxProfiles.id, supplierId)).for("update");
+    if (!supplier) throw new Error("Supplier profile missing");
+    await tx.insert(qworxProfiles).values({
+      id: demoWorkshopOwnerId,
+      role: "workshopOwner",
+      name: "ورشة Qworx التجريبية",
+      storeName: "ورشة Qworx التجريبية",
+      city: "الجزائر",
+      bio: "حساب اختبار آمن لتجربة ربط الموردين والفواتير.",
+    }).onConflictDoUpdate({
+      target: qworxProfiles.id,
+      set: {
+        role: "workshopOwner",
+        name: "ورشة Qworx التجريبية",
+        storeName: "ورشة Qworx التجريبية",
+        city: "الجزائر",
+      },
+    });
+    await tx.insert(qworxWorkshops).values({
+      ownerId: demoWorkshopOwnerId,
+      name: "ورشة Qworx التجريبية",
+      publicCode: demoWorkshopCode,
+    }).onConflictDoNothing();
+    const [workshop] = await tx.select().from(qworxWorkshops)
+      .where(eq(qworxWorkshops.publicCode, demoWorkshopCode));
+    if (!workshop || workshop.ownerId !== demoWorkshopOwnerId) {
+      throw new Error("Reserved demo workshop code is already in use");
+    }
+
+    const offers = [];
+    for (const material of demoMaterials) {
+      const [existingInventory] = await tx.select({ id: qworxInventoryItems.id })
+        .from(qworxInventoryItems).where(and(
+          eq(qworxInventoryItems.workshopId, workshop.id),
+          eq(qworxInventoryItems.name, material.name),
+          eq(qworxInventoryItems.category, material.category),
+          eq(qworxInventoryItems.unit, material.unit),
+        ));
+      if (!existingInventory) {
+        await tx.insert(qworxInventoryItems).values({
+          workshopId: workshop.id,
+          name: material.name,
+          category: material.category,
+          unit: material.unit,
+          quantity: material.workshopOpeningQuantity,
+          minimumQuantity: "0",
+        });
+      }
+      let [offer] = await tx.select().from(qworxSupplierOffers).where(and(
+        eq(qworxSupplierOffers.supplierId, supplierId),
+        eq(qworxSupplierOffers.materialName, material.name),
+        eq(qworxSupplierOffers.category, material.category),
+        eq(qworxSupplierOffers.unit, material.unit),
+      ));
+      if (!offer) {
+        [offer] = await tx.insert(qworxSupplierOffers).values({
+          supplierId,
+          supplierName: supplier.storeName || supplier.name,
+          materialName: material.name,
+          category: material.category,
+          unit: material.unit,
+          unitPrice: material.unitPrice,
+          quantity: material.supplierQuantity,
+        }).returning();
+      }
+      offers.push(offer);
+    }
+    await tx.insert(qworxWorkshopSuppliers).values({
+      workshopId: workshop.id,
+      supplierId,
+    }).onConflictDoNothing();
+    return { workshop, offers };
+  });
+}
+
+function validWorkshopCode(value: string) {
+  return /^WRK-(?:[A-F0-9]{10}|34-TEST)$/.test(value);
+}
 
 async function createLinkedSupplierInvoice(input: {
   supplierId: string;
@@ -1137,6 +1251,73 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }).returning();
     const workshop = await workshopForOwner(userId) ?? created;
     result = { workshop };
+  } else if (action === "runSupplierWorkshopDemo") {
+    if (process.env.NODE_ENV !== "development") {
+      res.status(404).json({ error: "Demo workflow is only available in development" });
+      return;
+    }
+    const [supplier] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (supplier?.role !== "supplier") {
+      res.status(403).json({ error: "Supplier profile required" });
+      return;
+    }
+    const prepared = await prepareSupplierDemo(userId);
+    const invoiceNumber = `DEMO-${createHash("sha256").update(userId).digest("hex").slice(0, 10).toUpperCase()}`;
+    const dueDate = new Date();
+    dueDate.setUTCDate(dueDate.getUTCDate() + 7);
+    const invoiceResult = await createLinkedSupplierInvoice({
+      supplierId: userId,
+      workshopId: prepared.workshop.id,
+      invoiceNumber,
+      idempotencyKey: stableUuid(`qworx-supplier-demo:${userId}`),
+      description: "فاتورة اختبار ربط المخزون والديون",
+      paymentMode: "credit",
+      dueDate: dueDate.toISOString().slice(0, 10),
+      lines: prepared.offers.map((offer, index) => ({
+        offerId: offer.id,
+        quantity: demoMaterials[index]!.deliveryQuantity,
+      })),
+    });
+    if (invoiceResult.kind !== "created" && invoiceResult.kind !== "duplicate") {
+      res.status(409).json({ error: "Could not complete the demo supply invoice" });
+      return;
+    }
+    const supplierStock = await db.select({
+      name: qworxSupplierOffers.materialName,
+      quantity: qworxSupplierOffers.quantity,
+    }).from(qworxSupplierOffers).where(inArray(
+      qworxSupplierOffers.id,
+      prepared.offers.map((offer) => offer.id),
+    ));
+    const workshopStock = await db.select({
+      name: qworxInventoryItems.name,
+      quantity: qworxInventoryItems.quantity,
+    }).from(qworxInventoryItems).where(and(
+      eq(qworxInventoryItems.workshopId, prepared.workshop.id),
+      inArray(qworxInventoryItems.name, demoMaterials.map((material) => material.name)),
+    ));
+    const [debt] = await db.select({ amount: qworxSupplierDebts.amount })
+      .from(qworxSupplierDebts).where(eq(qworxSupplierDebts.invoiceId, invoiceResult.invoice.id));
+    const [workshopDebt] = await db.select({ amount: qworxWorkshopDebts.amount })
+      .from(qworxWorkshopDebts).where(eq(qworxWorkshopDebts.invoiceId, invoiceResult.invoice.id));
+    result = {
+      workshop: {
+        id: prepared.workshop.id,
+        name: prepared.workshop.name,
+        publicCode: prepared.workshop.publicCode,
+      },
+      invoice: invoiceResult.invoice,
+      supplierStock,
+      workshopStock,
+      debtAmount: debt?.amount ?? "0.00",
+      workshopDebtAmount: workshopDebt?.amount ?? "0.00",
+      transferLines: demoMaterials.map((material) => ({
+        name: material.name,
+        unit: material.unit,
+        quantity: material.deliveryQuantity,
+      })),
+    };
   } else if (action === "previewSupplierWorkshop") {
     const [supplier] = await db.select({ role: qworxProfiles.role })
       .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
@@ -1145,7 +1326,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     const workshopCode = normalizeWorkshopCode(data.workshopCode);
-    if (!/^WRK-[A-F0-9]{10}$/.test(workshopCode)) {
+    if (!validWorkshopCode(workshopCode)) {
       res.status(400).json({ error: "Valid workshop code required" });
       return;
     }
@@ -1178,7 +1359,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     const workshopCode = normalizeWorkshopCode(data.workshopCode);
-    if (!/^WRK-[A-F0-9]{10}$/.test(workshopCode)) {
+    if (!validWorkshopCode(workshopCode)) {
       res.status(400).json({ error: "Valid workshop code required" });
       return;
     }

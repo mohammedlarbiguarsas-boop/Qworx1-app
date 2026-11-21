@@ -5,6 +5,7 @@ import {
   Bell,
   Boxes,
   BriefcaseBusiness,
+  Link2,
   Menu,
   MessageCircle,
   Plus,
@@ -352,6 +353,35 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
                 >
                   <ShoppingBag className="size-4" /> سجل الطلبيات
+                </Link>
+                <Link
+                  to="/support"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <MessageCircle className="size-4" /> الدعم الفني
+                </Link>
+              </section>
+            ) : isSupplier && state?.profile?.id ? (
+              <section className="mt-6 space-y-2">
+                <h2 className="mb-2 text-sm font-extrabold">التعامل مع الورش</h2>
+                <Link
+                  to="/suppliers/$supplierId/manage"
+                  params={{ supplierId: state.profile.id }}
+                  search={{ tab: "workshops" }}
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-supplier-drawer-link-workshop"
+                  className="flex items-center gap-3 rounded-2xl bg-[#5B3A1E] px-4 py-3.5 text-sm font-extrabold text-white shadow-sm hover:bg-[#4A2E17]"
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                    <Link2 className="size-5" />
+                  </span>
+                  <span>
+                    <span className="block">ربط ورشة (QR / كود)</span>
+                    <span className="mt-0.5 block text-[10px] font-medium text-white/75">
+                      فواتير ومخزون وديون مشتركة
+                    </span>
+                  </span>
                 </Link>
                 <Link
                   to="/support"
