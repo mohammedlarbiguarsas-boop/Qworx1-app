@@ -37,9 +37,13 @@ export const qworxWorkshops = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     ownerId: text("owner_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    publicCode: text("public_code"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("qworx_workshops_owner_idx").on(table.ownerId)],
+  (table) => [
+    uniqueIndex("qworx_workshops_owner_idx").on(table.ownerId),
+    uniqueIndex("qworx_workshops_public_code_idx").on(table.publicCode),
+  ],
 );
 
 export const qworxMemberships = pgTable(

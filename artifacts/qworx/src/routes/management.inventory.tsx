@@ -83,7 +83,7 @@ function InventoryManagement() {
   const updateOrder = async (orderId: string, status: "confirmed" | "received") => {
     try {
       await action.mutateAsync({ data: { action: "updatePurchaseOrderStatus", data: { orderId, status } } });
-      setNotice(status === "received" ? "تم تأكيد الاستلام وتحديث المخزون." : "تم تأكيد الطلبية.");
+      setNotice(status === "received" ? "تم تأكيد استلام الطلبية بعد تسجيلها في المخزون عند التسليم." : "تم تأكيد الطلبية.");
     } catch {
       setError("تعذر تحديث حالة الطلبية.");
     }
@@ -166,7 +166,7 @@ function InventoryManagement() {
 
       <section className="mt-7 space-y-3">
         <h2 className="font-bold">طلبيات الشراء</h2>
-        {orders.length ? orders.map((order) => <article key={order.id} className="rounded-2xl bg-card p-4"><div className="flex justify-between gap-2"><strong className="text-sm">{order.materialName}</strong><span className="text-xs">{order.status === "preparing" || order.status === "pending" ? "قيد التحضير" : order.status === "confirmed" ? "تم التأكيد" : order.status === "delivered" ? "تم التوصيل" : "تم الاستلام"}</span></div><p className="mt-1 text-xs text-muted-foreground">{order.supplierName} · {order.quantity} · {money(order.totalPrice)}</p>{(order.status === "delivered" || order.status === "confirmed") && <button onClick={() => void updateOrder(order.id, "received")} className="mt-3 rounded-lg bg-foreground px-3 py-2 text-xs font-bold text-background">تأكيد الاستلام</button>}</article>) : <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">لا توجد طلبيات حالياً.</p>}
+        {orders.length ? orders.map((order) => <article key={order.id} className="rounded-2xl bg-card p-4"><div className="flex justify-between gap-2"><strong className="text-sm">{order.materialName}</strong><span className="text-xs">{order.status === "preparing" || order.status === "pending" ? "قيد التحضير" : order.status === "confirmed" ? "تم التأكيد" : order.status === "delivered" ? "تم التوصيل" : "تم الاستلام"}</span></div><p className="mt-1 text-xs text-muted-foreground">{order.supplierName} · {order.quantity} · {money(order.totalPrice)}</p>{order.status === "delivered" && <button onClick={() => void updateOrder(order.id, "received")} className="mt-3 rounded-lg bg-foreground px-3 py-2 text-xs font-bold text-background">تأكيد الاستلام</button>}</article>) : <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">لا توجد طلبيات حالياً.</p>}
       </section>
     </main>
   );

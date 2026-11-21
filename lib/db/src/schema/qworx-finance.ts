@@ -5,6 +5,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -18,6 +19,8 @@ export const qworxWorkshopDebts = pgTable(
     counterpartyName: text("counterparty_name").notNull(),
     counterpartyType: text("counterparty_type").notNull(),
     direction: text("direction").notNull(),
+    supplierDebtId: uuid("supplier_debt_id"),
+    invoiceId: uuid("invoice_id"),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
     paidAmount: numeric("paid_amount", { precision: 12, scale: 2 }).notNull().default("0"),
     dueDate: date("due_date", { mode: "string" }).notNull(),
@@ -28,6 +31,8 @@ export const qworxWorkshopDebts = pgTable(
   (table) => [
     index("qworx_workshop_debts_due_idx").on(table.workshopId, table.dueDate),
     index("qworx_workshop_debts_created_idx").on(table.workshopId, table.createdAt),
+    uniqueIndex("qworx_workshop_debts_supplier_debt_unique").on(table.supplierDebtId),
+    uniqueIndex("qworx_workshop_debts_invoice_unique").on(table.invoiceId),
   ],
 );
 

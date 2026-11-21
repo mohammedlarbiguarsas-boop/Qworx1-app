@@ -15,8 +15,10 @@ import {
   qworxSupplierProducts,
   qworxSupplierDebts,
   qworxSupplierInvoices,
+  qworxSupplierInvoiceItems,
   qworxSupplierPayables,
   qworxSupplierMoneyMovements,
+  qworxWorkshopSuppliers,
   qworxPosts,
   qworxPostComments,
   qworxPostCommentLikes,
@@ -68,6 +70,227 @@ const supplierCategories = new Set(["fabric", "foam", "wood", "accessories", "ge
 const supplierPaymentTerms = new Set(["cash", "credit", "deposit"]);
 
 class SupplierStockConflict extends Error {}
+
+type SupplierInvoiceLineInput = { offerId: string; quantity: number };
+
+async function createLinkedSupplierInvoice(input: {
+  supplierId: string;
+  workshopId: string;
+  invoiceNumber: string;
+  idempotencyKey: string;
+  description: string;
+  paymentMode: "cash" | "credit";
+  dueDate: string | null;
+  lines: SupplierInvoiceLineInput[];
+}) {
+  return db.transaction(async (tx) => {
+    const [existingRequest] = await tx.select().from(qworxSupplierInvoices).where(and(
+      eq(qworxSupplierInvoices.supplierId, input.supplierId),
+      eq(qworxSupplierInvoices.idempotencyKey, input.idempotencyKey),
+    )).for("update");
+    if (existingRequest) return { kind: "duplicate" as const, invoice: existingRequest };
+
+    const [workshop] = await tx.select().from(qworxWorkshops)
+      .where(eq(qworxWorkshops.id, input.workshopId)).for("update");
+    if (!workshop) return { kind: "workshop_missing" as const };
+
+    const [relation] = await tx.select({ id: qworxWorkshopSuppliers.id })
+      .from(qworxWorkshopSuppliers).where(and(
+        eq(qworxWorkshopSuppliers.workshopId, input.workshopId),
+        eq(qworxWorkshopSuppliers.supplierId, input.supplierId),
+      ));
+    if (!relation) return { kind: "not_linked" as const };
+
+    const [sameNumber] = await tx.select({ id: qworxSupplierInvoices.id })
+      .from(qworxSupplierInvoices).where(and(
+        eq(qworxSupplierInvoices.supplierId, input.supplierId),
+        eq(qworxSupplierInvoices.workshopId, input.workshopId),
+        eq(qworxSupplierInvoices.invoiceNumber, input.invoiceNumber),
+      ));
+    if (sameNumber) return { kind: "invoice_number_conflict" as const };
+
+    const prepared: Array<{
+      offer: typeof qworxSupplierOffers.$inferSelect;
+      quantity: number;
+      totalAmount: number;
+    }> = [];
+    let totalCents = 0;
+    for (const line of input.lines) {
+      const [offer] = await tx.select().from(qworxSupplierOffers).where(and(
+        eq(qworxSupplierOffers.id, line.offerId),
+        eq(qworxSupplierOffers.supplierId, input.supplierId),
+      )).for("update");
+      if (!offer) return { kind: "offer_missing" as const };
+      const [reservation] = await tx.select({
+        quantity: sql<string>`coalesce(sum(${qworxPurchaseOrders.quantity}), 0)`,
+      }).from(qworxPurchaseOrders).where(and(
+        eq(qworxPurchaseOrders.offerId, offer.id),
+        inArray(qworxPurchaseOrders.status, ["preparing", "pending", "confirmed"]),
+      ));
+      if (Number(offer.quantity) - Number(reservation?.quantity ?? 0) < line.quantity) {
+        return { kind: "stock_conflict" as const, materialName: offer.materialName };
+      }
+      const lineCents = Math.round(Number(offer.unitPrice) * line.quantity * 100);
+      if (!Number.isSafeInteger(lineCents) || lineCents <= 0) {
+        return { kind: "invalid_total" as const };
+      }
+      totalCents += lineCents;
+      prepared.push({ offer, quantity: line.quantity, totalAmount: lineCents / 100 });
+    }
+    const totalAmount = totalCents / 100;
+    if (!isValidMoney(totalAmount)) return { kind: "invalid_total" as const };
+    const description = input.description || prepared.map(({ offer }) => offer.materialName).join("، ");
+    const paidAmount = input.paymentMode === "cash" ? totalAmount : 0;
+    const [invoice] = await tx.insert(qworxSupplierInvoices).values({
+      supplierId: input.supplierId,
+      workshopId: workshop.id,
+      invoiceNumber: input.invoiceNumber,
+      idempotencyKey: input.idempotencyKey,
+      customerName: workshop.name,
+      description,
+      totalAmount: totalAmount.toFixed(2),
+      paidAmount: paidAmount.toFixed(2),
+      paymentMode: input.paymentMode,
+      dueDate: input.paymentMode === "credit" ? input.dueDate : null,
+    }).onConflictDoNothing().returning();
+    if (!invoice) {
+      const [byKey] = await tx.select().from(qworxSupplierInvoices).where(and(
+        eq(qworxSupplierInvoices.supplierId, input.supplierId),
+        eq(qworxSupplierInvoices.idempotencyKey, input.idempotencyKey),
+      ));
+      return byKey
+        ? { kind: "duplicate" as const, invoice: byKey }
+        : { kind: "invoice_number_conflict" as const };
+    }
+
+    const movements = new Map<string, { itemId: string; name: string; quantity: number }>();
+    for (const { offer, quantity, totalAmount: lineTotal } of prepared) {
+      const [updatedOffer] = await tx.update(qworxSupplierOffers).set({
+        quantity: sql`${qworxSupplierOffers.quantity} - ${quantity}`,
+      }).where(and(
+        eq(qworxSupplierOffers.id, offer.id),
+        eq(qworxSupplierOffers.supplierId, input.supplierId),
+        gte(qworxSupplierOffers.quantity, quantity.toFixed(2)),
+      )).returning();
+      if (!updatedOffer) throw new SupplierStockConflict();
+      if (offer.productId) {
+        await tx.update(qworxSupplierProducts).set({
+          quantity: updatedOffer.quantity,
+          availability: Number(updatedOffer.quantity) > 0 ? "inStock" : "limited",
+          updatedAt: new Date(),
+        }).where(and(
+          eq(qworxSupplierProducts.id, offer.productId),
+          eq(qworxSupplierProducts.supplierId, input.supplierId),
+        ));
+      }
+      await tx.insert(qworxSupplierInvoiceItems).values({
+        invoiceId: invoice.id,
+        offerId: offer.id,
+        productId: offer.productId,
+        materialName: offer.materialName,
+        category: offer.category,
+        unit: offer.unit,
+        quantity: quantity.toFixed(2),
+        unitPrice: offer.unitPrice,
+        totalAmount: lineTotal.toFixed(2),
+      });
+
+      const [existingItem] = await tx.select().from(qworxInventoryItems).where(and(
+        eq(qworxInventoryItems.workshopId, workshop.id),
+        sql`lower(${qworxInventoryItems.name}) = lower(${offer.materialName})`,
+        eq(qworxInventoryItems.category, offer.category),
+        eq(qworxInventoryItems.unit, offer.unit),
+      )).for("update");
+      const [inventoryItem] = existingItem
+        ? await tx.update(qworxInventoryItems).set({
+            quantity: sql`${qworxInventoryItems.quantity} + ${quantity}`,
+          }).where(and(
+            eq(qworxInventoryItems.id, existingItem.id),
+            eq(qworxInventoryItems.workshopId, workshop.id),
+          )).returning()
+        : await tx.insert(qworxInventoryItems).values({
+            workshopId: workshop.id,
+            name: offer.materialName,
+            category: offer.category,
+            unit: offer.unit,
+            quantity: quantity.toFixed(2),
+            minimumQuantity: "0",
+          }).returning();
+      const priorMovement = movements.get(inventoryItem.id);
+      movements.set(inventoryItem.id, {
+        itemId: inventoryItem.id,
+        name: inventoryItem.name,
+        quantity: (priorMovement?.quantity ?? 0) + quantity,
+      });
+    }
+    await tx.insert(qworxInventoryMovements).values(
+      [...movements.values()].map((movement) => ({
+        workshopId: workshop.id,
+        itemId: movement.itemId,
+        kind: "purchase",
+        quantity: movement.quantity.toFixed(2),
+        note: `فاتورة ${invoice.invoiceNumber} من ${prepared[0]?.offer.supplierName ?? "المورد"}`,
+        referenceType: "supplier_invoice",
+        referenceId: invoice.id,
+      })),
+    );
+
+    if (input.paymentMode === "credit") {
+      const note = `فاتورة ${invoice.invoiceNumber} من ${prepared[0]?.offer.supplierName ?? "المورد"}`;
+      const [supplierDebt] = await tx.insert(qworxSupplierDebts).values({
+        supplierId: input.supplierId,
+        workshopId: workshop.id,
+        invoiceId: invoice.id,
+        amount: totalAmount.toFixed(2),
+        paidAmount: "0",
+        note,
+        dueDate: input.dueDate,
+      }).returning();
+      const [workshopDebt] = await tx.insert(qworxWorkshopDebts).values({
+        workshopId: workshop.id,
+        counterpartyName: prepared[0]?.offer.supplierName ?? "المورد",
+        counterpartyType: "supplier",
+        direction: "payable",
+        supplierDebtId: supplierDebt.id,
+        invoiceId: invoice.id,
+        amount: totalAmount.toFixed(2),
+        paidAmount: "0",
+        dueDate: input.dueDate!,
+        note,
+      }).returning();
+      await tx.update(qworxSupplierDebts).set({ workshopDebtId: workshopDebt.id })
+        .where(eq(qworxSupplierDebts.id, supplierDebt.id));
+    } else {
+      const supplierName = prepared[0]?.offer.supplierName ?? "المورد";
+      await tx.insert(qworxSupplierMoneyMovements).values({
+        supplierId: input.supplierId,
+        kind: "income",
+        amount: totalAmount.toFixed(2),
+        reason: `فاتورة ${invoice.invoiceNumber} · ${workshop.name}`,
+        referenceType: "supplier_invoice",
+        referenceId: invoice.id,
+      });
+      await tx.insert(qworxWorkshopMoneyMovements).values({
+        workshopId: workshop.id,
+        kind: "expense",
+        amount: totalAmount.toFixed(2),
+        reason: `فاتورة ${invoice.invoiceNumber} · ${supplierName}`,
+        movementDate: currentAlgiersDate(),
+        sourceType: "supplier_invoice",
+        sourceId: invoice.id,
+      });
+    }
+    await tx.insert(qworxNotifications).values({
+      userId: workshop.ownerId,
+      actorName: prepared[0]?.offer.supplierName ?? "المورد",
+      kind: "supplier_invoice",
+      title: "تم استلام توريد جديد",
+      body: `فاتورة ${invoice.invoiceNumber} · ${description} · ${totalAmount.toFixed(2)} دج`,
+      href: "/management/inventory",
+    });
+    return { kind: "created" as const, invoice };
+  });
+}
 
 function parseSocialLinks(value: unknown): Record<string, string> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -152,7 +375,39 @@ async function workshopForOwner(ownerId: string) {
     .from(qworxProfiles).where(eq(qworxProfiles.id, ownerId));
   if (profile?.role !== "workshopOwner") return undefined;
   const [workshop] = await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.ownerId, ownerId));
+  if (!workshop) return undefined;
+  if (workshop.publicCode) return workshop;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const publicCode = `WRK-${randomBytes(5).toString("hex").toUpperCase()}`;
+    try {
+      const [saved] = await db.update(qworxWorkshops).set({ publicCode })
+        .where(and(eq(qworxWorkshops.id, workshop.id), isNull(qworxWorkshops.publicCode)))
+        .returning();
+      if (saved) return saved;
+      const [current] = await db.select().from(qworxWorkshops)
+        .where(eq(qworxWorkshops.id, workshop.id));
+      return current;
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
+  }
   return workshop;
+}
+
+function normalizeWorkshopCode(value: unknown) {
+  const input = text(value, 500);
+  if (!input) return "";
+  try {
+    if (/^https?:\/\//i.test(input)) {
+      const url = new URL(input);
+      const workshopValue = [...url.searchParams.entries()]
+        .find(([key]) => key.toLowerCase() === "workshop" || key.toLowerCase() === "workshopid")?.[1];
+      return (workshopValue ?? "").trim().toUpperCase();
+    }
+  } catch {
+    return "";
+  }
+  return input.replace(/\s+/g, "").toUpperCase();
 }
 
 async function queueDebtDueNotifications(userId: string) {
@@ -372,6 +627,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     const [financeWorkshop] = await db.select({
       id: qworxWorkshops.id,
       name: qworxWorkshops.name,
+      publicCode: qworxWorkshops.publicCode,
     }).from(qworxWorkshops).where(eq(qworxWorkshops.ownerId, userId));
     const financeData = financeWorkshop
       ? await workshopFinanceState(financeWorkshop.id)
@@ -542,6 +798,31 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         .where(eq(qworxPurchaseOrders.supplierId, userId))
         .orderBy(desc(qworxPurchaseOrders.createdAt))
     : [];
+  const linkedWorkshops = profile?.role === "supplier"
+    ? await db.select({
+        id: qworxWorkshops.id,
+        name: qworxWorkshops.name,
+        publicCode: qworxWorkshops.publicCode,
+        city: qworxProfiles.city,
+        linkedAt: qworxWorkshopSuppliers.linkedAt,
+      }).from(qworxWorkshopSuppliers)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopSuppliers.workshopId))
+        .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshops.ownerId))
+        .where(eq(qworxWorkshopSuppliers.supplierId, userId))
+        .orderBy(desc(qworxWorkshopSuppliers.linkedAt))
+    : [];
+  const linkedSuppliers = workshop
+    ? await db.select({
+        id: qworxProfiles.id,
+        name: sql<string>`coalesce(nullif(${qworxProfiles.storeName}, ''), ${qworxProfiles.name})`,
+        city: qworxProfiles.city,
+        avatarUrl: qworxProfiles.avatarUrl,
+        linkedAt: qworxWorkshopSuppliers.linkedAt,
+      }).from(qworxWorkshopSuppliers)
+        .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshopSuppliers.supplierId))
+        .where(eq(qworxWorkshopSuppliers.workshopId, workshop.id))
+        .orderBy(desc(qworxWorkshopSuppliers.linkedAt))
+    : [];
   const supplierOffers = profile?.role === "workshopOwner"
     ? await db.select().from(qworxSupplierOffers).orderBy(desc(qworxSupplierOffers.createdAt))
     : profile?.role === "supplier"
@@ -551,9 +832,12 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     ? await db.select({
         id: qworxSupplierDebts.id,
         workshopId: qworxSupplierDebts.workshopId,
+        invoiceId: qworxSupplierDebts.invoiceId,
+        workshopDebtId: qworxSupplierDebts.workshopDebtId,
         amount: qworxSupplierDebts.amount,
         paidAmount: qworxSupplierDebts.paidAmount,
         note: qworxSupplierDebts.note,
+        dueDate: qworxSupplierDebts.dueDate,
         createdAt: qworxSupplierDebts.createdAt,
         workshopName: qworxWorkshops.name,
       }).from(qworxSupplierDebts)
@@ -562,8 +846,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         .orderBy(desc(qworxSupplierDebts.createdAt))
     : [];
   const workshopDirectory = profile?.role === "supplier"
-    ? await db.select({ id: qworxWorkshops.id, name: qworxWorkshops.name }).from(qworxWorkshops)
-        .orderBy(desc(qworxWorkshops.createdAt)).limit(100)
+    ? linkedWorkshops.map(({ id, name }) => ({ id, name }))
     : [];
   const supplierProducts = profile?.role === "supplier"
     ? await db.select().from(qworxSupplierProducts)
@@ -574,6 +857,12 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     ? await db.select().from(qworxSupplierInvoices)
         .where(eq(qworxSupplierInvoices.supplierId, userId))
         .orderBy(desc(qworxSupplierInvoices.createdAt))
+    : [];
+  const supplierInvoiceIds = supplierInvoices.map((invoice) => invoice.id);
+  const supplierInvoiceItems = supplierInvoiceIds.length
+    ? await db.select().from(qworxSupplierInvoiceItems)
+        .where(inArray(qworxSupplierInvoiceItems.invoiceId, supplierInvoiceIds))
+        .orderBy(asc(qworxSupplierInvoiceItems.createdAt))
     : [];
   const supplierPayables = profile?.role === "supplier"
     ? await db.select().from(qworxSupplierPayables)
@@ -698,10 +987,13 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     supplierProducts,
     supplierDebts,
     supplierInvoices,
+    supplierInvoiceItems,
     supplierPayables,
     supplierMoneyMovements,
     supplierFinanceSummary,
     workshopDirectory,
+    linkedWorkshops,
+    linkedSuppliers,
     supplierDirectory,
     profileDirectory,
     savedProfiles,
@@ -835,11 +1127,99 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     const name = text(data.name, 120) || profile.name;
-    const [workshop] = await db.insert(qworxWorkshops).values({ ownerId: userId, name }).onConflictDoUpdate({
+    const [created] = await db.insert(qworxWorkshops).values({
+      ownerId: userId,
+      name,
+      publicCode: `WRK-${randomBytes(5).toString("hex").toUpperCase()}`,
+    }).onConflictDoUpdate({
       target: qworxWorkshops.ownerId,
       set: { name },
     }).returning();
+    const workshop = await workshopForOwner(userId) ?? created;
     result = { workshop };
+  } else if (action === "previewSupplierWorkshop") {
+    const [supplier] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (supplier?.role !== "supplier") {
+      res.status(403).json({ error: "Supplier profile required" });
+      return;
+    }
+    const workshopCode = normalizeWorkshopCode(data.workshopCode);
+    if (!/^WRK-[A-F0-9]{10}$/.test(workshopCode)) {
+      res.status(400).json({ error: "Valid workshop code required" });
+      return;
+    }
+    const [workshop] = await db.select({
+      id: qworxWorkshops.id,
+      name: qworxWorkshops.name,
+      publicCode: qworxWorkshops.publicCode,
+      city: qworxProfiles.city,
+    }).from(qworxWorkshops)
+      .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshops.ownerId))
+      .where(and(
+        eq(qworxWorkshops.publicCode, workshopCode),
+        eq(qworxProfiles.role, "workshopOwner"),
+      ));
+    if (!workshop) {
+      res.status(404).json({ error: "Workshop code not found" });
+      return;
+    }
+    const [existing] = await db.select({ id: qworxWorkshopSuppliers.id })
+      .from(qworxWorkshopSuppliers).where(and(
+        eq(qworxWorkshopSuppliers.workshopId, workshop.id),
+        eq(qworxWorkshopSuppliers.supplierId, userId),
+      ));
+    result = { workshop, linked: Boolean(existing) };
+  } else if (action === "linkSupplierWorkshop") {
+    const [supplier] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (supplier?.role !== "supplier") {
+      res.status(403).json({ error: "Supplier profile required" });
+      return;
+    }
+    const workshopCode = normalizeWorkshopCode(data.workshopCode);
+    if (!/^WRK-[A-F0-9]{10}$/.test(workshopCode)) {
+      res.status(400).json({ error: "Valid workshop code required" });
+      return;
+    }
+    const linked = await db.transaction(async (tx) => {
+      const [workshop] = await tx.select({
+        id: qworxWorkshops.id,
+        name: qworxWorkshops.name,
+        publicCode: qworxWorkshops.publicCode,
+        city: qworxProfiles.city,
+        ownerId: qworxWorkshops.ownerId,
+      }).from(qworxWorkshops)
+        .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshops.ownerId))
+        .where(and(
+          eq(qworxWorkshops.publicCode, workshopCode),
+          eq(qworxProfiles.role, "workshopOwner"),
+        ))
+        .for("update");
+      if (!workshop) return null;
+      const [relation] = await tx.insert(qworxWorkshopSuppliers).values({
+        workshopId: workshop.id,
+        supplierId: userId,
+      }).onConflictDoNothing().returning();
+      if (relation) {
+        const [profile] = await tx.select({ storeName: qworxProfiles.storeName, name: qworxProfiles.name })
+          .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+        await tx.insert(qworxNotifications).values({
+          userId: workshop.ownerId,
+          actorName: profile?.storeName || profile?.name || "مورد",
+          kind: "supplier_link",
+          title: "ارتبط مورد جديد بورشتك",
+          body: `${profile?.storeName || profile?.name || "المورد"} أصبح متاحاً للمعاملات والفواتير.`,
+          href: "/management/inventory",
+        });
+      }
+      return { workshop, alreadyLinked: !relation };
+    });
+    if (!linked) {
+      res.status(404).json({ error: "Workshop code not found" });
+      return;
+    }
+    result = linked;
   } else if (action === "createInvite") {
     const workshop = await workshopForOwner(userId);
     if (!workshop) {
@@ -1407,17 +1787,58 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     const payment = await db.transaction(async (tx) => {
+      const [reference] = await tx.select({
+        supplierDebtId: qworxWorkshopDebts.supplierDebtId,
+        invoiceId: qworxWorkshopDebts.invoiceId,
+      }).from(qworxWorkshopDebts).where(and(
+        eq(qworxWorkshopDebts.id, debtId),
+        eq(qworxWorkshopDebts.workshopId, workshop.id),
+      ));
+      if (!reference) return null;
+      const [invoice] = reference.invoiceId
+        ? await tx.select().from(qworxSupplierInvoices)
+            .where(eq(qworxSupplierInvoices.id, reference.invoiceId)).for("update")
+        : [];
+      const [supplierDebt] = reference.supplierDebtId
+        ? await tx.select().from(qworxSupplierDebts)
+            .where(and(
+              eq(qworxSupplierDebts.id, reference.supplierDebtId),
+              eq(qworxSupplierDebts.workshopId, workshop.id),
+            )).for("update")
+        : [];
+      if (reference.supplierDebtId && !supplierDebt) return null;
       const [debt] = await tx.select().from(qworxWorkshopDebts).where(and(
         eq(qworxWorkshopDebts.id, debtId),
         eq(qworxWorkshopDebts.workshopId, workshop.id),
       )).for("update");
       if (!debt) return null;
       const remaining = Number(debt.amount) - Number(debt.paidAmount);
-      if (amount > remaining) return null;
+      if (amount > remaining ||
+        (supplierDebt && amount > Number(supplierDebt.amount) - Number(supplierDebt.paidAmount)) ||
+        (invoice && amount > Number(invoice.totalAmount) - Number(invoice.paidAmount))) return null;
       const paidAmount = Number(debt.paidAmount) + amount;
       const [updated] = await tx.update(qworxWorkshopDebts).set({
         paidAmount: paidAmount.toFixed(2),
       }).where(eq(qworxWorkshopDebts.id, debt.id)).returning();
+      if (supplierDebt) {
+        await tx.update(qworxSupplierDebts).set({
+          paidAmount: (Number(supplierDebt.paidAmount) + amount).toFixed(2),
+        }).where(eq(qworxSupplierDebts.id, supplierDebt.id));
+        await tx.insert(qworxSupplierMoneyMovements).values({
+          supplierId: supplierDebt.supplierId,
+          kind: "income",
+          amount: amount.toFixed(2),
+          reason: `دفعة من ورشة ${workshop.name}`,
+          referenceType: "workshop_debt_payment",
+          referenceId: supplierDebt.id,
+        });
+      }
+      if (invoice) {
+        await tx.update(qworxSupplierInvoices).set({
+          paidAmount: (Number(invoice.paidAmount) + amount).toFixed(2),
+          updatedAt: new Date(),
+        }).where(eq(qworxSupplierInvoices.id, invoice.id));
+      }
       await tx.insert(qworxWorkshopMoneyMovements).values({
         workshopId: workshop.id,
         kind: debt.direction === "receivable" ? "income" : "expense",
@@ -1741,6 +2162,10 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         commissionAmount: "0",
         status: "preparing",
       }).returning();
+      await tx.insert(qworxWorkshopSuppliers).values({
+        workshopId: workshop.id,
+        supplierId: offer.supplierId,
+      }).onConflictDoNothing();
       return { kind: "created" as const, order, offer };
     });
     if (creation.kind === "missing") {
@@ -1763,8 +2188,27 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const workshop = await workshopForOwner(userId);
     const orderId = text(data.orderId, 50);
     const status = data.status === "confirmed" ? "confirmed" : data.status === "received" ? "received" : data.status === "delivered" ? "delivered" : "";
+    const deliveryPaymentMode = data.paymentMode === "credit" ? "credit" : "cash";
+    const deliveryDueDate = data.dueDate === undefined || data.dueDate === null || data.dueDate === ""
+      ? null
+      : data.dueDate;
+    const deliveryInvoiceNumber = text(data.invoiceNumber, 60);
+    const effectiveInvoiceNumber = deliveryInvoiceNumber || `PO-${orderId.toUpperCase()}`;
     if (!status) {
       res.status(400).json({ error: "Valid order status is required" });
+      return;
+    }
+    if (status === "delivered" && data.paymentMode !== undefined &&
+      data.paymentMode !== "cash" && data.paymentMode !== "credit") {
+      res.status(400).json({ error: "Valid delivery payment mode required" });
+      return;
+    }
+    if (status === "delivered" && deliveryPaymentMode === "credit" && !isDateOnly(deliveryDueDate)) {
+      res.status(400).json({ error: "A due date is required for credit delivery" });
+      return;
+    }
+    if (deliveryDueDate !== null && !isDateOnly(deliveryDueDate)) {
+      res.status(400).json({ error: "Valid delivery due date required" });
       return;
     }
     let updatedOrder;
@@ -1772,18 +2216,32 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       updatedOrder = await db.transaction(async (tx) => {
       const [order] = await tx.select().from(qworxPurchaseOrders).where(and(
         eq(qworxPurchaseOrders.id, orderId),
-      ));
+      )).for("update");
       const [actor] = await tx.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
       const isOwner = !!workshop && order?.workshopId === workshop.id;
       const isSupplier = actor?.role === "supplier" && order?.supplierId === userId;
       const [destinationWorkshop] = order
-        ? await tx.select().from(qworxWorkshops).where(eq(qworxWorkshops.id, order.workshopId))
+        ? await tx.select().from(qworxWorkshops)
+            .where(eq(qworxWorkshops.id, order.workshopId)).for("update")
         : [];
       const canDeliver = ["preparing", "pending", "confirmed"].includes(order?.status ?? "");
       if (!order || (status === "confirmed" && (!isSupplier || order.status !== "pending")) ||
         (status === "delivered" && (!isSupplier || !canDeliver)) ||
-        (status === "received" && (!isOwner || !["confirmed", "delivered"].includes(order.status))) ||
+        (status === "received" && (!isOwner || order.status !== "delivered")) ||
         ((status === "delivered" || status === "received") && !destinationWorkshop)) return null;
+      if (status === "delivered") {
+        const [existingOrderInvoice] = await tx.select({ id: qworxSupplierInvoices.id })
+          .from(qworxSupplierInvoices)
+          .where(eq(qworxSupplierInvoices.purchaseOrderId, order.id));
+        const [duplicateInvoiceNumber] = await tx.select({ id: qworxSupplierInvoices.id })
+          .from(qworxSupplierInvoices)
+          .where(and(
+            eq(qworxSupplierInvoices.supplierId, userId),
+            eq(qworxSupplierInvoices.workshopId, order.workshopId),
+            eq(qworxSupplierInvoices.invoiceNumber, effectiveInvoiceNumber),
+          ));
+        if (existingOrderInvoice || duplicateInvoiceNumber) return null;
+      }
       const [updated] = await tx.update(qworxPurchaseOrders).set({
         status, receivedAt: status === "received" || status === "delivered" ? new Date() : null,
       }).where(and(
@@ -1791,15 +2249,20 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         eq(qworxPurchaseOrders.status, status === "confirmed" ? "pending" : order.status),
       )).returning();
       if (!updated) return null;
-      if ((status === "delivered" || status === "received") && order.status !== "delivered") {
+      if (status === "delivered") {
         let [item] = order.itemId
           ? await tx.select().from(qworxInventoryItems).where(and(
-              eq(qworxInventoryItems.id, order.itemId), eq(qworxInventoryItems.workshopId, destinationWorkshop!.id),
+              eq(qworxInventoryItems.id, order.itemId),
+              eq(qworxInventoryItems.workshopId, destinationWorkshop!.id),
+              sql`lower(${qworxInventoryItems.name}) = lower(${order.materialName})`,
+              eq(qworxInventoryItems.category, order.category),
+              eq(qworxInventoryItems.unit, order.unit),
             ))
           : await tx.select().from(qworxInventoryItems).where(and(
               eq(qworxInventoryItems.workshopId, destinationWorkshop!.id),
-              eq(qworxInventoryItems.name, order.materialName),
+              sql`lower(${qworxInventoryItems.name}) = lower(${order.materialName})`,
               eq(qworxInventoryItems.category, order.category),
+              eq(qworxInventoryItems.unit, order.unit),
             )).limit(1);
         if (item) {
           [item] = await tx.update(qworxInventoryItems).set({
@@ -1811,41 +2274,125 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
             unit: order.unit, quantity: order.quantity, minimumQuantity: "0",
           }).returning();
         }
-        await tx.insert(qworxInventoryMovements).values({
-          workshopId: destinationWorkshop!.id, itemId: item.id, kind: "purchase", quantity: order.quantity,
-          note: `استلام طلبية من ${order.supplierName}`,
+        const [offer] = order.offerId
+          ? await tx.select().from(qworxSupplierOffers).where(and(
+              eq(qworxSupplierOffers.id, order.offerId),
+              eq(qworxSupplierOffers.supplierId, order.supplierId),
+            )).for("update")
+          : [];
+        if (!offer) throw new SupplierStockConflict();
+        const [reservedOrders] = await tx.select({
+          quantity: sql<string>`coalesce(sum(${qworxPurchaseOrders.quantity}), 0)::text`,
+        }).from(qworxPurchaseOrders).where(and(
+          eq(qworxPurchaseOrders.offerId, offer.id),
+          inArray(qworxPurchaseOrders.status, ["preparing", "pending", "confirmed"]),
+          ne(qworxPurchaseOrders.id, order.id),
+        ));
+        const available = Number(offer.quantity) - Number(reservedOrders?.quantity ?? 0);
+        if (available < Number(order.quantity)) throw new SupplierStockConflict();
+        const [updatedOffer] = await tx.update(qworxSupplierOffers).set({
+          quantity: sql`${qworxSupplierOffers.quantity} - ${order.quantity}`,
+        }).where(and(
+          eq(qworxSupplierOffers.id, offer.id),
+          gte(qworxSupplierOffers.quantity, order.quantity),
+        )).returning();
+        if (!updatedOffer) throw new SupplierStockConflict();
+        if (offer.productId) {
+          await tx.update(qworxSupplierProducts).set({
+            quantity: updatedOffer.quantity,
+            availability: Number(updatedOffer.quantity) > 0 ? "inStock" : "limited",
+            updatedAt: new Date(),
+          }).where(and(
+            eq(qworxSupplierProducts.id, offer.productId),
+            eq(qworxSupplierProducts.supplierId, order.supplierId),
+          ));
+        }
+        await tx.insert(qworxWorkshopSuppliers).values({
+          workshopId: order.workshopId,
+          supplierId: order.supplierId,
+        }).onConflictDoNothing();
+        const invoiceTotal = Number(order.totalPrice);
+        const [invoice] = await tx.insert(qworxSupplierInvoices).values({
+          supplierId: order.supplierId,
+          workshopId: order.workshopId,
+          purchaseOrderId: order.id,
+          invoiceNumber: effectiveInvoiceNumber,
+          idempotencyKey: `purchase-order:${order.id}`,
+          customerName: destinationWorkshop!.name,
+          description: `توريد طلبية مواد: ${order.materialName}`,
+          totalAmount: invoiceTotal.toFixed(2),
+          paidAmount: (deliveryPaymentMode === "cash" ? invoiceTotal : 0).toFixed(2),
+          paymentMode: deliveryPaymentMode,
+          dueDate: deliveryPaymentMode === "credit" ? deliveryDueDate : null,
+        }).returning();
+        const unitPrice = Number(order.quantity) > 0
+          ? invoiceTotal / Number(order.quantity)
+          : 0;
+        await tx.insert(qworxSupplierInvoiceItems).values({
+          invoiceId: invoice.id,
+          offerId: offer.id,
+          productId: offer.productId,
+          materialName: order.materialName,
+          category: order.category,
+          unit: order.unit,
+          quantity: order.quantity,
+          unitPrice: unitPrice.toFixed(2),
+          totalAmount: invoiceTotal.toFixed(2),
         });
-        if (status === "delivered") {
-          const [offer] = order.offerId
-            ? await tx.select().from(qworxSupplierOffers).where(and(
-                eq(qworxSupplierOffers.id, order.offerId),
-                eq(qworxSupplierOffers.supplierId, order.supplierId),
-              ))
-            : await tx.select().from(qworxSupplierOffers).where(and(
-                eq(qworxSupplierOffers.supplierId, order.supplierId),
-                eq(qworxSupplierOffers.materialName, order.materialName),
-              )).limit(1);
-          if (offer) {
-            const [updatedOffer] = await tx.update(qworxSupplierOffers).set({
-              quantity: sql`${qworxSupplierOffers.quantity} - ${order.quantity}`,
-            }).where(and(
-              eq(qworxSupplierOffers.id, offer.id),
-              gte(qworxSupplierOffers.quantity, order.quantity),
-            )).returning();
-            if (!updatedOffer) throw new SupplierStockConflict();
-            if (offer.productId) {
-              await tx.update(qworxSupplierProducts).set({
-                quantity: updatedOffer.quantity,
-                availability: Number(updatedOffer.quantity) > 0 ? "inStock" : "limited",
-                updatedAt: new Date(),
-              }).where(and(
-                eq(qworxSupplierProducts.id, offer.productId),
-                eq(qworxSupplierProducts.supplierId, order.supplierId),
-              ));
-            }
-          } else if (order.offerId) {
-            throw new SupplierStockConflict();
-          }
+        await tx.insert(qworxInventoryMovements).values({
+          workshopId: destinationWorkshop!.id,
+          itemId: item.id,
+          kind: "purchase",
+          quantity: order.quantity,
+          note: `فاتورة ${effectiveInvoiceNumber} · توريد من ${order.supplierName}`,
+          referenceType: "supplier_invoice",
+          referenceId: invoice.id,
+        });
+        if (deliveryPaymentMode === "credit") {
+          const [supplierDebt] = await tx.insert(qworxSupplierDebts).values({
+            supplierId: order.supplierId,
+            workshopId: order.workshopId,
+            invoiceId: invoice.id,
+            amount: invoiceTotal.toFixed(2),
+            paidAmount: "0",
+            dueDate: deliveryDueDate,
+            note: `فاتورة ${effectiveInvoiceNumber}`,
+          }).returning();
+          const [workshopDebt] = await tx.insert(qworxWorkshopDebts).values({
+            workshopId: order.workshopId,
+            counterpartyName: order.supplierName,
+            counterpartyType: "supplier",
+            direction: "payable",
+            invoiceId: invoice.id,
+            amount: invoiceTotal.toFixed(2),
+            paidAmount: "0",
+            dueDate: deliveryDueDate!,
+            note: `فاتورة ${effectiveInvoiceNumber}`,
+          }).returning();
+          await tx.update(qworxSupplierDebts).set({
+            workshopDebtId: workshopDebt.id,
+          }).where(eq(qworxSupplierDebts.id, supplierDebt.id));
+          await tx.update(qworxWorkshopDebts).set({
+            supplierDebtId: supplierDebt.id,
+          }).where(eq(qworxWorkshopDebts.id, workshopDebt.id));
+        } else if (invoiceTotal > 0) {
+          await tx.insert(qworxSupplierMoneyMovements).values({
+            supplierId: order.supplierId,
+            kind: "income",
+            amount: invoiceTotal.toFixed(2),
+            reason: `فاتورة ${effectiveInvoiceNumber} · ${destinationWorkshop!.name}`,
+            referenceType: "supplier_invoice",
+            referenceId: invoice.id,
+          });
+          await tx.insert(qworxWorkshopMoneyMovements).values({
+            workshopId: order.workshopId,
+            kind: "expense",
+            amount: invoiceTotal.toFixed(2),
+            reason: `فاتورة ${effectiveInvoiceNumber} من ${order.supplierName}`,
+            movementDate: currentAlgiersDate(),
+            sourceType: "supplier_invoice",
+            sourceId: invoice.id,
+          });
         }
       }
       if (status === "confirmed" || status === "delivered") {
@@ -2187,14 +2734,50 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const workshopId = text(data.workshopId, 50);
     const amount = Number(data.amount);
     const note = text(data.note, 200);
-    const [workshop] = await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.id, workshopId));
-    if (profile?.role !== "supplier" || !workshop || !Number.isFinite(amount) || amount <= 0) {
+    const dueDate = data.dueDate === undefined || data.dueDate === null || data.dueDate === ""
+      ? addDateOnlyDays(currentAlgiersDate(), 30)
+      : data.dueDate;
+    if (profile?.role !== "supplier" || !isUuid(workshopId) || !isValidMoney(amount) || !isDateOnly(dueDate)) {
       res.status(400).json({ error: "Valid workshop and debt amount are required" });
       return;
     }
-    const [debt] = await db.insert(qworxSupplierDebts).values({
-      supplierId: userId, workshopId, amount: amount.toFixed(2), note,
-    }).returning();
+    const debt = await db.transaction(async (tx) => {
+      const [workshop] = await tx.select().from(qworxWorkshops)
+        .where(eq(qworxWorkshops.id, workshopId)).for("update");
+      const [relation] = await tx.select({ id: qworxWorkshopSuppliers.id })
+        .from(qworxWorkshopSuppliers).where(and(
+          eq(qworxWorkshopSuppliers.workshopId, workshopId),
+          eq(qworxWorkshopSuppliers.supplierId, userId),
+        ));
+      if (!workshop || !relation) return null;
+      const debtNote = note || `دين مسجل بين ${profile.storeName || profile.name} و${workshop.name}`;
+      const [supplierDebt] = await tx.insert(qworxSupplierDebts).values({
+        supplierId: userId,
+        workshopId,
+        amount: amount.toFixed(2),
+        paidAmount: "0",
+        note: debtNote,
+        dueDate,
+      }).returning();
+      const [workshopDebt] = await tx.insert(qworxWorkshopDebts).values({
+        workshopId,
+        counterpartyName: profile.storeName || profile.name,
+        counterpartyType: "supplier",
+        direction: "payable",
+        supplierDebtId: supplierDebt.id,
+        amount: amount.toFixed(2),
+        paidAmount: "0",
+        dueDate,
+        note: debtNote,
+      }).returning();
+      const [saved] = await tx.update(qworxSupplierDebts).set({ workshopDebtId: workshopDebt.id })
+        .where(eq(qworxSupplierDebts.id, supplierDebt.id)).returning();
+      return saved;
+    });
+    if (!debt) {
+      res.status(409).json({ error: "Link this supplier to the workshop before creating a debt" });
+      return;
+    }
     result = { debt };
   } else if (action === "settleSupplierDebt") {
     const profile = (await db.select({ role: qworxProfiles.role })
@@ -2206,16 +2789,57 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     const updated = await db.transaction(async (tx) => {
+      const [reference] = await tx.select({
+        invoiceId: qworxSupplierDebts.invoiceId,
+      }).from(qworxSupplierDebts).where(and(
+        eq(qworxSupplierDebts.id, debtId),
+        eq(qworxSupplierDebts.supplierId, userId),
+      ));
+      if (!reference) return null;
+      const [invoice] = reference.invoiceId
+        ? await tx.select().from(qworxSupplierInvoices)
+            .where(eq(qworxSupplierInvoices.id, reference.invoiceId)).for("update")
+        : [];
       const [debt] = await tx.select().from(qworxSupplierDebts).where(and(
         eq(qworxSupplierDebts.id, debtId), eq(qworxSupplierDebts.supplierId, userId),
       )).for("update");
       if (!debt) return null;
+      const [workshopDebt] = debt.workshopDebtId
+        ? await tx.select().from(qworxWorkshopDebts)
+            .where(and(
+              eq(qworxWorkshopDebts.id, debt.workshopDebtId),
+              eq(qworxWorkshopDebts.workshopId, debt.workshopId),
+            )).for("update")
+        : [];
       const remaining = Math.max(0, Number(debt.amount) - Number(debt.paidAmount));
       const paidNow = Math.min(remaining, amount);
       if (paidNow <= 0) return debt;
+      if ((debt.workshopDebtId && !workshopDebt) ||
+        (workshopDebt && paidNow > Number(workshopDebt.amount) - Number(workshopDebt.paidAmount)) ||
+        (invoice && paidNow > Number(invoice.totalAmount) - Number(invoice.paidAmount))) return null;
       const [saved] = await tx.update(qworxSupplierDebts)
         .set({ paidAmount: (Number(debt.paidAmount) + paidNow).toFixed(2) })
         .where(eq(qworxSupplierDebts.id, debt.id)).returning();
+      if (workshopDebt) {
+        const nextPaid = Number(workshopDebt.paidAmount) + paidNow;
+        await tx.update(qworxWorkshopDebts).set({ paidAmount: nextPaid.toFixed(2) })
+          .where(eq(qworxWorkshopDebts.id, workshopDebt.id));
+        await tx.insert(qworxWorkshopMoneyMovements).values({
+          workshopId: debt.workshopId,
+          kind: "expense",
+          amount: paidNow.toFixed(2),
+          reason: `دفعة للمورد · ${debt.note || debt.id.slice(0, 8)}`,
+          movementDate: currentAlgiersDate(),
+          sourceType: "supplier_debt_payment",
+          sourceId: workshopDebt.id,
+        });
+      }
+      if (invoice) {
+        await tx.update(qworxSupplierInvoices).set({
+          paidAmount: (Number(invoice.paidAmount) + paidNow).toFixed(2),
+          updatedAt: new Date(),
+        }).where(eq(qworxSupplierInvoices.id, invoice.id));
+      }
       await tx.insert(qworxSupplierMoneyMovements).values({
         supplierId: userId,
         kind: "income",
@@ -2242,6 +2866,82 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const dueDate = data.dueDate === undefined || data.dueDate === null || data.dueDate === ""
       ? null
       : data.dueDate;
+    const workshopId = text(data.workshopId, 50);
+    if (workshopId) {
+      const idempotencyKey = text(data.idempotencyKey, 50);
+      const paymentMode = data.paymentMode === "credit" ? "credit" : data.paymentMode === "cash" ? "cash" : "";
+      const rawLines = Array.isArray(data.items) ? data.items : [];
+      const lines = rawLines.map((value) => {
+        const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
+        return { offerId: text(item.offerId, 50), quantity: Number(item.quantity) };
+      });
+      if (
+        profile?.role !== "supplier" ||
+        !isUuid(workshopId) ||
+        !invoiceNumber ||
+        !isUuid(idempotencyKey) ||
+        !paymentMode ||
+        lines.length < 1 ||
+        lines.length > 30 ||
+        lines.some((line) => !isUuid(line.offerId) || !Number.isFinite(line.quantity) ||
+          line.quantity <= 0 || line.quantity > 99_999_999 ||
+          Math.abs(Math.round(line.quantity * 100) - line.quantity * 100) > 0.0001) ||
+        new Set(lines.map((line) => line.offerId)).size !== lines.length ||
+        (paymentMode === "credit" && !isDateOnly(dueDate)) ||
+        (dueDate !== null && !isDateOnly(dueDate))
+      ) {
+        res.status(400).json({ error: "Valid linked workshop invoice and item lines are required" });
+        return;
+      }
+      let created;
+      try {
+        created = await createLinkedSupplierInvoice({
+          supplierId: userId,
+          workshopId,
+          invoiceNumber,
+          idempotencyKey,
+          description,
+          paymentMode,
+          dueDate,
+          lines: lines.sort((left, right) => left.offerId.localeCompare(right.offerId)),
+        });
+      } catch (error) {
+        if (error instanceof SupplierStockConflict) {
+          res.status(409).json({ error: "Supplier stock changed while completing the invoice" });
+          return;
+        }
+        throw error;
+      }
+      if (created.kind === "workshop_missing") {
+        res.status(404).json({ error: "Workshop not found" });
+        return;
+      }
+      if (created.kind === "not_linked") {
+        res.status(409).json({ error: "Link the workshop before creating an invoice" });
+        return;
+      }
+      if (created.kind === "invoice_number_conflict") {
+        res.status(409).json({ error: "This invoice number is already used for the workshop" });
+        return;
+      }
+      if (created.kind === "offer_missing") {
+        res.status(404).json({ error: "Supplier item not found" });
+        return;
+      }
+      if (created.kind === "stock_conflict") {
+        res.status(409).json({
+          error: `Insufficient supplier stock for ${created.materialName}`,
+        });
+        return;
+      }
+      if (created.kind === "invalid_total") {
+        res.status(400).json({ error: "Invoice total is outside the allowed range" });
+        return;
+      }
+      result = { invoice: created.invoice, repeated: created.kind === "duplicate" };
+      res.json(QworxActionResponse.parse({ ok: true, result }));
+      return;
+    }
     if (
       profile?.role !== "supplier" ||
       !customerName ||
@@ -2296,10 +2996,46 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       const remaining = Math.max(0, Number(current.totalAmount) - Number(current.paidAmount));
       const paidNow = Math.min(remaining, amount);
       if (paidNow <= 0) return current;
+      const [supplierDebt] = current.workshopId
+        ? await tx.select().from(qworxSupplierDebts).where(and(
+            eq(qworxSupplierDebts.invoiceId, current.id),
+            eq(qworxSupplierDebts.supplierId, userId),
+          )).for("update")
+        : [];
+      const [workshopDebt] = current.workshopId
+        ? await tx.select().from(qworxWorkshopDebts).where(and(
+            eq(qworxWorkshopDebts.invoiceId, current.id),
+            eq(qworxWorkshopDebts.workshopId, current.workshopId),
+          )).for("update")
+        : [];
+      if ((Boolean(supplierDebt) !== Boolean(workshopDebt)) ||
+        (supplierDebt && paidNow > Number(supplierDebt.amount) - Number(supplierDebt.paidAmount)) ||
+        (workshopDebt && paidNow > Number(workshopDebt.amount) - Number(workshopDebt.paidAmount))) {
+        return null;
+      }
       const [saved] = await tx.update(qworxSupplierInvoices).set({
         paidAmount: (Number(current.paidAmount) + paidNow).toFixed(2),
         updatedAt: new Date(),
       }).where(eq(qworxSupplierInvoices.id, current.id)).returning();
+      if (supplierDebt) {
+        await tx.update(qworxSupplierDebts).set({
+          paidAmount: (Number(supplierDebt.paidAmount) + paidNow).toFixed(2),
+        }).where(eq(qworxSupplierDebts.id, supplierDebt.id));
+      }
+      if (workshopDebt && current.workshopId) {
+        await tx.update(qworxWorkshopDebts).set({
+          paidAmount: (Number(workshopDebt.paidAmount) + paidNow).toFixed(2),
+        }).where(eq(qworxWorkshopDebts.id, workshopDebt.id));
+        await tx.insert(qworxWorkshopMoneyMovements).values({
+          workshopId: current.workshopId,
+          kind: "expense",
+          amount: paidNow.toFixed(2),
+          reason: `دفعة فاتورة ${current.invoiceNumber} للمورد`,
+          movementDate: currentAlgiersDate(),
+          sourceType: "supplier_invoice_payment",
+          sourceId: current.id,
+        });
+      }
       await tx.insert(qworxSupplierMoneyMovements).values({
         supplierId: userId,
         kind: "income",

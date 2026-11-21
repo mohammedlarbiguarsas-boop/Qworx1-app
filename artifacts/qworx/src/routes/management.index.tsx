@@ -4,7 +4,9 @@ import {
   Boxes,
   Calculator,
   ClipboardList,
+  Copy,
   Link2,
+  Share2,
   Settings2,
   Users,
   X,
@@ -24,6 +26,7 @@ function ManagementDashboard() {
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [inviteWorkerId, setInviteWorkerId] = useState("");
+  const [workshopCodeNotice, setWorkshopCodeNotice] = useState("");
   const createInvite = async () => {
     try {
       const response = await action.mutateAsync({
@@ -102,6 +105,82 @@ function ManagementDashboard() {
             <ArrowRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
           </Link>
         ))}
+      </section>
+      <section className="mt-5 rounded-2xl border border-border bg-card p-4" data-testid="section-workshop-identity">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-bold text-foreground">معرّف الورشة وربط الموردين</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              شارك الرمز ليربط المورد مخزونه وفواتيره بورشتك.
+            </p>
+          </div>
+          <Link2 className="mt-1 size-5 shrink-0 text-primary" />
+        </div>
+        {state?.workshop?.publicCode ? (
+          <div className="mt-4 grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl bg-surface p-3">
+            <div>
+              <p className="text-[10px] text-muted-foreground">معرّف الورشة</p>
+              <p className="mt-1 font-mono text-lg font-extrabold tracking-wider" dir="ltr" data-testid="text-workshop-public-code">
+                {state.workshop.publicCode}
+              </p>
+            </div>
+            <div className="rounded-lg bg-white p-2">
+              <QRCodeSVG value={state.workshop.publicCode} size={88} />
+            </div>
+          </div>
+        ) : isLoading ? (
+          <div className="mt-4 h-24 animate-pulse rounded-xl bg-surface" />
+        ) : (
+          <p className="mt-3 text-xs text-muted-foreground">سيظهر المعرّف بعد إعداد الورشة.</p>
+        )}
+        {state?.workshop?.publicCode ? (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(state.workshop!.publicCode!).then(
+                  () => setWorkshopCodeNotice("تم نسخ معرّف الورشة."),
+                  () => setWorkshopCodeNotice("تعذر النسخ؛ يمكنك تحديد المعرّف ونسخه."),
+                );
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-border py-2.5 text-xs font-bold"
+              data-testid="button-copy-workshop-code"
+            >
+              <Copy className="size-4" /> نسخ المعرّف
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const code = state.workshop!.publicCode!;
+                if (navigator.share) {
+                  void navigator.share({ title: "معرّف ورشتي", text: code }).catch(() => undefined);
+                } else {
+                  void navigator.clipboard.writeText(code).then(
+                    () => setWorkshopCodeNotice("تم نسخ المعرّف لمشاركته."),
+                    () => setWorkshopCodeNotice("تعذرت المشاركة أو عملية النسخ."),
+                  );
+                }
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-foreground py-2.5 text-xs font-bold text-background"
+              data-testid="button-share-workshop-code"
+            >
+              <Share2 className="size-4" /> مشاركة الرمز
+            </button>
+          </div>
+        ) : null}
+        {workshopCodeNotice ? <p role="status" className="mt-2 text-center text-xs text-muted-foreground">{workshopCodeNotice}</p> : null}
+        {state?.linkedSuppliers?.length ? (
+          <div className="mt-4 border-t border-border pt-3">
+            <h3 className="text-xs font-bold">الموردون المرتبطون ({state.linkedSuppliers.length})</h3>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {state.linkedSuppliers.map((supplier) => (
+                <span key={supplier.id} className="rounded-full bg-background px-3 py-1.5 text-[11px] font-semibold">
+                  {supplier.name}{supplier.city ? ` · ${supplier.city}` : ""}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
       <section className="mt-5 rounded-2xl border border-border bg-card p-4">
         <h2 className="font-bold text-foreground">دعوة عامل عبر QR</h2>

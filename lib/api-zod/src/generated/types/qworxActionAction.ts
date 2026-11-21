@@ -13,6 +13,8 @@ export const QworxActionAction = {
   saveProfile: 'saveProfile',
   editProfile: 'editProfile',
   createWorkshop: 'createWorkshop',
+  previewSupplierWorkshop: 'previewSupplierWorkshop',
+  linkSupplierWorkshop: 'linkSupplierWorkshop',
   createInvite: 'createInvite',
   joinWorkshop: 'joinWorkshop',
   apply: 'apply',

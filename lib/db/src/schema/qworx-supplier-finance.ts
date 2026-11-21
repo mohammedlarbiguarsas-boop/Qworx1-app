@@ -1,8 +1,11 @@
 import { createInsertSchema } from "drizzle-zod";
-import { date, index, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { date, index, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
 
-import { qworxProfiles } from "./qworx";
+import { qworxProfiles, qworxWorkshops } from "./qworx";
+import { qworxPurchaseOrders, qworxSupplierOffers } from "./qworx-inventory";
+import { qworxSupplierProducts } from "./qworx-supplier-products";
 
 export const qworxSupplierInvoices = pgTable(
   "qworx_supplier_invoices",
@@ -11,16 +14,65 @@ export const qworxSupplierInvoices = pgTable(
     supplierId: text("supplier_id")
       .notNull()
       .references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    workshopId: uuid("workshop_id").references(() => qworxWorkshops.id, { onDelete: "set null" }),
+    purchaseOrderId: uuid("purchase_order_id")
+      .references(() => qworxPurchaseOrders.id, { onDelete: "set null" }),
     invoiceNumber: text("invoice_number").notNull().default(""),
+    idempotencyKey: text("idempotency_key"),
     customerName: text("customer_name").notNull(),
     description: text("description").notNull().default(""),
     totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
     paidAmount: numeric("paid_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+    paymentMode: text("payment_mode").notNull().default("cash"),
     dueDate: date("due_date", { mode: "string" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("qworx_supplier_invoices_supplier_idx").on(table.supplierId, table.createdAt)],
+  (table) => [
+    index("qworx_supplier_invoices_supplier_idx").on(table.supplierId, table.createdAt),
+    uniqueIndex("qworx_supplier_invoices_idempotency_unique").on(table.idempotencyKey),
+    uniqueIndex("qworx_supplier_invoices_purchase_order_unique").on(table.purchaseOrderId),
+    uniqueIndex("qworx_supplier_invoices_workshop_number_unique")
+      .on(table.supplierId, table.workshopId, table.invoiceNumber)
+      .where(sql`${table.workshopId} IS NOT NULL AND ${table.invoiceNumber} <> ''`),
+  ],
+);
+
+export const qworxSupplierInvoiceItems = pgTable(
+  "qworx_supplier_invoice_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    invoiceId: uuid("invoice_id").notNull()
+      .references(() => qworxSupplierInvoices.id, { onDelete: "cascade" }),
+    offerId: uuid("offer_id")
+      .references(() => qworxSupplierOffers.id, { onDelete: "set null" }),
+    productId: uuid("product_id")
+      .references(() => qworxSupplierProducts.id, { onDelete: "set null" }),
+    materialName: text("material_name").notNull(),
+    category: text("category").notNull(),
+    unit: text("unit").notNull(),
+    quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
+    totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("qworx_supplier_invoice_items_invoice_idx").on(table.invoiceId)],
+);
+
+export const qworxWorkshopSuppliers = pgTable(
+  "qworx_workshop_suppliers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workshopId: uuid("workshop_id").notNull()
+      .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+    supplierId: text("supplier_id").notNull()
+      .references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    linkedAt: timestamp("linked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("qworx_workshop_suppliers_pair_unique").on(table.workshopId, table.supplierId),
+    index("qworx_workshop_suppliers_supplier_idx").on(table.supplierId, table.linkedAt),
+  ],
 );
 
 export const qworxSupplierPayables = pgTable(

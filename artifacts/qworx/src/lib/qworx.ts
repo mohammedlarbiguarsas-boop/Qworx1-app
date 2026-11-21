@@ -79,21 +79,57 @@ export type QworxSupplierDebt = {
   id: string;
   workshopId: string;
   workshopName: string;
+  invoiceId?: string | null;
+  workshopDebtId?: string | null;
   amount: string;
   paidAmount: string;
   note: string;
+  dueDate?: string | null;
   createdAt: string;
 };
 
 export type QworxSupplierInvoice = {
   id: string;
+  workshopId?: string | null;
+  purchaseOrderId?: string | null;
   invoiceNumber: string;
   customerName: string;
   description: string;
   totalAmount: string;
   paidAmount: string;
+  paymentMode?: "cash" | "credit";
   dueDate: string | null;
   createdAt: string;
+};
+
+export type QworxSupplierInvoiceItem = {
+  id: string;
+  invoiceId: string;
+  offerId: string | null;
+  productId: string | null;
+  materialName: string;
+  category: string;
+  unit: string;
+  quantity: string;
+  unitPrice: string;
+  totalAmount: string;
+  createdAt: string;
+};
+
+export type QworxLinkedWorkshop = {
+  id: string;
+  name: string;
+  publicCode: string | null;
+  city: string;
+  linkedAt?: string;
+};
+
+export type QworxLinkedSupplier = {
+  id: string;
+  name: string;
+  city: string;
+  avatarUrl: string;
+  linkedAt: string;
 };
 
 export type QworxSupplierPayable = {
@@ -128,6 +164,8 @@ export type QworxWorkshopDebt = {
   counterpartyName: string;
   counterpartyType: "supplier" | "customer" | "worker";
   direction: "payable" | "receivable";
+  supplierDebtId?: string | null;
+  invoiceId?: string | null;
   amount: string;
   paidAmount: string;
   dueDate: string;
@@ -216,6 +254,8 @@ export type QworxInventoryMovement = {
   kind: string;
   quantity: string;
   note: string;
+  referenceType?: string;
+  referenceId?: string | null;
   createdAt: string;
 };
 
@@ -245,7 +285,9 @@ export type QworxStory = {
 
 export type QworxState = {
   profile?: QworxProfile | null;
-  workshop?: { id: string; name: string } | null;
+  workshop?: { id: string; name: string; publicCode?: string | null } | null;
+  linkedWorkshops?: QworxLinkedWorkshop[];
+  linkedSuppliers?: QworxLinkedSupplier[];
   relations?: Array<{
     profile?: QworxProfile;
     workshop?: { id: string; name: string };
@@ -301,6 +343,7 @@ export type QworxState = {
   supplierProducts?: QworxSupplierProduct[];
   supplierDebts?: QworxSupplierDebt[];
   supplierInvoices?: QworxSupplierInvoice[];
+  supplierInvoiceItems?: QworxSupplierInvoiceItem[];
   supplierPayables?: QworxSupplierPayable[];
   supplierMoneyMovements?: QworxSupplierMoneyMovement[];
   supplierFinanceSummary?: QworxSupplierFinanceSummary;

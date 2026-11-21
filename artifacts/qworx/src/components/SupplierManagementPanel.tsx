@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, BookOpen, ChevronLeft, FileText, Megaphone, Minus, PackageOpen, Pencil, Plus, Send, Truck, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Check, ChevronLeft, Copy, FileText, Link2, Megaphone, Minus, PackageOpen, Pencil, Plus, Send, Truck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "@tanstack/react-router";
@@ -22,6 +22,7 @@ import { useI18n } from "@/lib/i18n";
 import { useQworxState, type QworxState } from "@/lib/qworx";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 import { profileImageUrl } from "@/components/ProfileEditor";
+import { WorkshopQrScanner } from "@/components/WorkshopQrScanner";
 
 type ProductDraft = {
   name: string;
@@ -103,7 +104,7 @@ export function SupplierManagementPanel({
 }) {
   const { t, dir } = useI18n();
   const { action } = useQworxState();
-  const [tab, setTab] = useState<"products" | "posts" | "orders" | "ledger" | "invoices" | "payables" | "cash">(initialTab);
+  const [tab, setTab] = useState<"products" | "posts" | "orders" | "ledger" | "invoices" | "payables" | "cash" | "workshops">(initialTab);
   const [productFormOpen, setProductFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productImage, setProductImage] = useState<string | null>(null);
@@ -126,17 +127,33 @@ export function SupplierManagementPanel({
   const supplierMoneyMovements = cloudState?.supplierMoneyMovements ?? [];
   const financeSummary = cloudState?.supplierFinanceSummary;
   const workshops = cloudState?.workshopDirectory ?? [];
+  const linkedWorkshops = cloudState?.linkedWorkshops ?? [];
   const supplierPosts = cloudPosts.filter(
     (post) => post.workerId === business.id && post.authorRole === "supplier",
   );
   const [debtWorkshop, setDebtWorkshop] = useState("");
   const [debtAmount, setDebtAmount] = useState("");
   const [debtNote, setDebtNote] = useState("");
+  const [debtDueDate, setDebtDueDate] = useState("");
   const [broadcastText, setBroadcastText] = useState("وصلت بضاعة جديدة — تفقدوا عروضنا الحصرية.");
-  const [invoiceCustomer, setInvoiceCustomer] = useState("");
   const [invoiceDescription, setInvoiceDescription] = useState("");
-  const [invoiceAmount, setInvoiceAmount] = useState("");
   const [invoiceDueDate, setInvoiceDueDate] = useState("");
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [invoiceWorkshopId, setInvoiceWorkshopId] = useState("");
+  const [invoicePaymentMode, setInvoicePaymentMode] = useState<"cash" | "credit">("cash");
+  const [invoiceLines, setInvoiceLines] = useState<Array<{ offerId: string; quantity: string }>>([
+    { offerId: "", quantity: "1" },
+  ]);
+  const [invoiceRequestKey, setInvoiceRequestKey] = useState(() => crypto.randomUUID());
+  const [workshopCode, setWorkshopCode] = useState("");
+  const [workshopPreview, setWorkshopPreview] = useState<{
+    id: string;
+    name: string;
+    publicCode: string;
+    city: string;
+    linked: boolean;
+  } | null>(null);
+  const [workshopLinkNotice, setWorkshopLinkNotice] = useState("");
   const [payableProvider, setPayableProvider] = useState("");
   const [payableNote, setPayableNote] = useState("");
   const [payableAmount, setPayableAmount] = useState("");
@@ -145,6 +162,12 @@ export function SupplierManagementPanel({
   const [movementAmount, setMovementAmount] = useState("");
   const [movementReason, setMovementReason] = useState("");
   const [settlementAmount, setSettlementAmount] = useState<Record<string, string>>({});
+  const [orderPaymentModes, setOrderPaymentModes] = useState<Record<string, "cash" | "credit">>({});
+  const [orderDueDates, setOrderDueDates] = useState<Record<string, string>>({});
+  const invoicePreviewTotal = invoiceLines.reduce((total, line) => {
+    const offer = supplierOffers.find((item) => item.id === line.offerId);
+    return total + (offer ? Number(offer.unitPrice) * (Number(line.quantity) || 0) : 0);
+  }, 0);
 
   const productForm = useForm<ProductDraft>({
     defaultValues: {
@@ -486,11 +509,13 @@ export function SupplierManagementPanel({
             workshopId: debtWorkshop,
             amount: Number(debtAmount),
             note: debtNote,
+            dueDate: debtDueDate || null,
           },
         },
       });
       setDebtAmount("");
       setDebtNote("");
+      setDebtDueDate("");
       setNotice("تم تسجيل الدين.");
     } catch {
       setStorageError("تعذر تسجيل الدين. تحقق من الورشة والمبلغ.");
@@ -512,27 +537,92 @@ export function SupplierManagementPanel({
 
   const saveInvoice = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const items = invoiceLines
+      .filter((line) => line.offerId && Number(line.quantity) > 0)
+      .map((line) => ({ offerId: line.offerId, quantity: Number(line.quantity) }));
+    if (!invoiceWorkshopId || !invoiceNumber.trim() || !items.length) {
+      setStorageError("اختر الورشة وأدخل رقم الفاتورة وصنفاً واحداً على الأقل.");
+      return;
+    }
+    if (invoicePaymentMode === "credit" && !invoiceDueDate) {
+      setStorageError("حدد موعد السداد للفاتورة الآجلة.");
+      return;
+    }
     try {
       await cloudAction.mutateAsync({
         data: {
           action: "createSupplierInvoice",
           data: {
-            customerName: invoiceCustomer.trim(),
+            workshopId: invoiceWorkshopId,
+            invoiceNumber: invoiceNumber.trim(),
+            idempotencyKey: invoiceRequestKey,
             description: invoiceDescription.trim(),
-            totalAmount: Number(invoiceAmount),
+            paymentMode: invoicePaymentMode,
             dueDate: invoiceDueDate || null,
+            items,
           },
         },
       });
-      setInvoiceCustomer("");
       setInvoiceDescription("");
-      setInvoiceAmount("");
       setInvoiceDueDate("");
-      setNotice("تم إنشاء الفاتورة.");
+      setInvoiceNumber("");
+      setInvoiceLines([{ offerId: "", quantity: "1" }]);
+      setInvoiceRequestKey(crypto.randomUUID());
+      setNotice("تم إتمام الفاتورة وتحديث مخزون الطرفين والدفاتر.");
       setStorageError("");
     } catch {
       setStorageError("تعذر إنشاء الفاتورة. تحقق من البيانات ثم أعد المحاولة.");
     }
+  };
+
+  const previewWorkshopCode = async (code = workshopCode) => {
+    setWorkshopLinkNotice("");
+    setWorkshopPreview(null);
+    try {
+      const response = await cloudAction.mutateAsync({
+        data: {
+          action: "previewSupplierWorkshop",
+          data: { workshopCode: code.trim() },
+        },
+      });
+      const result = response.result as {
+        workshop?: { id: string; name: string; publicCode: string; city: string };
+        linked?: boolean;
+      } | undefined;
+      if (!result?.workshop) throw new Error("invalid workshop");
+      setWorkshopPreview({ ...result.workshop, linked: result.linked === true });
+      setWorkshopCode(result.workshop.publicCode);
+    } catch {
+      setWorkshopLinkNotice("لم نعثر على ورشة بهذا المعرّف. تحقق من الرمز وحاول مجدداً.");
+    }
+  };
+
+  const linkWorkshop = async () => {
+    if (!workshopPreview || workshopPreview.linked) return;
+    try {
+      const response = await cloudAction.mutateAsync({
+        data: {
+          action: "linkSupplierWorkshop",
+          data: { workshopCode: workshopPreview.publicCode },
+        },
+      });
+      const result = response.result as {
+        workshop?: { id: string; name: string; publicCode: string; city: string };
+        alreadyLinked?: boolean;
+      } | undefined;
+      if (!result?.workshop) throw new Error("link failed");
+      setWorkshopPreview({ ...result.workshop, linked: true });
+      setWorkshopLinkNotice(
+        result.alreadyLinked ? "هذه الورشة مرتبطة مسبقاً." : "تم ربط الورشة وحفظها للمعاملات القادمة.",
+      );
+    } catch {
+      setWorkshopLinkNotice("تعذر ربط الورشة. تحقق من الرمز والاتصال ثم أعد المحاولة.");
+    }
+  };
+
+  const scanWorkshopCode = (value: string) => {
+    setWorkshopCode(value);
+    void previewWorkshopCode(value);
   };
 
   const payInvoice = async (invoiceId: string) => {
@@ -740,6 +830,15 @@ export function SupplierManagementPanel({
             className={`shrink-0 rounded-xl px-3 py-2.5 text-[10px] font-bold ${tab === "orders" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
           >
             طلبيات ({supplierOrders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("workshops")}
+            aria-pressed={tab === "workshops"}
+            data-testid="tab-supplier-workshops"
+            className={`shrink-0 rounded-xl px-3 py-2.5 text-[10px] font-bold ${tab === "workshops" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+          >
+            الورشات المرتبطة ({linkedWorkshops.length})
           </button>
           <button
             type="button"
@@ -1185,6 +1284,102 @@ export function SupplierManagementPanel({
               </form>
             </Form>
           </div>
+        ) : tab === "workshops" ? (
+          <div className="mt-4 space-y-4" data-testid="section-supplier-linked-workshops">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void previewWorkshopCode();
+              }}
+              className="space-y-3 rounded-2xl border border-border p-4"
+            >
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-extrabold">
+                  <Link2 className="size-4" /> ربط ورشة جديدة
+                </h3>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  أدخل معرّف الورشة أو امسح رمز QR الذي شاركه صاحبها.
+                </p>
+              </div>
+              <Input
+                value={workshopCode}
+                onChange={(event) => setWorkshopCode(event.target.value.toUpperCase())}
+                placeholder="مثال: WRK-1A2B3C4D5E"
+                dir="ltr"
+                maxLength={80}
+                data-testid="input-workshop-public-code"
+                required
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={cloudAction.isPending}
+                  className="rounded-xl bg-foreground px-4 py-2.5 text-xs font-bold text-background disabled:opacity-50"
+                  data-testid="button-preview-workshop-code"
+                >
+                  {cloudAction.isPending ? "جارٍ التحقق…" : "التحقق من الورشة"}
+                </button>
+                <WorkshopQrScanner onScan={scanWorkshopCode} />
+              </div>
+              {workshopLinkNotice ? (
+                <p role="status" className="text-[11px] text-muted-foreground">{workshopLinkNotice}</p>
+              ) : null}
+              {workshopPreview ? (
+                <article className="rounded-xl bg-surface p-3" data-testid="card-workshop-link-preview">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-extrabold">{workshopPreview.name}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {workshopPreview.city || "الموقع غير محدد"} · {workshopPreview.publicCode}
+                      </p>
+                    </div>
+                    {workshopPreview.linked ? <Check className="size-5 text-primary" /> : null}
+                  </div>
+                  {workshopPreview.linked ? (
+                    <p className="mt-3 text-xs font-bold text-primary">الورشة مرتبطة مسبقاً.</p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={cloudAction.isPending}
+                      onClick={() => void linkWorkshop()}
+                      className="mt-3 w-full rounded-xl bg-foreground py-2.5 text-xs font-bold text-background disabled:opacity-50"
+                      data-testid="button-confirm-workshop-link"
+                    >
+                      تأكيد الربط
+                    </button>
+                  )}
+                </article>
+              ) : null}
+            </form>
+
+            <section className="space-y-2">
+              <h3 className="text-sm font-extrabold">الورشات المرتبطة</h3>
+              {linkedWorkshops.length ? linkedWorkshops.map((workshop) => (
+                <article key={workshop.id} className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold">{workshop.name}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      {workshop.publicCode || workshop.id} · {workshop.city || "الموقع غير محدد"}
+                    </p>
+                  </div>
+                  {workshop.publicCode ? (
+                    <button
+                      type="button"
+                      onClick={() => void navigator.clipboard.writeText(workshop.publicCode!)}
+                      aria-label={`نسخ معرّف ${workshop.name}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-surface px-2.5 py-2 text-[10px] font-bold"
+                    >
+                      <Copy className="size-3.5" /> نسخ
+                    </button>
+                  ) : null}
+                </article>
+              )) : (
+                <p className="rounded-xl bg-surface p-4 text-center text-xs text-muted-foreground">
+                  لا توجد ورشات مرتبطة بعد.
+                </p>
+              )}
+            </section>
+          </div>
         ) : tab === "orders" ? (
           <div className="mt-4 space-y-2">
             {supplierOrders.length ? (
@@ -1211,25 +1406,62 @@ export function SupplierManagementPanel({
                     {new Intl.NumberFormat("fr-DZ").format(Number(order.totalPrice))} دج
                   </p>
                   {(order.status === "preparing" || order.status === "pending" || order.status === "confirmed") && (
-                    <button
-                      type="button"
-                      disabled={cloudAction.isPending}
-                      onClick={() =>
-                        void cloudAction
-                          .mutateAsync({
-                            data: {
-                              action: "updatePurchaseOrderStatus",
-                              data: { orderId: order.id, status: "delivered" },
-                            },
-                          })
-                          .then(() => setNotice("تم تسجيل الطلبية كمُسلّمة."))
-                          .catch(() => setStorageError("تعذر تحديث حالة الطلبية."))
-                      }
-                      className="mt-2 inline-flex items-center gap-1 rounded-lg bg-foreground px-3 py-2 text-[10px] font-bold text-background"
-                    >
-                      <Truck className="size-3" />
-                      تسجيل التسليم
-                    </button>
+                    <div className="mt-3 space-y-2 rounded-xl bg-surface p-3">
+                      <p className="text-[10px] font-bold">أكمل الفاتورة عند التسليم</p>
+                      <select
+                        value={orderPaymentModes[order.id] ?? "cash"}
+                        onChange={(event) => setOrderPaymentModes((current) => ({
+                          ...current,
+                          [order.id]: event.target.value as "cash" | "credit",
+                        }))}
+                        className="h-9 w-full rounded-lg border border-border bg-background px-2 text-[10px]"
+                        aria-label={`طريقة دفع طلبية ${order.materialName}`}
+                      >
+                        <option value="cash">نقداً</option>
+                        <option value="credit">بالآجل</option>
+                      </select>
+                      {(orderPaymentModes[order.id] ?? "cash") === "credit" ? (
+                        <Input
+                          type="date"
+                          value={orderDueDates[order.id] ?? ""}
+                          onChange={(event) => setOrderDueDates((current) => ({
+                            ...current,
+                            [order.id]: event.target.value,
+                          }))}
+                          aria-label={`موعد سداد طلبية ${order.materialName}`}
+                          required
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={cloudAction.isPending}
+                        onClick={() => {
+                          const paymentMode = orderPaymentModes[order.id] ?? "cash";
+                          const dueDate = orderDueDates[order.id] ?? "";
+                          if (paymentMode === "credit" && !dueDate) {
+                            setStorageError("حدد موعد السداد قبل إتمام الفاتورة الآجلة.");
+                            return;
+                          }
+                          void cloudAction
+                            .mutateAsync({
+                              data: {
+                                action: "updatePurchaseOrderStatus",
+                                data: { orderId: order.id, status: "delivered", paymentMode, dueDate },
+                              },
+                            })
+                            .then(() => {
+                              setNotice("تم التسليم وإنشاء الفاتورة وتحديث المخزون والدفاتر للطرفين.");
+                              setStorageError("");
+                            })
+                            .catch(() => setStorageError("تعذر إتمام التسليم والفاتورة. تحقق من المخزون ورقم الطلب."));
+                        }}
+                        className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-foreground px-3 py-2.5 text-[10px] font-bold text-background"
+                        data-testid={`button-deliver-order-${order.id}`}
+                      >
+                        <Truck className="size-3" />
+                        إتمام التسليم والفاتورة
+                      </button>
+                    </div>
                   )}
                 </article>
               ))
@@ -1263,6 +1495,11 @@ export function SupplierManagementPanel({
                   </option>
                 ))}
               </select>
+              {!linkedWorkshops.length ? (
+                <button type="button" onClick={() => setTab("workshops")} className="w-full rounded-lg bg-surface py-2 text-[10px] font-bold">
+                  اربط ورشة بالمعرّف أو رمز QR أولاً
+                </button>
+              ) : null}
               <div className="grid grid-cols-2 gap-2">
                 <Input
                   type="number"
@@ -1279,6 +1516,13 @@ export function SupplierManagementPanel({
                   maxLength={200}
                   data-testid="input-supplier-debt-note"
                   placeholder="ملاحظة"
+                />
+                <Input
+                  type="date"
+                  value={debtDueDate}
+                  onChange={(event) => setDebtDueDate(event.target.value)}
+                  aria-label="موعد سداد الدين"
+                  data-testid="input-supplier-debt-due-date"
                 />
               </div>
               <button
@@ -1303,6 +1547,7 @@ export function SupplierManagementPanel({
                     <p className="mt-1 text-[10px] text-muted-foreground">
                       الأصل {new Intl.NumberFormat("fr-DZ").format(Number(debt.amount))} دج · مسدد{" "}
                       {new Intl.NumberFormat("fr-DZ").format(Number(debt.paidAmount))} دج
+                      {debt.dueDate ? ` · الاستحقاق ${debt.dueDate}` : ""}
                     </p>
                     {debt.note ? (
                       <p className="mt-1 text-[10px] text-muted-foreground">{debt.note}</p>
@@ -1338,14 +1583,136 @@ export function SupplierManagementPanel({
               </div>
             </section>
             <form onSubmit={(event) => void saveInvoice(event)} className="space-y-2 rounded-2xl border border-border p-4">
-              <h3 className="flex items-center gap-2 text-sm font-extrabold"><FileText className="size-4" />فاتورة جديدة</h3>
-              <Input value={invoiceCustomer} onChange={(event) => setInvoiceCustomer(event.target.value)} placeholder="اسم الورشة أو العميل" maxLength={100} required data-testid="input-supplier-invoice-customer" />
-              <Input value={invoiceDescription} onChange={(event) => setInvoiceDescription(event.target.value)} placeholder="وصف الفاتورة" maxLength={200} required data-testid="input-supplier-invoice-description" />
-              <div className="grid grid-cols-2 gap-2">
-                <Input type="number" min="1" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="الإجمالي بالدينار" required data-testid="input-supplier-invoice-amount" />
-                <Input type="date" value={invoiceDueDate} onChange={(event) => setInvoiceDueDate(event.target.value)} aria-label="تاريخ استحقاق الفاتورة" data-testid="input-supplier-invoice-due-date" />
+              <h3 className="flex items-center gap-2 text-sm font-extrabold"><FileText className="size-4" />فاتورة توريد جديدة</h3>
+              <select
+                value={invoiceWorkshopId}
+                onChange={(event) => setInvoiceWorkshopId(event.target.value)}
+                required
+                data-testid="select-supplier-invoice-workshop"
+                className="h-11 w-full rounded-xl border border-border bg-background px-3 text-xs"
+              >
+                <option value="">اختر الورشة المرتبطة</option>
+                {linkedWorkshops.map((workshop) => (
+                  <option key={workshop.id} value={workshop.id}>
+                    {workshop.name} · {workshop.publicCode ?? ""}
+                  </option>
+                ))}
+              </select>
+              {!linkedWorkshops.length ? (
+                <button type="button" onClick={() => setTab("workshops")} className="w-full rounded-xl bg-surface p-3 text-start text-[11px] font-semibold text-muted-foreground">
+                  اربط ورشة عبر المعرّف أو QR قبل إنشاء الفاتورة.
+                </button>
+              ) : null}
+              <Input
+                value={invoiceNumber}
+                onChange={(event) => setInvoiceNumber(event.target.value)}
+                placeholder="رقم الفاتورة"
+                maxLength={60}
+                required
+                data-testid="input-supplier-invoice-number"
+              />
+              <Input
+                value={invoiceDescription}
+                onChange={(event) => setInvoiceDescription(event.target.value)}
+                placeholder="ملاحظة على الفاتورة (اختياري)"
+                maxLength={300}
+                data-testid="input-supplier-invoice-description"
+              />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold">المواد والكميات</p>
+                  <button
+                    type="button"
+                    disabled={invoiceLines.length >= 8}
+                    onClick={() => setInvoiceLines((lines) => [...lines, { offerId: "", quantity: "1" }])}
+                    className="inline-flex items-center gap-1 rounded-lg bg-surface px-2.5 py-2 text-[10px] font-bold disabled:opacity-50"
+                    data-testid="button-add-invoice-line"
+                  >
+                    <Plus className="size-3.5" /> إضافة مادة
+                  </button>
+                </div>
+                {invoiceLines.map((line, index) => (
+                  <div key={`${index}-${line.offerId}`} className="grid grid-cols-[minmax(0,1fr)_86px_34px] gap-1.5">
+                    <select
+                      value={line.offerId}
+                      onChange={(event) => setInvoiceLines((lines) => lines.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, offerId: event.target.value } : item,
+                      ))}
+                      required
+                      aria-label={`المادة في السطر ${index + 1}`}
+                      className="h-10 min-w-0 rounded-xl border border-border bg-background px-2 text-[10px]"
+                      data-testid={`select-supplier-invoice-offer-${index}`}
+                    >
+                      <option value="">اختر مادة متاحة</option>
+                      {supplierOffers.filter((offer) => Number(offer.quantity) > 0).map((offer) => (
+                        <option
+                          key={offer.id}
+                          value={offer.id}
+                          disabled={invoiceLines.some((other, otherIndex) =>
+                            otherIndex !== index && other.offerId === offer.id,
+                          )}
+                        >
+                          {offer.materialName} · {new Intl.NumberFormat("ar-DZ").format(Number(offer.unitPrice))} دج
+                        </option>
+                      ))}
+                    </select>
+                    <Input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={line.quantity}
+                      onChange={(event) => setInvoiceLines((lines) => lines.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, quantity: event.target.value } : item,
+                      ))}
+                      aria-label={`الكمية في السطر ${index + 1}`}
+                      data-testid={`input-supplier-invoice-quantity-${index}`}
+                      required
+                    />
+                    <button
+                      type="button"
+                      disabled={invoiceLines.length <= 1}
+                      onClick={() => setInvoiceLines((lines) => lines.filter((_, itemIndex) => itemIndex !== index))}
+                      aria-label={`حذف السطر ${index + 1}`}
+                      className="flex items-center justify-center rounded-lg bg-surface text-muted-foreground disabled:opacity-30"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                ))}
               </div>
-              <button type="submit" disabled={cloudAction.isPending} data-testid="button-create-supplier-invoice" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">إنشاء الفاتورة</button>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-[10px] font-semibold text-muted-foreground">
+                  طريقة الدفع
+                  <select
+                    value={invoicePaymentMode}
+                    onChange={(event) => setInvoicePaymentMode(event.target.value as "cash" | "credit")}
+                    className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-2 text-xs text-foreground"
+                    data-testid="select-supplier-invoice-payment-mode"
+                  >
+                    <option value="cash">نقداً</option>
+                    <option value="credit">بالآجل</option>
+                  </select>
+                </label>
+                {invoicePaymentMode === "credit" ? (
+                  <label className="text-[10px] font-semibold text-muted-foreground">
+                    موعد السداد
+                    <Input
+                      type="date"
+                      value={invoiceDueDate}
+                      onChange={(event) => setInvoiceDueDate(event.target.value)}
+                      required
+                      data-testid="input-supplier-invoice-due-date"
+                      className="mt-1"
+                    />
+                  </label>
+                ) : null}
+              </div>
+              <p className="rounded-xl bg-surface px-3 py-2 text-xs font-bold">
+                الإجمالي المحسوب: {new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(invoicePreviewTotal)} دج
+              </p>
+              <button type="submit" disabled={cloudAction.isPending || !linkedWorkshops.length} data-testid="button-create-supplier-invoice" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">
+                {cloudAction.isPending ? "جارٍ إتمام التوريد…" : "تأكيد الفاتورة وتحديث المخزون"}
+              </button>
             </form>
             <div className="space-y-2">
               {supplierInvoices.length ? supplierInvoices.map((invoice) => {
@@ -1355,7 +1722,18 @@ export function SupplierManagementPanel({
                     <div><p className="text-sm font-extrabold">فاتورة {invoice.invoiceNumber || invoice.id.slice(0, 8)}</p><p className="mt-1 text-xs text-muted-foreground">{invoice.customerName} · {invoice.description}</p></div>
                     <span className="shrink-0 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(invoice.totalAmount))} دج</span>
                   </div>
-                  <p className="mt-2 text-[11px] text-muted-foreground">مدفوع {new Intl.NumberFormat("ar-DZ").format(Number(invoice.paidAmount))} دج · متبقٍ {new Intl.NumberFormat("ar-DZ").format(remaining)} دج{invoice.dueDate ? ` · الاستحقاق ${invoice.dueDate}` : ""}</p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    {invoice.workshopId ? "توريد لورشة" : "فاتورة عامة"} · {invoice.paymentMode === "credit" ? "بالآجل" : "نقداً"}
+                    {" · "}مدفوع {new Intl.NumberFormat("ar-DZ").format(Number(invoice.paidAmount))} دج · متبقٍ {new Intl.NumberFormat("ar-DZ").format(remaining)} دج
+                    {invoice.dueDate ? ` · الاستحقاق ${invoice.dueDate}` : ""}
+                  </p>
+                  {(cloudState?.supplierInvoiceItems ?? []).filter((item) => item.invoiceId === invoice.id).length ? (
+                    <ul className="mt-2 space-y-1 text-[10px] text-muted-foreground">
+                      {(cloudState?.supplierInvoiceItems ?? []).filter((item) => item.invoiceId === invoice.id).map((item) => (
+                        <li key={item.id}>{item.materialName} · {item.quantity} {item.unit} · {new Intl.NumberFormat("ar-DZ").format(Number(item.totalAmount))} دج</li>
+                      ))}
+                    </ul>
+                  ) : null}
                   {remaining > 0 ? <div className="mt-3 flex gap-2">
                     <Input type="number" min="1" max={remaining} value={settlementAmount[invoice.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [invoice.id]: event.target.value }))} placeholder="مبلغ الدفعة" aria-label={`مبلغ دفعة الفاتورة ${invoice.invoiceNumber || invoice.id.slice(0, 8)}`} data-testid={`input-invoice-payment-${invoice.id}`} />
                     <button type="button" disabled={cloudAction.isPending} onClick={() => void payInvoice(invoice.id)} data-testid={`button-record-invoice-payment-${invoice.id}`} className="shrink-0 rounded-xl bg-surface px-4 text-xs font-bold">تسجيل دفعة</button>
