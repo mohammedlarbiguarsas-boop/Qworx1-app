@@ -15,7 +15,10 @@ export const Route = createFileRoute("/suppliers/$supplierId/manage")({
         ? "posts" as const
         : search["tab"] === "workshops"
           ? "workshops" as const
-          : undefined,
+            : search["tab"] === "invoices"
+              ? "invoices" as const
+              : undefined,
+    ...(typeof search["productId"] === "string" ? { productId: search["productId"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -28,7 +31,7 @@ export const Route = createFileRoute("/suppliers/$supplierId/manage")({
 
 function SupplierManagementPage() {
   const { supplierId } = Route.useParams();
-  const { tab } = Route.useSearch();
+  const { tab, productId } = Route.useSearch();
   const { dir } = useI18n();
   const { state, isLoading, isError, refetch } = useQworxState();
   const { posts, setPosts } = useSupplierPosts(supplierId);
@@ -42,6 +45,9 @@ function SupplierManagementPage() {
       image: product.mediaUrl,
       availability: product.availability,
       ...(product.unitPrice !== null ? { price: Number(product.unitPrice) } : {}),
+      ...(product.specialOfferPrice !== null
+        ? { specialOfferPrice: Number(product.specialOfferPrice) }
+        : {}),
       priceUnit: product.priceUnit,
       priceHidden: product.priceHidden,
       quantity: Number(product.quantity),
@@ -95,7 +101,8 @@ function SupplierManagementPage() {
     <div dir={dir} className="min-h-[100dvh] bg-background">
       <SupplierManagementPanel
         business={{ id: supplierId }}
-        initialTab={tab === "posts" ? "posts" : tab === "workshops" ? "workshops" : "products"}
+        initialTab={tab === "posts" ? "posts" : tab === "workshops" ? "workshops" : tab === "invoices" ? "invoices" : "products"}
+        {...(productId ? { initialInvoiceProductId: productId } : {})}
         products={products}
         posts={posts}
         cloudPosts={cloudPosts}

@@ -67,6 +67,7 @@ export type QworxSupplierProduct = {
   description: string;
   details: string;
   unitPrice: string | null;
+  specialOfferPrice: string | null;
   priceUnit: string;
   priceHidden: boolean;
   quantity: string;

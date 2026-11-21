@@ -32,6 +32,7 @@ export type Material = {
   availability: Availability;
   priceKey?: TranslationKey;
   price?: number;
+  specialOfferPrice?: number | null;
   priceUnit?: string;
   priceHidden?: boolean;
   quantity?: number;

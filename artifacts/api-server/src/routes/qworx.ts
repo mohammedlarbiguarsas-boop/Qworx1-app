@@ -61,6 +61,9 @@ const supplierOfferUnit = (value: string) => {
   if (/meter|metre|متر|\/m/.test(normalized)) return "meter";
   if (/board|لوح/.test(normalized)) return "board";
   if (/box|علبة/.test(normalized)) return "box";
+  if (/bag|كيس/.test(normalized)) return "bag";
+  if (/liter|litre|لتر/.test(normalized)) return "liter";
+  if (/roll|لفة|رول/.test(normalized)) return "roll";
   if (/kg|كغ|كيلو/.test(normalized)) return "kg";
   return "piece";
 };
@@ -2531,7 +2534,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const unitCost = Number(data.unitCost);
     const inventoryItemId = text(data.inventoryItemId, 50) || null;
     const validKeys = ["wood", "fabric", "foam", "glue", "agrafes"];
-    const validUnits = ["meter", "board", "box", "piece", "kg"];
+    const validUnits = ["meter", "board", "box", "bag", "liter", "roll", "piece", "kg"];
     const [inventoryItem] = workshop && inventoryItemId && isUuid(inventoryItemId)
       ? await db.select().from(qworxInventoryItems).where(and(
           eq(qworxInventoryItems.id, inventoryItemId),
@@ -2569,7 +2572,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const quantity = Number(data.quantity);
     const minimumQuantity = Number(data.minimumQuantity);
     if (!workshop || !name || !["fabric", "foam", "wood", "accessories"].includes(category) ||
-      !["meter", "board", "box", "piece", "kg"].includes(unit) ||
+      !["meter", "board", "box", "bag", "liter", "roll", "piece", "kg"].includes(unit) ||
       !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(minimumQuantity) || minimumQuantity < 0) {
       res.status(400).json({ error: "Valid workshop inventory details are required" });
       return;
@@ -2940,11 +2943,13 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const materialName = product?.name ?? text(data.materialName, 100);
     const category = product ? supplierOfferCategory(product.category) : text(data.category, 40);
     const unit = product ? supplierOfferUnit(product.priceUnit) : text(data.unit, 20);
-    const unitPrice = product ? Number(product.unitPrice) : Number(data.unitPrice);
+    const unitPrice = product
+      ? Number(product.specialOfferPrice ?? product.unitPrice)
+      : Number(data.unitPrice);
     if (profile?.role !== "supplier" || !materialName ||
       (productId && (!product || product.priceHidden || product.unitPrice === null)) ||
       !["fabric", "foam", "wood", "accessories"].includes(category) ||
-      !["meter", "board", "box", "piece", "kg"].includes(unit) ||
+      !["meter", "board", "box", "bag", "liter", "roll", "piece", "kg"].includes(unit) ||
       !Number.isFinite(unitPrice) || unitPrice < 0) {
       res.status(400).json({ error: "Valid supplier profile and offer details are required" });
       return;
@@ -3073,6 +3078,10 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const unitPrice = data.unitPrice === undefined || data.unitPrice === null || data.unitPrice === ""
       ? null
       : Number(data.unitPrice);
+    const specialOfferPrice =
+      data.specialOfferPrice === undefined || data.specialOfferPrice === null || data.specialOfferPrice === ""
+        ? null
+        : Number(data.specialOfferPrice);
     const quantity = data.quantity === undefined || data.quantity === null || data.quantity === ""
       ? null
       : Number(data.quantity);
@@ -3082,6 +3091,13 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       !mediaUrl.startsWith("/objects/") ||
       !["inStock", "limited", "onOrder"].includes(availability) ||
       (unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0)) ||
+      (specialOfferPrice !== null && (
+        !Number.isFinite(specialOfferPrice) ||
+        specialOfferPrice < 0 ||
+        unitPrice === null ||
+        data.priceHidden === true ||
+        specialOfferPrice >= unitPrice
+      )) ||
       (quantity !== null && (!Number.isFinite(quantity) || quantity < 0)) ||
       (data.priceHidden !== undefined && typeof data.priceHidden !== "boolean")
     ) {
@@ -3096,6 +3112,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       description,
       details,
       unitPrice: unitPrice === null ? null : unitPrice.toFixed(2),
+      specialOfferPrice: specialOfferPrice === null ? null : specialOfferPrice.toFixed(2),
       priceUnit,
       priceHidden: data.priceHidden === true,
       quantity: (quantity ?? 0).toFixed(2),
@@ -3166,7 +3183,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           materialName: name,
           category: supplierOfferCategory(category),
           unit: supplierOfferUnit(priceUnit),
-          unitPrice: unitPrice.toFixed(2),
+          unitPrice: (specialOfferPrice ?? unitPrice).toFixed(2),
           quantity: effectiveQuantity.toFixed(2),
         };
         if (existingOffer) {

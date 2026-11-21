@@ -7,6 +7,7 @@ import {
   MapPin,
   MessageCircle,
   PackageCheck,
+  Search,
   ShoppingCart,
   Truck,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import {
 import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { PostCard } from "@/components/ProfessionalFeed";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
+import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { useQworxState } from "@/lib/qworx";
@@ -66,6 +68,7 @@ function SupplierProfile() {
   const { isFavorite, toggleFavorite, ready: favoritesReady, isSaving } = useSupplierFavorites();
   const [activeTab, setActiveTab] = useState<"posts" | "store">("store");
   const [activeCategory, setActiveCategory] = useState("");
+  const [productSearch, setProductSearch] = useState("");
   const [notice, setNotice] = useState("");
 
   const account = publicState?.profile?.id === supplierId ? publicState.profile : undefined;
@@ -103,6 +106,9 @@ function SupplierProfile() {
       image: product.mediaUrl,
       availability: product.availability as Availability,
       ...(product.unitPrice !== null ? { price: Number(product.unitPrice) } : {}),
+      ...(product.specialOfferPrice !== null
+        ? { specialOfferPrice: Number(product.specialOfferPrice) }
+        : {}),
       priceUnit: product.priceUnit,
       priceHidden: product.priceHidden,
       description: product.description,
@@ -124,6 +130,10 @@ function SupplierProfile() {
   const visibleProducts = activeCategory
     ? products.filter((product) => product.category === activeCategory)
     : products;
+  const searchedProducts = visibleProducts.filter((product) => {
+    const query = productSearch.trim().toLocaleLowerCase();
+    return !query || `${product.name ?? ""} ${product.category ?? ""}`.toLocaleLowerCase().includes(query);
+  });
 
   if (isManagementPath) return <Outlet />;
 
@@ -440,7 +450,13 @@ function SupplierProfile() {
                   <h2 className="text-sm font-extrabold">عروض متاحة للورش</h2>
                 </div>
                 <div className="space-y-2">
-                  {offers.map((offer) => (
+                  {offers.map((offer) => {
+                    const linkedProduct = products.find((product) => product.id === offer.productId);
+                    const isSpecialOffer =
+                      linkedProduct?.specialOfferPrice != null &&
+                      linkedProduct.price != null &&
+                      Number(offer.unitPrice) === linkedProduct.specialOfferPrice;
+                    return (
                     <article
                       key={offer.id}
                       className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3"
@@ -450,8 +466,17 @@ function SupplierProfile() {
                         <h3 className="truncate text-xs font-bold">{offer.materialName}</h3>
                         <p className="mt-1 text-[10px] text-muted-foreground">
                           {offer.category} ·{" "}
-                          {new Intl.NumberFormat(locale).format(Number(offer.unitPrice))} دج /{" "}
+                          {isSpecialOffer && linkedProduct?.price != null ? (
+                            <span className="me-1 line-through">
+                              {new Intl.NumberFormat(locale).format(linkedProduct.price)} دج
+                            </span>
+                          ) : null}
+                          <span className={isSpecialOffer ? "font-extrabold text-primary" : ""}>
+                            {new Intl.NumberFormat(locale).format(Number(offer.unitPrice))} دج
+                          </span>{" "}
+                          /{" "}
                           {offer.unit} · المتاح {offer.quantity}
+                          {isSpecialOffer ? <span className="ms-1 rounded-full bg-primary/10 px-1.5 py-0.5 font-bold text-primary">عرض خاص</span> : null}
                         </p>
                       </div>
                       {profession === "workshopOwner" && Number(offer.quantity) > 0 ? (
@@ -466,7 +491,8 @@ function SupplierProfile() {
                         </button>
                       ) : null}
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             ) : null}
@@ -484,12 +510,31 @@ function SupplierProfile() {
                 </button>
               ))}
             </div>
-            {visibleProducts.length ? (
+            <div className="mt-2 flex items-center gap-2 rounded-xl border border-border bg-card px-3">
+              <Search className="size-4 shrink-0 text-muted-foreground" />
+              <Input
+                value={productSearch}
+                onChange={(event) => setProductSearch(event.target.value)}
+                placeholder="ابحث عن مادة أو فئة"
+                aria-label="ابحث في مواد المورد"
+                data-testid="input-public-supplier-product-search"
+                className="h-10 min-w-0 flex-1 border-0 bg-transparent px-0 text-xs shadow-none outline-none focus-visible:ring-0"
+              />
+            </div>
+            {searchedProducts.length ? (
               <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {visibleProducts.map((product) => {
+                {searchedProducts.map((product) => {
+                  const offer = offers.find((item) => item.productId === product.id);
+                  const specialPrice =
+                    !product.priceHidden &&
+                    product.specialOfferPrice != null &&
+                    product.price != null &&
+                    product.specialOfferPrice < product.price
+                      ? product.specialOfferPrice
+                      : undefined;
                   const price =
                     product.price !== undefined && !product.priceHidden
-                      ? `${new Intl.NumberFormat(locale).format(product.price)} دج${product.priceUnit ? ` / ${product.priceUnit}` : ""}`
+                      ? `${new Intl.NumberFormat(locale).format(specialPrice ?? product.price)} دج${product.priceUnit ? ` / ${product.priceUnit}` : ""}`
                       : "السعر عند الطلب";
                   return (
                     <article
@@ -524,12 +569,47 @@ function SupplierProfile() {
                           </span>
                           <span className="text-[10px] font-bold">{price}</span>
                         </div>
+                        {typeof product.quantity === "number" ? (
+                          <p className="mt-1 text-[9px] text-muted-foreground">
+                            المتاح في المخزون: {new Intl.NumberFormat(locale).format(product.quantity)}
+                            {product.priceUnit ? ` ${product.priceUnit}` : ""}
+                          </p>
+                        ) : null}
+                        {specialPrice !== undefined ? (
+                          <div className="mt-1 flex items-center justify-between text-[9px]">
+                            <span className="text-muted-foreground line-through">
+                              {new Intl.NumberFormat(locale).format(product.price!)} دج
+                            </span>
+                            <span className="rounded-full bg-primary/10 px-2 py-1 font-bold text-primary">عرض خاص</span>
+                          </div>
+                        ) : null}
                         {product.description ? (
                           <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed text-secondary-foreground">
                             {product.description}
                           </p>
                         ) : null}
-                        {telephone ? (
+                        {ownProfile && offer ? (
+                          <Link
+                            to="/suppliers/$supplierId/manage"
+                            params={{ supplierId }}
+                            search={{ tab: "invoices", productId: product.id }}
+                            data-testid={`link-add-product-to-invoice-${product.id}`}
+                            className="mt-3 flex items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-center text-[10px] font-bold text-primary-foreground"
+                          >
+                            <ShoppingCart className="size-3.5" />
+                            أضف إلى الفاتورة
+                          </Link>
+                        ) : profession === "workshopOwner" && offer && Number(offer.quantity) > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => void placeOrder(offer.id, 1, product.name ?? "")}
+                            data-testid={`button-order-supplier-product-${product.id}`}
+                            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-foreground py-2 text-center text-[10px] font-bold text-background"
+                          >
+                            <ShoppingCart className="size-3.5" />
+                            اطلب المادة
+                          </button>
+                        ) : telephone ? (
                           <a
                             href={telephone}
                             data-testid={`link-request-supplier-product-${product.id}`}
@@ -549,7 +629,7 @@ function SupplierProfile() {
                 data-testid="empty-supplier-products"
               >
                 <PackageCheck className="mx-auto size-7 text-muted-foreground" />
-                <p className="mt-2 text-sm font-bold">لا توجد منتجات منشورة بعد</p>
+                <p className="mt-2 text-sm font-bold">{products.length ? "لا توجد مواد مطابقة للبحث" : "لا توجد منتجات منشورة بعد"}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   ستظهر المواد المتاحة هنا عند إضافتها إلى المتجر.
                 </p>

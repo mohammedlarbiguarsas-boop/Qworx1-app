@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, BookOpen, Check, ChevronLeft, Copy, FileText, Link2, Megaphone, Minus, PackageOpen, Pencil, Plus, Send, Trash2, Truck, Undo2, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, Check, ChevronLeft, Copy, FileText, Link2, Megaphone, Minus, PackageOpen, Pencil, Plus, Search, Send, Trash2, Truck, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "@tanstack/react-router";
@@ -41,6 +41,7 @@ type ProductDraft = {
   description: string;
   details: string;
   price: string;
+  specialOfferPrice: string;
   priceUnit: string;
   priceHidden: boolean;
   availability: Availability;
@@ -93,6 +94,12 @@ function offerUnit(unit: string) {
       ? "board"
       : /box|علبة/.test(value)
         ? "box"
+      : /bag|كيس/.test(value)
+        ? "bag"
+        : /liter|litre|لتر/.test(value)
+          ? "liter"
+          : /roll|لفة|رول/.test(value)
+            ? "roll"
         : /kg|كغ|كيلو/.test(value)
           ? "kg"
           : "piece";
@@ -101,13 +108,15 @@ function offerUnit(unit: string) {
 export function SupplierManagementPanel({
   business,
   initialTab = "products",
+  initialInvoiceProductId,
   products,
   posts,
   cloudPosts,
   onPostsChange,
 }: {
   business: Pick<BusinessProfile, "id">;
-  initialTab?: "products" | "posts" | "workshops";
+  initialTab?: "products" | "posts" | "workshops" | "invoices";
+  initialInvoiceProductId?: string;
   products: Material[];
   posts: SupplierPost[];
   cloudPosts: NonNullable<QworxState["posts"]>;
@@ -116,6 +125,9 @@ export function SupplierManagementPanel({
   const { t, dir } = useI18n();
   const { action } = useQworxState();
   const [tab, setTab] = useState<"products" | "posts" | "orders" | "ledger" | "invoices" | "payables" | "cash" | "workshops">(initialTab);
+  const [productSearch, setProductSearch] = useState("");
+  const [productCategory, setProductCategory] = useState("");
+  const [invoiceProductSearch, setInvoiceProductSearch] = useState("");
   const [productFormOpen, setProductFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productImage, setProductImage] = useState<string | null>(null);
@@ -156,6 +168,7 @@ export function SupplierManagementPanel({
     { offerId: "", quantity: "1" },
   ]);
   const [invoiceRequestKey, setInvoiceRequestKey] = useState(() => crypto.randomUUID());
+  const initializedInvoiceProduct = useRef(false);
   const [workshopCode, setWorkshopCode] = useState("");
   const [workshopPreview, setWorkshopPreview] = useState<{
     id: string;
@@ -180,6 +193,30 @@ export function SupplierManagementPanel({
     const offer = supplierOffers.find((item) => item.id === line.offerId);
     return total + (offer ? Number(offer.unitPrice) * (Number(line.quantity) || 0) : 0);
   }, 0);
+  const productCategories = [...new Set(products.map((product) => materialCategory(product, t as (key: never) => string)).filter(Boolean))];
+  const visibleProducts = products.filter((product) => {
+    const name = materialName(product, t as (key: never) => string).toLocaleLowerCase();
+    const category = materialCategory(product, t as (key: never) => string);
+    const query = productSearch.trim().toLocaleLowerCase();
+    return (!productCategory || category === productCategory) &&
+      (!query || `${name} ${category}`.toLocaleLowerCase().includes(query));
+  });
+  const visibleInvoiceOffers = supplierOffers.filter((offer) => {
+    const query = invoiceProductSearch.trim().toLocaleLowerCase();
+    return Number(offer.quantity) > 0 &&
+      (!query ||
+        `${offer.materialName} ${offer.category} ${offer.unit}`.toLocaleLowerCase().includes(query) ||
+        invoiceLines.some((line) => line.offerId === offer.id));
+  });
+
+  useEffect(() => {
+    if (initializedInvoiceProduct.current || !initialInvoiceProductId || !supplierOffers.length) return;
+    const offer = supplierOffers.find((item) => item.productId === initialInvoiceProductId);
+    if (!offer) return;
+    initializedInvoiceProduct.current = true;
+    setInvoiceLines([{ offerId: offer.id, quantity: "1" }]);
+    setTab("invoices");
+  }, [initialInvoiceProductId, supplierOffers]);
 
   const productForm = useForm<ProductDraft>({
     defaultValues: {
@@ -188,6 +225,7 @@ export function SupplierManagementPanel({
       description: "",
       details: "",
       price: "",
+      specialOfferPrice: "",
       priceUnit: "",
       priceHidden: false,
       availability: "inStock",
@@ -361,6 +399,36 @@ export function SupplierManagementPanel({
     }
   };
 
+  const addProductToInvoice = (productId: string) => {
+    const offer = supplierOffers.find((item) => item.productId === productId);
+    if (!offer) {
+      setStorageError("احفظ المنتج بسعر ظاهر حتى تتم إضافته إلى الفاتورة.");
+      return;
+    }
+    setInvoiceLines((lines) => {
+      const existing = lines.find((line) => line.offerId === offer.id);
+      if (existing) {
+        return lines.map((line) =>
+          line.offerId === offer.id
+            ? { ...line, quantity: String((Number(line.quantity) || 0) + 1) }
+            : line,
+        );
+      }
+      const emptyLine = lines.findIndex((line) => !line.offerId);
+      if (emptyLine >= 0) {
+        return lines.map((line, index) =>
+          index === emptyLine ? { offerId: offer.id, quantity: "1" } : line,
+        );
+      }
+      return lines.length < 8
+        ? [...lines, { offerId: offer.id, quantity: "1" }]
+        : lines;
+    });
+    setTab("invoices");
+    setStorageError("");
+    setNotice(`تمت إضافة ${offer.materialName} إلى الفاتورة.`);
+  };
+
   const resetProductForm = () => {
     setProductFormOpen(false);
     setEditingId(null);
@@ -382,6 +450,7 @@ export function SupplierManagementPanel({
       description: "",
       details: "",
       price: "",
+      specialOfferPrice: "",
       priceUnit: "",
       priceHidden: false,
       availability: "inStock",
@@ -402,6 +471,7 @@ export function SupplierManagementPanel({
       description: product.description ?? "",
       details: product.details ?? "",
       price: product.price === undefined ? "" : String(product.price),
+      specialOfferPrice: product.specialOfferPrice == null ? "" : String(product.specialOfferPrice),
       priceUnit: product.priceUnit ?? "",
       priceHidden: product.priceHidden ?? false,
       availability: product.availability,
@@ -443,8 +513,22 @@ export function SupplierManagementPanel({
       return;
     }
     const price = values.price.trim() ? Number(values.price) : undefined;
+    const specialOfferPrice = values.specialOfferPrice.trim()
+      ? Number(values.specialOfferPrice)
+      : null;
     if (price !== undefined && (!Number.isFinite(price) || price < 0)) {
       setMediaError(t("supplier.invalidPrice"));
+      return;
+    }
+    if (
+      specialOfferPrice !== null &&
+      (!Number.isFinite(specialOfferPrice) ||
+        price === undefined ||
+        values.priceHidden ||
+        specialOfferPrice < 0 ||
+        specialOfferPrice >= price)
+    ) {
+      setMediaError("سعر العرض يجب أن يكون أقل من السعر الأصلي.");
       return;
     }
     try {
@@ -459,6 +543,7 @@ export function SupplierManagementPanel({
             description: values.description.trim(),
             details: values.details.trim(),
             unitPrice: price ?? null,
+            specialOfferPrice,
             priceUnit: values.priceUnit.trim(),
             priceHidden: values.priceHidden,
             availability: values.availability,
@@ -1013,60 +1098,127 @@ export function SupplierManagementPanel({
                   <Plus className="size-4" />
                   {t("supplier.addProduct")}
                 </button>
+                <div className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-background px-3">
+                  <Search className="size-4 shrink-0 text-muted-foreground" />
+                  <Input
+                    value={productSearch}
+                    onChange={(event) => setProductSearch(event.target.value)}
+                    placeholder="ابحث عن مادة أو فئة"
+                    aria-label="ابحث في منتجات المتجر"
+                    data-testid="input-supplier-product-search"
+                    className="h-10 border-0 px-0 shadow-none focus-visible:ring-0"
+                  />
+                </div>
+                {productCategories.length ? (
+                  <div className="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label="تصفية المنتجات حسب الفئة">
+                    <button
+                      type="button"
+                      onClick={() => setProductCategory("")}
+                      aria-pressed={!productCategory}
+                      className={`shrink-0 rounded-full px-3 py-2 text-[10px] font-bold ${!productCategory ? "bg-foreground text-background" : "bg-surface text-muted-foreground"}`}
+                    >
+                      كل الفئات
+                    </button>
+                    {productCategories.map((category) => (
+                      <button
+                        key={category}
+                        type="button"
+                        onClick={() => setProductCategory(category)}
+                        aria-pressed={productCategory === category}
+                        className={`shrink-0 rounded-full px-3 py-2 text-[10px] font-bold ${productCategory === category ? "bg-foreground text-background" : "bg-surface text-muted-foreground"}`}
+                      >
+                        {category}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="mt-3 space-y-2">
-                  {products.map((product) => (
+                  {visibleProducts.map((product) => {
+                    const offer = supplierOffers.find((item) => item.productId === product.id);
+                    return (
                     <div
                       key={product.id}
-                      className="flex items-center gap-3 rounded-2xl border border-border p-3"
+                      className="rounded-2xl border border-border bg-card p-3"
                     >
-                      <img
-                        src={profileImageUrl(product.image)}
-                        alt=""
-                        className="size-12 rounded-xl object-cover"
-                        data-testid={`img-managed-product-${product.id}`}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-bold">
-                          {materialName(product, t as (key: never) => string)}
-                        </p>
-                        <p className="truncate text-[10.5px] text-muted-foreground">
-                          {materialCategory(product, t as (key: never) => string)}
-                        </p>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <img
+                          src={profileImageUrl(product.image)}
+                          alt=""
+                          className="size-14 shrink-0 rounded-xl bg-surface object-cover"
+                          data-testid={`img-managed-product-${product.id}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[12px] font-bold">
+                            {materialName(product, t as (key: never) => string)}
+                          </p>
+                          <p className="mt-0.5 truncate text-[10.5px] text-muted-foreground">
+                            {materialCategory(product, t as (key: never) => string)} · {product.priceUnit || "وحدة غير محددة"}
+                          </p>
+                          <p className="mt-1 text-[10px] font-semibold">
+                            {product.specialOfferPrice != null && product.price != null ? (
+                              <>
+                                <span className="me-1 text-muted-foreground line-through">
+                                  {new Intl.NumberFormat("ar-DZ").format(product.price)} دج
+                                </span>
+                                <span className="text-primary">
+                                  {new Intl.NumberFormat("ar-DZ").format(product.specialOfferPrice)} دج · عرض خاص
+                                </span>
+                              </>
+                            ) : product.price != null ? (
+                              `${new Intl.NumberFormat("ar-DZ").format(product.price)} دج`
+                            ) : "السعر عند الطلب"}
+                            {" · "}المخزون {Number(product.quantity ?? 0)}
+                          </p>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void publishOffer(product)}
-                        title="نشر العرض للموردين"
-                        data-testid={`button-publish-offer-${product.id}`}
-                        className="rounded-xl bg-surface px-2 py-2 text-[10px] font-bold"
-                      >
-                        نشر العرض
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => editProduct(product)}
-                        aria-label={`${t("supplier.editProduct")}: ${materialName(product, t as (key: never) => string)}`}
-                        data-testid={`button-edit-supplier-product-${product.id}`}
-                        className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border"
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void deleteProduct(product.id)}
-                        aria-label={`حذف ${materialName(product, t as (key: never) => string)}`}
-                        data-testid={`button-delete-supplier-product-${product.id}`}
-                        className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border text-destructive"
-                      >
-                        <X className="size-3.5" />
-                      </button>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => addProductToInvoice(product.id)}
+                          disabled={!offer}
+                          title={!offer ? "احفظ المنتج بسعر ظاهر أولاً" : undefined}
+                          data-testid={`button-add-product-to-invoice-${product.id}`}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-2 py-2.5 text-[10px] font-bold text-primary-foreground disabled:opacity-45"
+                        >
+                          <FileText className="size-3.5" />
+                          أضف إلى الفاتورة
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void publishOffer(product)}
+                          title="نشر العرض للورش"
+                          data-testid={`button-publish-offer-${product.id}`}
+                          className="rounded-xl bg-surface px-2 py-2.5 text-[10px] font-bold"
+                        >
+                          نشر للورش
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => editProduct(product)}
+                          aria-label={`${t("supplier.editProduct")}: ${materialName(product, t as (key: never) => string)}`}
+                          data-testid={`button-edit-supplier-product-${product.id}`}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-2 py-2 text-[10px] font-bold"
+                        >
+                          <Pencil className="size-3.5" /> تعديل
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void deleteProduct(product.id)}
+                          aria-label={`حذف ${materialName(product, t as (key: never) => string)}`}
+                          data-testid={`button-delete-supplier-product-${product.id}`}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-2 py-2 text-[10px] font-bold text-destructive"
+                        >
+                          <X className="size-3.5" /> حذف
+                        </button>
+                      </div>
                     </div>
-                  ))}
-                  {!products.length ? (
+                    );
+                  })}
+                  {!visibleProducts.length ? (
                     <div className="rounded-2xl border border-dashed border-border bg-surface px-5 py-7 text-center">
                       <PackageOpen className="mx-auto size-6 text-muted-foreground" />
-                      <p className="mt-2 text-sm font-bold">متجرك جاهز لإضافة أول منتج</p>
-                      <p className="mt-1 text-xs text-muted-foreground">أضف صورة وسعراً وكمية ليظهر المنتج للورش.</p>
+                      <p className="mt-2 text-sm font-bold">{products.length ? "لا توجد نتائج مطابقة" : "متجرك جاهز لإضافة أول منتج"}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{products.length ? "جرّب تغيير البحث أو الفئة." : "أضف صورة وسعراً وكمية ليظهر المنتج للورش."}</p>
                     </div>
                   ) : null}
                 </div>
@@ -1198,6 +1350,21 @@ export function SupplierManagementPanel({
                       />
                     </label>
                   </div>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    سعر العرض الخاص (اختياري)
+                    <Input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="decimal"
+                      placeholder="أقل من السعر الأصلي"
+                      data-testid="input-supplier-product-special-offer-price"
+                      {...productForm.register("specialOfferPrice")}
+                    />
+                    <span className="text-[10px] font-normal text-muted-foreground">
+                      يظهر السعر الأصلي مشطوباً، وتستخدم الفواتير سعر العرض تلقائياً.
+                    </span>
+                  </label>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     كمية المنتج في المخزن
                     <Input
@@ -1806,8 +1973,20 @@ export function SupplierManagementPanel({
                     <Plus className="size-3.5" /> إضافة مادة
                   </button>
                 </div>
+                  <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-3">
+                    <Search className="size-4 shrink-0 text-muted-foreground" />
+                    <Input
+                      value={invoiceProductSearch}
+                      onChange={(event) => setInvoiceProductSearch(event.target.value)}
+                      placeholder="ابحث واختر مادة من المخزون"
+                      aria-label="ابحث عن مادة للفاتورة"
+                      data-testid="input-supplier-invoice-product-search"
+                      className="h-10 border-0 px-0 shadow-none focus-visible:ring-0"
+                    />
+                  </div>
                 {invoiceLines.map((line, index) => (
-                  <div key={`${index}-${line.offerId}`} className="grid grid-cols-[minmax(0,1fr)_86px_34px] gap-1.5">
+                  <div key={`${index}-${line.offerId}`} className="space-y-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)_86px_34px] gap-1.5">
                     <select
                       value={line.offerId}
                       onChange={(event) => setInvoiceLines((lines) => lines.map((item, itemIndex) =>
@@ -1819,7 +1998,7 @@ export function SupplierManagementPanel({
                       data-testid={`select-supplier-invoice-offer-${index}`}
                     >
                       <option value="">اختر مادة متاحة</option>
-                      {supplierOffers.filter((offer) => Number(offer.quantity) > 0).map((offer) => (
+                      {visibleInvoiceOffers.map((offer) => (
                         <option
                           key={offer.id}
                           value={offer.id}
@@ -1827,7 +2006,11 @@ export function SupplierManagementPanel({
                             otherIndex !== index && other.offerId === offer.id,
                           )}
                         >
-                          {offer.materialName} · {new Intl.NumberFormat("ar-DZ").format(Number(offer.unitPrice))} دج
+                          {offer.materialName} · {new Intl.NumberFormat("ar-DZ").format(Number(offer.unitPrice))} دج / {offer.unit}
+                          {(() => {
+                            const product = products.find((item) => item.id === offer.productId);
+                            return product?.specialOfferPrice != null ? " · عرض خاص" : "";
+                          })()}
                         </option>
                       ))}
                     </select>
@@ -1852,6 +2035,15 @@ export function SupplierManagementPanel({
                     >
                       <X className="size-4" />
                     </button>
+                  </div>
+                  {line.offerId ? (() => {
+                    const offer = supplierOffers.find((item) => item.id === line.offerId);
+                    return offer ? (
+                      <p className="pe-1 text-[10px] text-muted-foreground">
+                        {offer.unit} · {new Intl.NumberFormat("ar-DZ").format(Number(offer.unitPrice) * (Number(line.quantity) || 0))} دج
+                      </p>
+                    ) : null;
+                  })() : null}
                   </div>
                 ))}
               </div>

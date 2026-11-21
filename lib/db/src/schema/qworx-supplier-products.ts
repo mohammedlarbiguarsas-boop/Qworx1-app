@@ -17,6 +17,7 @@ export const qworxSupplierProducts = pgTable(
     description: text("description").notNull().default(""),
     details: text("details").notNull().default(""),
     unitPrice: numeric("unit_price", { precision: 12, scale: 2 }),
+    specialOfferPrice: numeric("special_offer_price", { precision: 12, scale: 2 }),
     priceUnit: text("price_unit").notNull().default(""),
     priceHidden: boolean("price_hidden").notNull().default(false),
     quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("0"),
