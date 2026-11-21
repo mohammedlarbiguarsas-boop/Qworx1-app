@@ -88,12 +88,14 @@ function offerUnit(unit: string) {
 
 export function SupplierManagementPanel({
   business,
+  initialTab = "products",
   products,
   posts,
   cloudPosts,
   onPostsChange,
 }: {
   business: Pick<BusinessProfile, "id">;
+  initialTab?: "products" | "posts";
   products: Material[];
   posts: SupplierPost[];
   cloudPosts: NonNullable<QworxState["posts"]>;
@@ -101,7 +103,7 @@ export function SupplierManagementPanel({
 }) {
   const { t, dir } = useI18n();
   const { action } = useQworxState();
-  const [tab, setTab] = useState<"products" | "posts" | "orders" | "ledger" | "invoices" | "payables" | "cash">("products");
+  const [tab, setTab] = useState<"products" | "posts" | "orders" | "ledger" | "invoices" | "payables" | "cash">(initialTab);
   const [productFormOpen, setProductFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productImage, setProductImage] = useState<string | null>(null);

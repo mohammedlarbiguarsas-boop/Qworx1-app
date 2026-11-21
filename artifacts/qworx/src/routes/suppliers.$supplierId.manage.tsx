@@ -9,6 +9,9 @@ import { useSupplierPosts } from "@/lib/supplier-local";
 import type { Material } from "@/lib/suppliers";
 
 export const Route = createFileRoute("/suppliers/$supplierId/manage")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    tab: search["tab"] === "posts" ? "posts" as const : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "إدارة المتجر — Qworx" },
@@ -20,6 +23,7 @@ export const Route = createFileRoute("/suppliers/$supplierId/manage")({
 
 function SupplierManagementPage() {
   const { supplierId } = Route.useParams();
+  const { tab } = Route.useSearch();
   const { dir } = useI18n();
   const { state, isLoading, isError, refetch } = useQworxState();
   const { posts, setPosts } = useSupplierPosts(supplierId);
@@ -86,6 +90,7 @@ function SupplierManagementPage() {
     <div dir={dir} className="min-h-[100dvh] bg-background">
       <SupplierManagementPanel
         business={{ id: supplierId }}
+        initialTab={tab === "posts" ? "posts" : "products"}
         products={products}
         posts={posts}
         cloudPosts={cloudPosts}

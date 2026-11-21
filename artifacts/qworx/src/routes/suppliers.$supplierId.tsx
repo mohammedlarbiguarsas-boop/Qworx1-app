@@ -7,12 +7,15 @@ import {
   MapPin,
   MessageCircle,
   PackageCheck,
-  Pencil,
   ShoppingCart,
   Truck,
 } from "lucide-react";
 
-import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
+import {
+  ProfileEditor,
+  ProfileImageQuickEdit,
+  profileImageUrl,
+} from "@/components/ProfileEditor";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { PostCard } from "@/components/ProfessionalFeed";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
@@ -200,8 +203,8 @@ function SupplierProfile() {
 
   return (
     <div dir={dir} className="min-h-[100dvh] bg-background">
-      <main className="mx-auto max-w-3xl px-4 pb-24 pt-5 sm:px-6">
-        <div className="flex items-center justify-between">
+      <main className="mx-auto max-w-3xl px-0 pb-24 pt-3 sm:px-6">
+        <div className="mx-4 flex items-center justify-between sm:mx-0">
           <Link
             to="/"
             aria-label={t("common.back")}
@@ -210,18 +213,14 @@ function SupplierProfile() {
           >
             <ChevronLeft className="size-[18px] rtl:rotate-180" />
           </Link>
-          {ownProfile ? (
-            <ProfileEditor triggerStyle="icon" />
-          ) : (
-            <span aria-hidden="true" className="size-10" />
-          )}
+          <span aria-hidden="true" className="size-10" />
         </div>
 
         <header
-          className="mt-4 overflow-hidden rounded-[28px] border border-border bg-card shadow-[var(--shadow-soft)]"
+          className="mt-3 overflow-hidden border-y border-border bg-card shadow-[var(--shadow-soft)] sm:rounded-[28px] sm:border"
           data-testid="section-public-supplier-profile"
         >
-          <div className="relative h-36 bg-surface sm:h-52">
+          <div className="relative h-40 bg-surface sm:h-56">
             {cover ? (
               <img
                 src={cover}
@@ -233,123 +232,175 @@ function SupplierProfile() {
               <div className="size-full bg-surface" />
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-foreground/35 to-transparent" />
-            <span className="absolute bottom-3 start-4 rounded-full bg-background/90 px-3 py-1 text-[10px] font-bold text-foreground">
-              {demo ? t("supplier.demoDataBadge") : registered ? "مورد مسجل" : "صفحة المورد"}
-            </span>
-          </div>
-          <div className="relative z-10 px-5 pb-5">
-            <div className="-mt-10 flex items-end gap-3">
-              {avatar ? (
-                <img
-                  src={avatar}
-                  alt={name}
-                  className="size-20 rounded-2xl border-4 border-card bg-card object-cover shadow-sm"
-                  data-testid="img-supplier-avatar"
-                />
-              ) : (
-                <span className="flex size-20 items-center justify-center rounded-2xl border-4 border-card bg-surface text-2xl font-extrabold">
-                  {name.slice(0, 1)}
-                </span>
-              )}
-              <div className="min-w-0 flex-1 pb-1">
-                <div className="flex items-center gap-1.5">
-                  <h1
-                    className="truncate text-xl font-extrabold tracking-tight"
-                    data-testid="text-supplier-store-name"
-                  >
-                    {name}
-                  </h1>
-                  {demo?.verified ? <BadgeCheck className="size-5 shrink-0 text-primary" /> : null}
-                </div>
-                <p
-                  className="mt-1 text-xs font-semibold text-secondary-foreground"
-                  data-testid="text-supplier-category"
-                >
-                  {categoryLabel}
-                </p>
+            {ownProfile ? (
+              <div className="absolute end-3 top-3 z-10">
+                <ProfileImageQuickEdit kind="cover" />
               </div>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-              {city ? (
-                <span className="inline-flex items-center gap-1" data-testid="text-supplier-city">
-                  <MapPin className="size-3.5" />
-                  {city}
-                </span>
-              ) : null}
-              <span data-testid="text-supplier-payment-terms">
-                الدفع:{" "}
-                {paymentTerms.length
-                  ? paymentTerms
-                      .map((term) =>
-                        term === "cash" ? "نقداً" : term === "credit" ? "بالآجل" : "عربون",
-                      )
-                      .join("، ")
-                  : "تواصل للاستفسار"}
-              </span>
-              <span
-                className="inline-flex items-center gap-1"
-                data-testid="text-supplier-delivery-status"
-              >
-                <Truck className="size-3.5" />
-                {deliveryAvailable ? "التوصيل متاح" : "التوصيل غير محدد"}
-              </span>
-            </div>
-            {deliveryDetails ? (
-              <p
-                className="mt-2 rounded-xl bg-surface px-3 py-2 text-xs leading-relaxed text-secondary-foreground"
-                data-testid="text-supplier-delivery-details"
-              >
-                {deliveryDetails}
-              </p>
             ) : null}
-            {bio ? (
-              <p
-                className="mt-3 text-sm leading-6 text-secondary-foreground"
-                data-testid="text-supplier-bio"
-              >
-                {bio}
-              </p>
-            ) : null}
-            <div className="mt-4 flex gap-2">
-              {telephone ? (
-                <a
-                  href={telephone}
-                  data-testid="link-contact-supplier-phone"
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-xs font-bold text-background"
-                >
-                  <MessageCircle className="size-4" />
-                  اتصل بالمورد
-                </a>
-              ) : null}
-              {!ownProfile ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    void toggleFavorite(supplierId).catch(() =>
-                      setNotice("تعذر حفظ المورد. تحقق من الاتصال ثم حاول مجدداً."),
-                    )
-                  }
-                  disabled={!favoritesReady || isSaving}
-                  aria-pressed={favorite}
-                  data-testid="button-supplier-favorite"
-                  className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold ${favorite ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"}`}
-                >
-                  <Bookmark className={`size-4 ${favorite ? "fill-current" : ""}`} />
-                  {favorite ? t("supplier.saved") : t("supplier.save")}
-                </button>
-              ) : null}
+          </div>
+          <div className="relative z-10 px-4 pb-5 sm:px-6">
+            <div className="-mt-14 flex justify-center">
+              <div className="relative">
+                {avatar ? (
+                  <img
+                    src={avatar}
+                    alt={name}
+                    className="size-28 rounded-full border-4 border-card bg-card object-cover shadow-md"
+                    data-testid="img-supplier-avatar"
+                  />
+                ) : (
+                  <span
+                    className="flex size-28 items-center justify-center rounded-full border-4 border-card bg-surface text-3xl font-extrabold shadow-md"
+                    data-testid="img-supplier-avatar"
+                  >
+                    {name.slice(0, 1)}
+                  </span>
+                )}
+                {ownProfile ? (
+                  <div className="absolute bottom-0 end-0 z-10">
+                    <ProfileImageQuickEdit kind="avatar" />
+                  </div>
+                ) : null}
+              </div>
             </div>
             {ownProfile ? (
               <Link
                 to="/suppliers/$supplierId/manage"
                 params={{ supplierId }}
-                data-testid="button-manage-supplier-catalog"
-                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface py-3 text-xs font-extrabold"
+                search={{ tab: "posts" }}
+                data-testid="link-supplier-quick-publish"
+                className="mx-auto mt-2 flex w-fit items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 py-2.5 text-xs font-extrabold text-primary transition hover:bg-primary/15"
               >
-                <Pencil className="size-3.5" />
-                {t("supplier.manageCatalog")}
+                <PackageCheck className="size-4" />
+                شارك جديداً أو أضف عرضاً
+                <ChevronLeft className="size-3.5 rtl:rotate-180" />
               </Link>
             ) : null}
+            <div className="mt-3 text-center">
+              <div className="flex items-center justify-center gap-1.5">
+                <h1
+                  className="max-w-[85%] truncate text-xl font-extrabold tracking-tight sm:text-2xl"
+                  data-testid="text-supplier-store-name"
+                >
+                  {name}
+                </h1>
+                {demo?.verified ? <BadgeCheck className="size-5 shrink-0 text-primary" /> : null}
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 divide-x divide-border border-y border-border py-3 text-center">
+              <div className="px-2">
+                <p className="text-sm font-extrabold" data-testid="text-supplier-post-count">
+                  {new Intl.NumberFormat(locale).format(sharedPosts.length)}
+                </p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">منشور</p>
+              </div>
+              <div className="px-2">
+                <p className="text-sm font-extrabold" data-testid="text-supplier-product-count">
+                  {new Intl.NumberFormat(locale).format(products.length)}
+                </p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">مادة</p>
+              </div>
+              <div className="px-2">
+                <p className="text-sm font-extrabold" data-testid="text-supplier-offer-count">
+                  {new Intl.NumberFormat(locale).format(offers.length)}
+                </p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">عرض</p>
+              </div>
+            </div>
+
+            {bio ? (
+              <p
+                className="mx-auto mt-3 max-w-xl text-center text-sm leading-6 text-secondary-foreground"
+                data-testid="text-supplier-bio"
+              >
+                {bio}
+              </p>
+            ) : null}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5" data-testid="text-supplier-specialty">
+                <PackageCheck className="size-3.5 text-primary" />
+                {categoryLabel}
+              </span>
+              {city ? (
+                <span className="inline-flex items-center gap-1.5" data-testid="text-supplier-city">
+                  <MapPin className="size-3.5 text-primary" />
+                  {city}
+                </span>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5" data-testid="text-supplier-payment-terms">
+                {paymentTerms.length
+                  ? `الدفع: ${paymentTerms
+                      .map((term) =>
+                        term === "cash" ? "نقداً" : term === "credit" ? "بالآجل" : "عربون",
+                      )
+                      .join("، ")}`
+                  : "طرق الدفع عند الاستفسار"}
+              </span>
+              <span
+                className="inline-flex items-center gap-1.5"
+                data-testid="text-supplier-delivery-status"
+              >
+                <Truck className="size-3.5 text-primary" />
+                {deliveryAvailable ? "التوصيل متاح" : "التوصيل غير محدد"}
+              </span>
+            </div>
+            {deliveryDetails ? (
+              <p
+                className="mx-auto mt-3 max-w-xl rounded-xl bg-surface px-3 py-2 text-center text-xs leading-relaxed text-secondary-foreground"
+                data-testid="text-supplier-delivery-details"
+              >
+                {deliveryDetails}
+              </p>
+            ) : null}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              {ownProfile ? (
+                <>
+                  <Link
+                    to="/suppliers/$supplierId/manage"
+                    params={{ supplierId }}
+                    search={{ tab: undefined }}
+                    data-testid="button-manage-supplier-catalog"
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-3 text-center text-xs font-extrabold text-primary-foreground shadow-sm transition hover:brightness-95"
+                  >
+                    <PackageCheck className="size-4" />
+                    إدارة المحل
+                  </Link>
+                  <ProfileEditor
+                    triggerStyle="button"
+                    triggerClassName="mt-0 min-h-12 rounded-xl border border-border bg-surface px-3 py-3 text-xs font-bold text-foreground shadow-none hover:bg-background"
+                  />
+                </>
+              ) : (
+                <>
+                  {telephone ? (
+                    <a
+                      href={telephone}
+                      data-testid="link-contact-supplier-phone"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-xs font-bold text-background"
+                    >
+                      <MessageCircle className="size-4" />
+                      اتصل بالمورد
+                    </a>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void toggleFavorite(supplierId).catch(() =>
+                        setNotice("تعذر حفظ المورد. تحقق من الاتصال ثم حاول مجدداً."),
+                      )
+                    }
+                    disabled={!favoritesReady || isSaving}
+                    aria-pressed={favorite}
+                    data-testid="button-supplier-favorite"
+                    className={`inline-flex items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold ${!telephone ? "col-span-2" : ""} ${favorite ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"}`}
+                  >
+                    <Bookmark className={`size-4 ${favorite ? "fill-current" : ""}`} />
+                    {favorite ? t("supplier.saved") : t("supplier.save")}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </header>
 

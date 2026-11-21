@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 type SocialLinkKey = "facebook" | "instagram" | "tiktok" | "youtube" | "website";
 type ProfileDraft = {
@@ -73,9 +74,11 @@ async function uploadImage(
 export function ProfileEditor({
   onSaved,
   triggerStyle = "button",
+  triggerClassName,
 }: {
   onSaved?: (profile: SavedProfile) => void;
   triggerStyle?: "button" | "icon";
+  triggerClassName?: string;
 }) {
   const { t, dir } = useI18n();
   const { state, action } = useQworxState();
@@ -240,7 +243,10 @@ export function ProfileEditor({
           disabled={!profile}
           onClick={openEditor}
           data-testid="button-edit-profile"
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3.5 text-[13px] font-extrabold text-background shadow-sm disabled:opacity-50"
+          className={cn(
+            "mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3.5 text-[13px] font-extrabold text-background shadow-sm disabled:opacity-50",
+            triggerClassName,
+          )}
         >
           <Pencil className="size-4" /> تعديل الملف الشخصي
         </button>
