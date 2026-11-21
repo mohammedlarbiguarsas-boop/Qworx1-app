@@ -59,7 +59,7 @@ function SupplierProfile() {
   const { state: publicState, isLoading, isError, refetch } = useQworxState(supplierId);
   const { state: viewerState, action } = useQworxState();
   const { posts: legacyPosts, setPosts: setLegacyPosts } = useSupplierPosts(supplierId);
-  const { isFavorite, toggleFavorite, ready: favoritesReady } = useSupplierFavorites();
+  const { isFavorite, toggleFavorite, ready: favoritesReady, isSaving } = useSupplierFavorites();
   const [managementOpen, setManagementOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"posts" | "store">("store");
   const [activeCategory, setActiveCategory] = useState("");
@@ -109,7 +109,9 @@ function SupplierProfile() {
   const offers = (publicState?.supplierOffers ?? []).filter(
     (offer) => offer.supplierId === supplierId,
   );
-  const sharedPosts = (publicState?.feedPosts ?? []).filter((post) => post.workerId === supplierId);
+  const sharedPosts = (publicState?.posts ?? []).filter(
+    (post) => post.workerId === supplierId && post.authorRole === "supplier",
+  );
   const categories = [
     ...new Set(
       products.map((product) => product.category).filter((item): item is string => Boolean(item)),
@@ -229,7 +231,7 @@ function SupplierProfile() {
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-foreground/35 to-transparent" />
             <span className="absolute bottom-3 start-4 rounded-full bg-background/90 px-3 py-1 text-[10px] font-bold text-foreground">
-              {registered ? "مورد مسجل" : "صفحة المورد"}
+              {demo ? t("supplier.demoDataBadge") : registered ? "مورد مسجل" : "صفحة المورد"}
             </span>
           </div>
           <div className="relative z-10 px-5 pb-5">
@@ -312,17 +314,23 @@ function SupplierProfile() {
                   اتصل بالمورد
                 </a>
               ) : null}
-              <button
-                type="button"
-                onClick={() => toggleFavorite(supplierId)}
-                disabled={!favoritesReady}
-                aria-pressed={favorite}
-                data-testid="button-supplier-favorite"
-                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold ${favorite ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"}`}
-              >
-                <Bookmark className={`size-4 ${favorite ? "fill-current" : ""}`} />
-                {favorite ? t("supplier.saved") : t("supplier.save")}
-              </button>
+              {!ownProfile ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void toggleFavorite(supplierId).catch(() =>
+                      setNotice("تعذر حفظ المورد. تحقق من الاتصال ثم حاول مجدداً."),
+                    )
+                  }
+                  disabled={!favoritesReady || isSaving}
+                  aria-pressed={favorite}
+                  data-testid="button-supplier-favorite"
+                  className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold ${favorite ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"}`}
+                >
+                  <Bookmark className={`size-4 ${favorite ? "fill-current" : ""}`} />
+                  {favorite ? t("supplier.saved") : t("supplier.save")}
+                </button>
+              ) : null}
             </div>
             {ownProfile ? (
               <button
@@ -516,6 +524,7 @@ function SupplierProfile() {
           business={{ id: supplierId }}
           products={products}
           posts={legacyPosts}
+          cloudPosts={sharedPosts}
           onPostsChange={setLegacyPosts}
           onClose={() => setManagementOpen(false)}
         />

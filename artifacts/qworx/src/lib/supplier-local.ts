@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { FeedPost } from "@/lib/feed";
 import { businesses, getBusiness, type Material } from "@/lib/suppliers";
+import { useQworxState } from "@/lib/qworx";
 import type { TranslationKey } from "@/lib/i18n";
 
 export type SupplierPost = {
@@ -13,13 +14,10 @@ export type SupplierPost = {
   productId?: string;
 };
 
-type SaveResult = "saved" | "limit" | "storage";
-
 const PRODUCTS_PREFIX = "qworx.supplier.products.v1";
 const POSTS_PREFIX = "qworx.supplier.posts.v1";
 const FAVORITES_KEY = "qworx.supplier.favorites.v1";
 const STORE_EVENT = "qworx:supplier-store-updated";
-const MAX_SUPPLIER_MEDIA_CHARS = 1_000_000;
 
 const validAvailability = (value: unknown) =>
   value === "inStock" || value === "limited" || value === "onOrder";
@@ -83,6 +81,7 @@ function readArray<T>(key: string, validate: (value: unknown) => value is T): T[
   }
 }
 
+/** Read old browser data only for legacy post migration and links. */
 export function readSupplierProducts(supplierId: string): Material[] {
   return readArray(productStorageKey(supplierId), isMaterial) ?? getSeedProducts(supplierId);
 }
@@ -122,53 +121,19 @@ export function readSupplierPosts(supplierId?: string): SupplierPost[] {
     .flatMap((business) => readSupplierPostsFor(business.id));
 }
 
-function mediaCharacters(products: Material[], posts: SupplierPost[]) {
-  return (
-    products.reduce(
-      (sum, product) => sum + (product.image.startsWith("data:") ? product.image.length : 0),
-      0,
-    ) +
-    posts.reduce(
-      (sum, post) =>
-        sum +
-        post.images.reduce(
-          (imageTotal, image) => imageTotal + (image.startsWith("data:") ? image.length : 0),
-          0,
-        ),
-      0,
-    )
-  );
-}
-
 function notifyStore() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(STORE_EVENT));
 }
 
-export function saveSupplierProducts(supplierId: string, products: Material[]): SaveResult {
-  if (typeof window === "undefined") return "storage";
-  if (mediaCharacters(products, readSupplierPostsFor(supplierId)) > MAX_SUPPLIER_MEDIA_CHARS) {
-    return "limit";
-  }
+/** Clear old browser-only posts after their media and text have reached the shared feed. */
+export function clearLegacySupplierPosts(supplierId: string): boolean {
+  if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(productStorageKey(supplierId), JSON.stringify(products));
+    window.localStorage.removeItem(postStorageKey(supplierId));
     notifyStore();
-    return "saved";
+    return true;
   } catch {
-    return "storage";
-  }
-}
-
-export function saveSupplierPosts(supplierId: string, posts: SupplierPost[]): SaveResult {
-  if (typeof window === "undefined") return "storage";
-  if (mediaCharacters(readSupplierProducts(supplierId), posts) > MAX_SUPPLIER_MEDIA_CHARS) {
-    return "limit";
-  }
-  try {
-    window.localStorage.setItem(postStorageKey(supplierId), JSON.stringify(posts));
-    notifyStore();
-    return "saved";
-  } catch {
-    return "storage";
+    return false;
   }
 }
 
@@ -202,23 +167,6 @@ export function saveSupplierFavorites(favorites: string[]): boolean {
   }
 }
 
-export function useSupplierProducts(supplierId: string) {
-  const [products, setProducts] = useState<Material[]>(() => getSeedProducts(supplierId));
-
-  useEffect(() => {
-    const refresh = () => setProducts(readSupplierProducts(supplierId));
-    refresh();
-    window.addEventListener(STORE_EVENT, refresh);
-    window.addEventListener("storage", refresh);
-    return () => {
-      window.removeEventListener(STORE_EVENT, refresh);
-      window.removeEventListener("storage", refresh);
-    };
-  }, [supplierId]);
-
-  return { products, setProducts };
-}
-
 export function useSupplierPosts(supplierId?: string) {
   const [posts, setPosts] = useState<SupplierPost[]>([]);
   const [ready, setReady] = useState(false);
@@ -241,13 +189,12 @@ export function useSupplierPosts(supplierId?: string) {
 }
 
 export function useSupplierFavorites() {
-  const [favorites, setFavorites] = useState<string[]>([]);
-  const [ready, setReady] = useState(false);
+  const { state, isLoading, action } = useQworxState();
+  const [demoFavorites, setDemoFavorites] = useState<string[]>([]);
 
   useEffect(() => {
     const refresh = () => {
-      setFavorites(readSupplierFavorites());
-      setReady(true);
+      setDemoFavorites(readSupplierFavorites().filter((id) => getBusiness(id)?.demoData === true));
     };
     refresh();
     window.addEventListener(STORE_EVENT, refresh);
@@ -258,17 +205,39 @@ export function useSupplierFavorites() {
     };
   }, []);
 
-  const toggleFavorite = (supplierId: string) => {
-    const current = readSupplierFavorites();
-    const next = current.includes(supplierId)
-      ? current.filter((id) => id !== supplierId)
-      : [...current, supplierId];
-    if (saveSupplierFavorites(next)) setFavorites(next);
+  const savedSupplierIds = (state?.savedProfiles ?? [])
+    .filter((profile) => profile.role === "supplier")
+    .map((profile) => profile.id);
+  const favorites = [...new Set([...savedSupplierIds, ...demoFavorites])];
+  const ready = Boolean(state) && !isLoading;
+
+  const toggleFavorite = async (supplierId: string) => {
+    const demoSupplier = getBusiness(supplierId);
+    if (demoSupplier?.role === "supplier" && demoSupplier.demoData) {
+      const current = readSupplierFavorites();
+      const next = current.includes(supplierId)
+        ? current.filter((id) => id !== supplierId)
+        : [...current, supplierId];
+      if (!saveSupplierFavorites(next)) throw new Error("Could not save demo favorite");
+      setDemoFavorites(next.filter((id) => getBusiness(id)?.demoData === true));
+      return;
+    }
+
+    const remoteSupplierExists =
+      (state?.profile?.id === supplierId && state.profile.role === "supplier") ||
+      state?.supplierDirectory?.some((supplier) => supplier.id === supplierId);
+    if (!ready || !remoteSupplierExists) {
+      throw new Error("Supplier is not available to save");
+    }
+    await action.mutateAsync({
+      data: { action: "toggleSavedProfile", data: { profileId: supplierId } },
+    });
   };
 
   return {
     favorites,
     ready,
+    isSaving: action.isPending,
     isFavorite: (supplierId: string) => favorites.includes(supplierId),
     toggleFavorite,
   };
@@ -276,10 +245,6 @@ export function useSupplierFavorites() {
 
 function productName(product: Material) {
   return product.name ?? product.nameKey;
-}
-
-function productCategory(product: Material) {
-  return product.category ?? product.categoryKey;
 }
 
 export function supplierPostToFeedPost(post: SupplierPost): FeedPost | null {

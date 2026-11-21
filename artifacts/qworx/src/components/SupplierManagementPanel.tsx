@@ -13,12 +13,12 @@ import {
 } from "@/lib/suppliers";
 import {
   clearSavedSupplierProducts,
+  clearLegacySupplierPosts,
   readSavedSupplierProducts,
-  saveSupplierPosts,
   type SupplierPost,
 } from "@/lib/supplier-local";
 import { useI18n } from "@/lib/i18n";
-import { useQworxState } from "@/lib/qworx";
+import { useQworxState, type QworxState } from "@/lib/qworx";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 import { profileImageUrl } from "@/components/ProfileEditor";
 
@@ -88,12 +88,14 @@ export function SupplierManagementPanel({
   business,
   products,
   posts,
+  cloudPosts,
   onPostsChange,
   onClose,
 }: {
   business: Pick<BusinessProfile, "id">;
   products: Material[];
   posts: SupplierPost[];
+  cloudPosts: NonNullable<QworxState["posts"]>;
   onPostsChange: (posts: SupplierPost[]) => void;
   onClose: () => void;
 }) {
@@ -116,6 +118,9 @@ export function SupplierManagementPanel({
   const supplierOffers = cloudState?.supplierOffers ?? [];
   const supplierDebts = cloudState?.supplierDebts ?? [];
   const workshops = cloudState?.workshopDirectory ?? [];
+  const supplierPosts = cloudPosts.filter(
+    (post) => post.workerId === business.id && post.authorRole === "supplier",
+  );
   const [debtWorkshop, setDebtWorkshop] = useState("");
   const [debtAmount, setDebtAmount] = useState("");
   const [debtNote, setDebtNote] = useState("");
@@ -138,7 +143,11 @@ export function SupplierManagementPanel({
     if (legacyMigrationStarted.current || !posts.length) return;
     legacyMigrationStarted.current = true;
     const marker = `qworx.shared-post-migration.v1.${business.id}`;
-    if (localStorage.getItem(marker)) return;
+    if (localStorage.getItem(marker) === "done") {
+      clearLegacySupplierPosts(business.id);
+      onPostsChange([]);
+      return;
+    }
     void (async () => {
       try {
         const progressKey = `${marker}.progress`;
@@ -178,7 +187,7 @@ export function SupplierManagementPanel({
         }
         localStorage.setItem(marker, "done");
         localStorage.removeItem(progressKey);
-        saveSupplierPosts(business.id, []);
+        clearLegacySupplierPosts(business.id);
         onPostsChange([]);
       } catch {
         setMediaError("تعذر مزامنة بعض المنشورات القديمة. أعد فتح إدارة المنشورات للمحاولة.");
@@ -630,7 +639,7 @@ export function SupplierManagementPanel({
             aria-pressed={tab === "posts"}
             className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "posts" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
           >
-            {t("supplier.managePosts")} ({posts.length})
+            {t("supplier.managePosts")} ({supplierPosts.length})
           </button>
           <button
             type="button"
@@ -940,19 +949,33 @@ export function SupplierManagementPanel({
           </div>
         ) : tab === "posts" ? (
           <div className="mt-4">
-            {posts.length ? (
+            {supplierPosts.length ? (
               <div className="mb-4 space-y-2">
-                {posts.slice(0, 3).map((post) => (
+                {supplierPosts.slice(0, 6).map((post) => (
                   <div
                     key={post.id}
                     className="flex items-center gap-3 rounded-2xl border border-border p-3"
                   >
-                    <img src={post.images[0]} alt="" className="size-12 rounded-xl object-cover" />
-                    <p className="line-clamp-2 text-[11px] leading-relaxed">{post.text}</p>
+                    {post.mediaUrl ? (
+                      <img
+                        src={profileImageUrl(post.mediaUrl)}
+                        alt=""
+                        className="size-12 shrink-0 rounded-xl object-cover"
+                      />
+                    ) : (
+                      <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface text-xs font-bold">
+                        Q
+                      </span>
+                    )}
+                    <p className="line-clamp-2 text-[11px] leading-relaxed">{post.caption}</p>
                   </div>
                 ))}
               </div>
-            ) : null}
+            ) : (
+              <p className="mb-4 rounded-xl bg-surface p-3 text-[11px] text-muted-foreground">
+                لا توجد منشورات محفوظة في حساب المورد بعد.
+              </p>
+            )}
             <Form {...postForm}>
               <form onSubmit={publishPost} className="space-y-3.5">
                 <label className="grid gap-1.5 text-[11px] font-bold">
