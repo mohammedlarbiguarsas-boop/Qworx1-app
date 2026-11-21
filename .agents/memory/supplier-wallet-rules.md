@@ -1,10 +1,12 @@
 ---
 name: Supplier wallet rules
-description: User-approved top-up minimum and fee policy, plus Stripe readiness constraint.
+description: User-approved supplier wallet top-up and progressive invoice fee rules.
 ---
 
-Supplier wallet top-ups have a minimum of 1,000 DZD. Apply no Qworx fee through 4,000 DZD; above that threshold, charge 2% only on the excess amount. The fee is added to the payment, while the requested top-up amount is credited to the wallet (for example, a 10,000 DZD top-up costs 10,120 DZD and credits 10,000 DZD).
+Supplier wallet top-ups have a minimum of 1,000 DZD and carry no Qworx commission; after top-up confirmation, credit the full requested amount.
 
-**Why:** The user explicitly chose this fee schedule and chose to add the fee on top of the requested wallet credit.
+For a completed purchase/sale invoice, charge no commission through 4,000 DZD. Apply marginal rates to each successive 4,000 DZD band above that threshold: 0.5% on the first band, 1% on the second, 1.5% on the third, then 2% on further excess, capped at 2% and rounded to the nearest whole DZD. Deduct the fee from the supplier wallet when the invoice completes.
 
-**How to apply:** Keep this rule consistent in the checkout preview, confirmed-payment ledger, and wallet balance. Before enabling live DZD payments, verify that the connected Stripe account's country is eligible; do not silently switch to another currency if it is not.
+**Why:** The user explicitly replaced the previous charging rule: no fee at top-up; progressive commission applies only when a completed invoice exceeds 4,000 DZD.
+
+**How to apply:** Keep the formula consistent in invoice previews, invoice completion, wallet movements, and account balance. Do not use Stripe for wallet top-ups; the confirmation method for adding money still needs to be defined before implementation.
