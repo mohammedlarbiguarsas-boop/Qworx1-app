@@ -19,6 +19,7 @@ export const qworxSupplierProducts = pgTable(
     unitPrice: numeric("unit_price", { precision: 12, scale: 2 }),
     priceUnit: text("price_unit").notNull().default(""),
     priceHidden: boolean("price_hidden").notNull().default(false),
+    quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("0"),
     availability: text("availability").notNull().default("inStock"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

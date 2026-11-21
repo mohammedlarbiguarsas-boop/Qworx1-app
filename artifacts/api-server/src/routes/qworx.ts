@@ -14,6 +14,9 @@ import {
   qworxSupplierOffers,
   qworxSupplierProducts,
   qworxSupplierDebts,
+  qworxSupplierInvoices,
+  qworxSupplierPayables,
+  qworxSupplierMoneyMovements,
   qworxPosts,
   qworxPostComments,
   qworxPostCommentLikes,
@@ -44,10 +47,27 @@ const text = (value: unknown, max = 200) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
 const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+const supplierOfferCategory = (value: string) => {
+  const normalized = value.toLowerCase();
+  if (/fabric|cloth|leather|قماش|جلد/.test(normalized)) return "fabric";
+  if (/foam|اسفنج|إسفنج/.test(normalized)) return "foam";
+  if (/wood|خشب/.test(normalized)) return "wood";
+  return "accessories";
+};
+const supplierOfferUnit = (value: string) => {
+  const normalized = value.toLowerCase();
+  if (/meter|metre|متر|\/m/.test(normalized)) return "meter";
+  if (/board|لوح/.test(normalized)) return "board";
+  if (/box|علبة/.test(normalized)) return "box";
+  if (/kg|كغ|كيلو/.test(normalized)) return "kg";
+  return "piece";
+};
 const debtReminderChecks = new Map<string, number>();
 const socialLinkKeys = ["facebook", "instagram", "tiktok", "youtube", "website"] as const;
 const supplierCategories = new Set(["fabric", "foam", "wood", "accessories", "general"]);
-const supplierPaymentTerms = new Set(["cash", "credit"]);
+const supplierPaymentTerms = new Set(["cash", "credit", "deposit"]);
+
+class SupplierStockConflict extends Error {}
 
 function parseSocialLinks(value: unknown): Record<string, string> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -505,6 +525,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         id: qworxPurchaseOrders.id,
         workshopId: qworxPurchaseOrders.workshopId,
         supplierId: qworxPurchaseOrders.supplierId,
+        offerId: qworxPurchaseOrders.offerId,
         supplierName: qworxPurchaseOrders.supplierName,
         itemId: qworxPurchaseOrders.itemId,
         materialName: qworxPurchaseOrders.materialName,
@@ -549,6 +570,34 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         .where(eq(qworxSupplierProducts.supplierId, userId))
         .orderBy(desc(qworxSupplierProducts.createdAt))
     : [];
+  const supplierInvoices = profile?.role === "supplier"
+    ? await db.select().from(qworxSupplierInvoices)
+        .where(eq(qworxSupplierInvoices.supplierId, userId))
+        .orderBy(desc(qworxSupplierInvoices.createdAt))
+    : [];
+  const supplierPayables = profile?.role === "supplier"
+    ? await db.select().from(qworxSupplierPayables)
+        .where(eq(qworxSupplierPayables.supplierId, userId))
+        .orderBy(desc(qworxSupplierPayables.createdAt))
+    : [];
+  const supplierMoneyMovements = profile?.role === "supplier"
+    ? await db.select().from(qworxSupplierMoneyMovements)
+        .where(eq(qworxSupplierMoneyMovements.supplierId, userId))
+        .orderBy(desc(qworxSupplierMoneyMovements.createdAt))
+        .limit(100)
+    : [];
+  const [supplierFinanceTotals] = profile?.role === "supplier"
+    ? await db.select({
+        totalIncome: sql<string>`coalesce(sum(case when ${qworxSupplierMoneyMovements.kind} = 'income' then ${qworxSupplierMoneyMovements.amount} else 0 end), 0)::text`,
+        totalExpenses: sql<string>`coalesce(sum(case when ${qworxSupplierMoneyMovements.kind} = 'expense' then ${qworxSupplierMoneyMovements.amount} else 0 end), 0)::text`,
+      }).from(qworxSupplierMoneyMovements)
+        .where(eq(qworxSupplierMoneyMovements.supplierId, userId))
+    : [{ totalIncome: "0", totalExpenses: "0" }];
+  const supplierFinanceSummary = {
+    totalIncome: supplierFinanceTotals.totalIncome,
+    totalExpenses: supplierFinanceTotals.totalExpenses,
+    balance: (Number(supplierFinanceTotals.totalIncome) - Number(supplierFinanceTotals.totalExpenses)).toFixed(2),
+  };
   const supplierDirectory = await db.select({
     id: qworxProfiles.id,
     name: sql<string>`coalesce(nullif(${qworxProfiles.storeName}, ''), ${qworxProfiles.name})`,
@@ -648,6 +697,10 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     supplierOffers,
     supplierProducts,
     supplierDebts,
+    supplierInvoices,
+    supplierPayables,
+    supplierMoneyMovements,
+    supplierFinanceSummary,
     workshopDirectory,
     supplierDirectory,
     profileDirectory,
@@ -1654,24 +1707,55 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const offerId = text(data.offerId, 50);
     const itemId = text(data.itemId, 50);
     const quantity = Number(data.quantity);
-    const [offer] = workshop ? await db.select().from(qworxSupplierOffers).where(eq(qworxSupplierOffers.id, offerId)) : [];
     const [item] = workshop && itemId ? await db.select().from(qworxInventoryItems).where(and(
       eq(qworxInventoryItems.id, itemId), eq(qworxInventoryItems.workshopId, workshop.id),
     )) : [];
-    if (!workshop || !offer || !Number.isFinite(quantity) || quantity <= 0 || (itemId && !item)) {
+    if (
+      !workshop ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0 ||
+      (itemId && !item)
+    ) {
       res.status(400).json({ error: "Valid supplier offer and quantity are required" });
       return;
     }
-    const totalPrice = Number(offer.unitPrice) * quantity;
-    const [order] = await db.insert(qworxPurchaseOrders).values({
-      workshopId: workshop.id, supplierId: offer.supplierId, supplierName: offer.supplierName,
-      materialName: offer.materialName, category: offer.category, unit: offer.unit, itemId: item?.id ?? null,
-      quantity: quantity.toFixed(2), totalPrice: totalPrice.toFixed(2), commissionAmount: "0",
-    }).returning();
+    const creation = await db.transaction(async (tx) => {
+      const [offer] = await tx.select().from(qworxSupplierOffers)
+        .where(eq(qworxSupplierOffers.id, offerId))
+        .for("update");
+      if (!offer) return { kind: "missing" as const };
+      const [reservation] = await tx.select({
+        quantity: sql<string>`coalesce(sum(${qworxPurchaseOrders.quantity}), 0)`,
+      }).from(qworxPurchaseOrders).where(and(
+        eq(qworxPurchaseOrders.offerId, offer.id),
+        inArray(qworxPurchaseOrders.status, ["preparing", "pending", "confirmed"]),
+      ));
+      const available = Number(offer.quantity) - Number(reservation?.quantity ?? 0);
+      if (available < quantity) return { kind: "stock" as const };
+      const [order] = await tx.insert(qworxPurchaseOrders).values({
+        workshopId: workshop.id, supplierId: offer.supplierId, supplierName: offer.supplierName,
+        offerId: offer.id,
+        materialName: offer.materialName, category: offer.category, unit: offer.unit, itemId: item?.id ?? null,
+        quantity: quantity.toFixed(2),
+        totalPrice: (Number(offer.unitPrice) * quantity).toFixed(2),
+        commissionAmount: "0",
+        status: "preparing",
+      }).returning();
+      return { kind: "created" as const, order, offer };
+    });
+    if (creation.kind === "missing") {
+      res.status(404).json({ error: "Supplier offer not found" });
+      return;
+    }
+    if (creation.kind === "stock") {
+      res.status(409).json({ error: "Supplier stock is reserved by other orders" });
+      return;
+    }
+    const { order, offer } = creation;
     await db.insert(qworxNotifications).values({
       userId: offer.supplierId, actorName: workshop.name, kind: "purchase_order",
       title: "طلبية شراء جديدة",
-      body: `طلبت ورشة ${workshop.name} كمية ${quantity} من ${offer.materialName}.`,
+      body: `طلبت ورشة ${workshop.name} كمية ${quantity} من ${offer.materialName}. الطلبية جاهزة للتحضير.`,
       href: `/suppliers/${encodeURIComponent(offer.supplierId)}`,
     });
     result = { order };
@@ -1683,7 +1767,9 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "Valid order status is required" });
       return;
     }
-    const updatedOrder = await db.transaction(async (tx) => {
+    let updatedOrder;
+    try {
+      updatedOrder = await db.transaction(async (tx) => {
       const [order] = await tx.select().from(qworxPurchaseOrders).where(and(
         eq(qworxPurchaseOrders.id, orderId),
       ));
@@ -1693,15 +1779,16 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       const [destinationWorkshop] = order
         ? await tx.select().from(qworxWorkshops).where(eq(qworxWorkshops.id, order.workshopId))
         : [];
+      const canDeliver = ["preparing", "pending", "confirmed"].includes(order?.status ?? "");
       if (!order || (status === "confirmed" && (!isSupplier || order.status !== "pending")) ||
-        (status === "delivered" && (!isSupplier || order.status !== "confirmed")) ||
+        (status === "delivered" && (!isSupplier || !canDeliver)) ||
         (status === "received" && (!isOwner || !["confirmed", "delivered"].includes(order.status))) ||
         ((status === "delivered" || status === "received") && !destinationWorkshop)) return null;
       const [updated] = await tx.update(qworxPurchaseOrders).set({
         status, receivedAt: status === "received" || status === "delivered" ? new Date() : null,
       }).where(and(
         eq(qworxPurchaseOrders.id, order.id),
-        eq(qworxPurchaseOrders.status, status === "confirmed" ? "pending" : status === "delivered" ? "confirmed" : order.status),
+        eq(qworxPurchaseOrders.status, status === "confirmed" ? "pending" : order.status),
       )).returning();
       if (!updated) return null;
       if ((status === "delivered" || status === "received") && order.status !== "delivered") {
@@ -1729,13 +1816,36 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           note: `استلام طلبية من ${order.supplierName}`,
         });
         if (status === "delivered") {
-          const [offer] = await tx.select().from(qworxSupplierOffers).where(and(
-            eq(qworxSupplierOffers.supplierId, order.supplierId),
-            eq(qworxSupplierOffers.materialName, order.materialName),
-          )).limit(1);
-          if (offer) await tx.update(qworxSupplierOffers).set({
-            quantity: sql`greatest(${qworxSupplierOffers.quantity} - ${order.quantity}, 0)`,
-          }).where(eq(qworxSupplierOffers.id, offer.id));
+          const [offer] = order.offerId
+            ? await tx.select().from(qworxSupplierOffers).where(and(
+                eq(qworxSupplierOffers.id, order.offerId),
+                eq(qworxSupplierOffers.supplierId, order.supplierId),
+              ))
+            : await tx.select().from(qworxSupplierOffers).where(and(
+                eq(qworxSupplierOffers.supplierId, order.supplierId),
+                eq(qworxSupplierOffers.materialName, order.materialName),
+              )).limit(1);
+          if (offer) {
+            const [updatedOffer] = await tx.update(qworxSupplierOffers).set({
+              quantity: sql`${qworxSupplierOffers.quantity} - ${order.quantity}`,
+            }).where(and(
+              eq(qworxSupplierOffers.id, offer.id),
+              gte(qworxSupplierOffers.quantity, order.quantity),
+            )).returning();
+            if (!updatedOffer) throw new SupplierStockConflict();
+            if (offer.productId) {
+              await tx.update(qworxSupplierProducts).set({
+                quantity: updatedOffer.quantity,
+                availability: Number(updatedOffer.quantity) > 0 ? "inStock" : "limited",
+                updatedAt: new Date(),
+              }).where(and(
+                eq(qworxSupplierProducts.id, offer.productId),
+                eq(qworxSupplierProducts.supplierId, order.supplierId),
+              ));
+            }
+          } else if (order.offerId) {
+            throw new SupplierStockConflict();
+          }
         }
       }
       if (status === "confirmed" || status === "delivered") {
@@ -1747,7 +1857,14 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         });
       }
       return updated;
-    });
+      });
+    } catch (error) {
+      if (error instanceof SupplierStockConflict) {
+        res.status(409).json({ error: "Supplier stock is no longer available" });
+        return;
+      }
+      throw error;
+    }
     if (!updatedOrder) {
       res.status(409).json({ error: "Order cannot move to this status" });
       return;
@@ -1755,54 +1872,128 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     result = { order: updatedOrder };
   } else if (action === "publishSupplierOffer") {
     const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
-    const materialName = text(data.materialName, 100);
-    const category = text(data.category, 40);
-    const unit = text(data.unit, 20);
-    const unitPrice = Number(data.unitPrice);
+    const productId = text(data.productId, 50);
+    const [product] = productId
+      ? await db.select().from(qworxSupplierProducts).where(and(
+          eq(qworxSupplierProducts.id, productId),
+          eq(qworxSupplierProducts.supplierId, userId),
+        ))
+      : [];
+    const materialName = product?.name ?? text(data.materialName, 100);
+    const category = product ? supplierOfferCategory(product.category) : text(data.category, 40);
+    const unit = product ? supplierOfferUnit(product.priceUnit) : text(data.unit, 20);
+    const unitPrice = product ? Number(product.unitPrice) : Number(data.unitPrice);
     if (profile?.role !== "supplier" || !materialName ||
+      (productId && (!product || product.priceHidden || product.unitPrice === null)) ||
       !["fabric", "foam", "wood", "accessories"].includes(category) ||
       !["meter", "board", "box", "piece", "kg"].includes(unit) ||
       !Number.isFinite(unitPrice) || unitPrice < 0) {
       res.status(400).json({ error: "Valid supplier profile and offer details are required" });
       return;
     }
-    const quantity = Number(data.quantity ?? 0);
+    const quantity = product
+      ? Number(product.quantity)
+      : Number(data.quantity ?? 0);
     if (!Number.isFinite(quantity) || quantity < 0) {
       res.status(400).json({ error: "Offer quantity must be zero or greater" });
       return;
     }
-    const [offer] = await db.insert(qworxSupplierOffers).values({
+    const [existingOffer] = product
+      ? await db.select().from(qworxSupplierOffers).where(and(
+          eq(qworxSupplierOffers.supplierId, userId),
+          or(
+            eq(qworxSupplierOffers.productId, product.id),
+            and(
+              isNull(qworxSupplierOffers.productId),
+              eq(qworxSupplierOffers.materialName, product.name),
+              eq(qworxSupplierOffers.category, supplierOfferCategory(product.category)),
+            ),
+          ),
+        )).limit(1)
+      : [];
+    const offerValues = {
       supplierId: userId,
+      productId: product?.id ?? null,
       supplierName: profile.storeName || profile.name,
       materialName,
       category,
       unit,
-      unitPrice: unitPrice.toFixed(2), quantity: quantity.toFixed(2),
-    }).returning();
+      unitPrice: unitPrice.toFixed(2),
+      quantity: quantity.toFixed(2),
+    };
+    const [offer] = existingOffer
+      ? await db.update(qworxSupplierOffers).set(offerValues)
+          .where(eq(qworxSupplierOffers.id, existingOffer.id)).returning()
+      : await db.insert(qworxSupplierOffers).values(offerValues)
+          .onConflictDoUpdate({
+            target: qworxSupplierOffers.productId,
+            set: offerValues,
+          })
+          .returning();
     result = { offer };
   } else if (action === "adjustSupplierOffer") {
     const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
     const offerId = text(data.offerId, 50);
     const unitPrice = data.unitPrice === undefined ? undefined : Number(data.unitPrice);
     const quantityDelta = data.quantityDelta === undefined ? undefined : Number(data.quantityDelta);
+    const absoluteQuantity = data.quantity === undefined ? undefined : Number(data.quantity);
     const [offer] = profile?.role === "supplier" ? await db.select().from(qworxSupplierOffers).where(and(
       eq(qworxSupplierOffers.id, offerId), eq(qworxSupplierOffers.supplierId, userId),
     )) : [];
     if (!offer || (unitPrice !== undefined && (!Number.isFinite(unitPrice) || unitPrice < 0)) ||
-      (quantityDelta !== undefined && !Number.isFinite(quantityDelta))) {
+      (quantityDelta !== undefined && !Number.isFinite(quantityDelta)) ||
+      (absoluteQuantity !== undefined && (!Number.isFinite(absoluteQuantity) || absoluteQuantity < 0))) {
       res.status(400).json({ error: "Valid offer update is required" });
       return;
     }
-    const nextQuantity = Number(offer.quantity) + (quantityDelta ?? 0);
-    if (nextQuantity < 0) {
+    const updateResult = await db.transaction(async (tx) => {
+      const [lockedOffer] = await tx.select().from(qworxSupplierOffers)
+        .where(and(
+          eq(qworxSupplierOffers.id, offer.id),
+          eq(qworxSupplierOffers.supplierId, userId),
+        ))
+        .for("update");
+      if (!lockedOffer) return { kind: "missing" as const };
+      const nextQuantity = absoluteQuantity ?? Number(lockedOffer.quantity) + (quantityDelta ?? 0);
+      if (nextQuantity < 0) return { kind: "negative" as const };
+      const [reservation] = await tx.select({
+        quantity: sql<string>`coalesce(sum(${qworxPurchaseOrders.quantity}), 0)`,
+      }).from(qworxPurchaseOrders).where(and(
+        eq(qworxPurchaseOrders.offerId, lockedOffer.id),
+        inArray(qworxPurchaseOrders.status, ["preparing", "pending", "confirmed"]),
+      ));
+      if (nextQuantity < Number(reservation?.quantity ?? 0)) {
+        return { kind: "reserved" as const };
+      }
+      const [updated] = await tx.update(qworxSupplierOffers).set({
+        ...(unitPrice !== undefined ? { unitPrice: unitPrice.toFixed(2) } : {}),
+        quantity: nextQuantity.toFixed(2),
+      }).where(eq(qworxSupplierOffers.id, lockedOffer.id)).returning();
+      if (updated.productId) {
+        await tx.update(qworxSupplierProducts).set({
+          quantity: updated.quantity,
+          availability: nextQuantity > 0 ? "inStock" : "limited",
+          updatedAt: new Date(),
+        }).where(and(
+          eq(qworxSupplierProducts.id, updated.productId),
+          eq(qworxSupplierProducts.supplierId, userId),
+        ));
+      }
+      return { kind: "updated" as const, offer: updated };
+    });
+    if (updateResult.kind === "negative") {
       res.status(400).json({ error: "Offer stock cannot be negative" });
       return;
     }
-    const [updated] = await db.update(qworxSupplierOffers).set({
-      ...(unitPrice !== undefined ? { unitPrice: unitPrice.toFixed(2) } : {}),
-      quantity: nextQuantity.toFixed(2),
-    }).where(eq(qworxSupplierOffers.id, offer.id)).returning();
-    result = { offer: updated };
+    if (updateResult.kind === "reserved") {
+      res.status(409).json({ error: "Stock is reserved by active orders" });
+      return;
+    }
+    if (updateResult.kind === "missing") {
+      res.status(404).json({ error: "Supplier offer not found" });
+      return;
+    }
+    result = { offer: updateResult.offer };
   } else if (action === "saveSupplierProduct") {
     const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
     if (profile?.role !== "supplier") {
@@ -1816,16 +2007,24 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const description = text(data.description, 240);
     const details = text(data.details, 240);
     const priceUnit = text(data.priceUnit, 30);
+    if (productId && !isUuid(productId)) {
+      res.status(400).json({ error: "Valid product ID is required" });
+      return;
+    }
     const availability = text(data.availability, 20);
     const unitPrice = data.unitPrice === undefined || data.unitPrice === null || data.unitPrice === ""
       ? null
       : Number(data.unitPrice);
+    const quantity = data.quantity === undefined || data.quantity === null || data.quantity === ""
+      ? null
+      : Number(data.quantity);
     if (
       !name ||
       !category ||
       !mediaUrl.startsWith("/objects/") ||
       !["inStock", "limited", "onOrder"].includes(availability) ||
       (unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0)) ||
+      (quantity !== null && (!Number.isFinite(quantity) || quantity < 0)) ||
       (data.priceHidden !== undefined && typeof data.priceHidden !== "boolean")
     ) {
       res.status(400).json({ error: "Valid supplier product details and image are required" });
@@ -1841,32 +2040,105 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       unitPrice: unitPrice === null ? null : unitPrice.toFixed(2),
       priceUnit,
       priceHidden: data.priceHidden === true,
+      quantity: (quantity ?? 0).toFixed(2),
       availability,
       updatedAt: new Date(),
     };
-    if (productId) {
-      if (!isUuid(productId)) {
-        res.status(400).json({ error: "Valid product ID is required" });
-        return;
-      }
-      const [product] = await db.update(qworxSupplierProducts)
-        .set(productValues)
+    let product;
+    try {
+      product = await db.transaction(async (tx) => {
+      let savedProduct;
+      if (productId) {
+        const [currentProduct] = await tx.select().from(qworxSupplierProducts).where(and(
+          eq(qworxSupplierProducts.id, productId),
+          eq(qworxSupplierProducts.supplierId, userId),
+        ));
+        if (!currentProduct) return null;
+        [savedProduct] = await tx.update(qworxSupplierProducts)
+        .set({
+          ...productValues,
+          quantity: (quantity ?? Number(currentProduct.quantity)).toFixed(2),
+        })
         .where(and(
           eq(qworxSupplierProducts.id, productId),
           eq(qworxSupplierProducts.supplierId, userId),
         ))
         .returning();
-      if (!product) {
-        res.status(404).json({ error: "Supplier product not found" });
+        if (!savedProduct) return null;
+      } else {
+        [savedProduct] = await tx.insert(qworxSupplierProducts)
+          .values(productValues)
+          .returning();
+      }
+      const [existingOffer] = await tx.select().from(qworxSupplierOffers).where(and(
+        eq(qworxSupplierOffers.supplierId, userId),
+        or(
+          eq(qworxSupplierOffers.productId, savedProduct.id),
+          and(
+            isNull(qworxSupplierOffers.productId),
+            eq(qworxSupplierOffers.materialName, name),
+              eq(qworxSupplierOffers.category, supplierOfferCategory(category)),
+          ),
+        ),
+      )).limit(1).for("update");
+      if (existingOffer && quantity !== null) {
+        const [reservation] = await tx.select({
+          quantity: sql<string>`coalesce(sum(${qworxPurchaseOrders.quantity}), 0)`,
+        }).from(qworxPurchaseOrders).where(and(
+          eq(qworxPurchaseOrders.offerId, existingOffer.id),
+          inArray(qworxPurchaseOrders.status, ["preparing", "pending", "confirmed"]),
+        ));
+        if (quantity < Number(reservation?.quantity ?? 0)) {
+          throw new SupplierStockConflict();
+        }
+      }
+      const effectiveQuantity = quantity ?? Number(existingOffer?.quantity ?? savedProduct.quantity);
+      if (effectiveQuantity !== Number(savedProduct.quantity)) {
+        [savedProduct] = await tx.update(qworxSupplierProducts)
+          .set({ quantity: effectiveQuantity.toFixed(2) })
+          .where(eq(qworxSupplierProducts.id, savedProduct.id))
+          .returning();
+      }
+      const canSell = unitPrice !== null && !productValues.priceHidden;
+      if (canSell) {
+        const offerValues = {
+          supplierId: userId,
+          productId: savedProduct.id,
+          supplierName: profile.storeName || profile.name,
+          materialName: name,
+          category: supplierOfferCategory(category),
+          unit: supplierOfferUnit(priceUnit),
+          unitPrice: unitPrice.toFixed(2),
+          quantity: effectiveQuantity.toFixed(2),
+        };
+        if (existingOffer) {
+          await tx.update(qworxSupplierOffers).set(offerValues)
+            .where(eq(qworxSupplierOffers.id, existingOffer.id));
+        } else {
+          await tx.insert(qworxSupplierOffers).values(offerValues)
+            .onConflictDoUpdate({
+              target: qworxSupplierOffers.productId,
+              set: offerValues,
+            });
+        }
+      } else if (existingOffer && (productValues.priceHidden || data.unitPrice !== undefined)) {
+        await tx.update(qworxSupplierOffers).set({ quantity: "0" })
+          .where(eq(qworxSupplierOffers.id, existingOffer.id));
+      }
+      return savedProduct;
+      });
+    } catch (error) {
+      if (error instanceof SupplierStockConflict) {
+        res.status(409).json({ error: "Stock is reserved by active orders" });
         return;
       }
-      result = { product };
-    } else {
-      const [product] = await db.insert(qworxSupplierProducts)
-        .values(productValues)
-        .returning();
-      result = { product };
+      throw error;
     }
+    if (!product) {
+      res.status(404).json({ error: "Supplier product not found" });
+      return;
+    }
+    result = { product };
   } else if (action === "deleteSupplierProduct") {
     const profile = (await db.select({ role: qworxProfiles.role })
       .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
@@ -1875,15 +2147,41 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(403).json({ error: "Supplier profile and valid product ID are required" });
       return;
     }
-    const [product] = await db.delete(qworxSupplierProducts).where(and(
-      eq(qworxSupplierProducts.id, productId),
-      eq(qworxSupplierProducts.supplierId, userId),
-    )).returning({ id: qworxSupplierProducts.id });
-    if (!product) {
+    const deletion = await db.transaction(async (tx) => {
+      const [product] = await tx.select().from(qworxSupplierProducts).where(and(
+        eq(qworxSupplierProducts.id, productId),
+        eq(qworxSupplierProducts.supplierId, userId),
+      )).for("update");
+      if (!product) return "missing";
+      const [offer] = await tx.select({ id: qworxSupplierOffers.id })
+        .from(qworxSupplierOffers)
+        .where(and(
+          eq(qworxSupplierOffers.supplierId, userId),
+          eq(qworxSupplierOffers.productId, product.id),
+        ))
+        .for("update");
+      if (offer) {
+        const activeOrders = await tx.select({ id: qworxPurchaseOrders.id })
+          .from(qworxPurchaseOrders)
+          .where(and(
+            eq(qworxPurchaseOrders.offerId, offer.id),
+            inArray(qworxPurchaseOrders.status, ["preparing", "pending", "confirmed"]),
+          ))
+          .limit(1);
+        if (activeOrders.length) return "active_orders";
+      }
+      await tx.delete(qworxSupplierProducts).where(eq(qworxSupplierProducts.id, product.id));
+      return "deleted";
+    });
+    if (deletion === "missing") {
       res.status(404).json({ error: "Supplier product not found" });
       return;
     }
-    result = { productId: product.id };
+    if (deletion === "active_orders") {
+      res.status(409).json({ error: "Finish active orders before deleting this product" });
+      return;
+    }
+    result = { productId };
   } else if (action === "createSupplierDebt") {
     const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
     const workshopId = text(data.workshopId, 50);
@@ -1899,19 +2197,229 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }).returning();
     result = { debt };
   } else if (action === "settleSupplierDebt") {
+    const profile = (await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
     const debtId = text(data.debtId, 50);
     const amount = Number(data.amount);
-    const [debt] = await db.select().from(qworxSupplierDebts).where(and(
-      eq(qworxSupplierDebts.id, debtId), eq(qworxSupplierDebts.supplierId, userId),
-    ));
-    if (!debt || !Number.isFinite(amount) || amount <= 0) {
+    if (profile?.role !== "supplier" || !isUuid(debtId) || !Number.isFinite(amount) || amount <= 0) {
       res.status(400).json({ error: "Valid debt and payment are required" });
       return;
     }
-    const paid = Math.min(Number(debt.amount), Number(debt.paidAmount) + amount);
-    const [updated] = await db.update(qworxSupplierDebts).set({ paidAmount: paid.toFixed(2) })
-      .where(eq(qworxSupplierDebts.id, debt.id)).returning();
+    const updated = await db.transaction(async (tx) => {
+      const [debt] = await tx.select().from(qworxSupplierDebts).where(and(
+        eq(qworxSupplierDebts.id, debtId), eq(qworxSupplierDebts.supplierId, userId),
+      )).for("update");
+      if (!debt) return null;
+      const remaining = Math.max(0, Number(debt.amount) - Number(debt.paidAmount));
+      const paidNow = Math.min(remaining, amount);
+      if (paidNow <= 0) return debt;
+      const [saved] = await tx.update(qworxSupplierDebts)
+        .set({ paidAmount: (Number(debt.paidAmount) + paidNow).toFixed(2) })
+        .where(eq(qworxSupplierDebts.id, debt.id)).returning();
+      await tx.insert(qworxSupplierMoneyMovements).values({
+        supplierId: userId,
+        kind: "income",
+        amount: paidNow.toFixed(2),
+        reason: `دفعة من ورشة ${debt.workshopId}`,
+        referenceType: "workshop_debt_payment",
+        referenceId: debt.id,
+      });
+      return saved;
+    });
+    if (!updated) {
+      res.status(404).json({ error: "Supplier debt not found" });
+      return;
+    }
     result = { debt: updated };
+  } else if (action === "createSupplierInvoice") {
+    const profile = (await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const customerName = text(data.customerName, 120);
+    const invoiceNumber = text(data.invoiceNumber, 60);
+    const description = text(data.description, 300);
+    const totalAmount = Number(data.totalAmount);
+    const paidAmount = Number(data.paidAmount ?? 0);
+    const dueDate = data.dueDate === undefined || data.dueDate === null || data.dueDate === ""
+      ? null
+      : data.dueDate;
+    if (
+      profile?.role !== "supplier" ||
+      !customerName ||
+      !Number.isFinite(totalAmount) ||
+      totalAmount <= 0 ||
+      !Number.isFinite(paidAmount) ||
+      paidAmount < 0 ||
+      paidAmount > totalAmount ||
+      (dueDate !== null && !isDateOnly(dueDate))
+    ) {
+      res.status(400).json({ error: "Valid invoice details are required" });
+      return;
+    }
+    const invoice = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(qworxSupplierInvoices).values({
+        supplierId: userId,
+        invoiceNumber,
+        customerName,
+        description,
+        totalAmount: totalAmount.toFixed(2),
+        paidAmount: paidAmount.toFixed(2),
+        dueDate,
+      }).returning();
+      if (paidAmount > 0) {
+        await tx.insert(qworxSupplierMoneyMovements).values({
+          supplierId: userId,
+          kind: "income",
+          amount: paidAmount.toFixed(2),
+          reason: `دفعة فاتورة ${invoiceNumber || created.id.slice(0, 8)} من ${customerName}`,
+          referenceType: "invoice",
+          referenceId: created.id,
+        });
+      }
+      return created;
+    });
+    result = { invoice };
+  } else if (action === "recordSupplierInvoicePayment") {
+    const profile = (await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const invoiceId = text(data.invoiceId, 50);
+    const amount = Number(data.amount);
+    if (profile?.role !== "supplier" || !isUuid(invoiceId) || !Number.isFinite(amount) || amount <= 0) {
+      res.status(400).json({ error: "Valid invoice payment is required" });
+      return;
+    }
+    const invoice = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(qworxSupplierInvoices).where(and(
+        eq(qworxSupplierInvoices.id, invoiceId),
+        eq(qworxSupplierInvoices.supplierId, userId),
+      )).for("update");
+      if (!current) return null;
+      const remaining = Math.max(0, Number(current.totalAmount) - Number(current.paidAmount));
+      const paidNow = Math.min(remaining, amount);
+      if (paidNow <= 0) return current;
+      const [saved] = await tx.update(qworxSupplierInvoices).set({
+        paidAmount: (Number(current.paidAmount) + paidNow).toFixed(2),
+        updatedAt: new Date(),
+      }).where(eq(qworxSupplierInvoices.id, current.id)).returning();
+      await tx.insert(qworxSupplierMoneyMovements).values({
+        supplierId: userId,
+        kind: "income",
+        amount: paidNow.toFixed(2),
+        reason: `دفعة فاتورة ${current.invoiceNumber || current.id.slice(0, 8)} من ${current.customerName}`,
+        referenceType: "invoice_payment",
+        referenceId: current.id,
+      });
+      return saved;
+    });
+    if (!invoice) {
+      res.status(404).json({ error: "Supplier invoice not found" });
+      return;
+    }
+    result = { invoice };
+  } else if (action === "createSupplierPayable") {
+    const profile = (await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const providerName = text(data.providerName, 120);
+    const note = text(data.note, 300);
+    const amount = Number(data.amount);
+    const paidAmount = Number(data.paidAmount ?? 0);
+    const dueDate = data.dueDate === undefined || data.dueDate === null || data.dueDate === ""
+      ? null
+      : data.dueDate;
+    if (
+      profile?.role !== "supplier" ||
+      !providerName ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !Number.isFinite(paidAmount) ||
+      paidAmount < 0 ||
+      paidAmount > amount ||
+      (dueDate !== null && !isDateOnly(dueDate))
+    ) {
+      res.status(400).json({ error: "Valid provider debt details are required" });
+      return;
+    }
+    const payable = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(qworxSupplierPayables).values({
+        supplierId: userId,
+        providerName,
+        amount: amount.toFixed(2),
+        paidAmount: paidAmount.toFixed(2),
+        note,
+        dueDate,
+      }).returning();
+      if (paidAmount > 0) {
+        await tx.insert(qworxSupplierMoneyMovements).values({
+          supplierId: userId,
+          kind: "expense",
+          amount: paidAmount.toFixed(2),
+          reason: `دفعة لمزوّد ${providerName}`,
+          referenceType: "provider_payable",
+          referenceId: created.id,
+        });
+      }
+      return created;
+    });
+    result = { payable };
+  } else if (action === "settleSupplierPayable") {
+    const profile = (await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const payableId = text(data.payableId, 50);
+    const amount = Number(data.amount);
+    if (profile?.role !== "supplier" || !isUuid(payableId) || !Number.isFinite(amount) || amount <= 0) {
+      res.status(400).json({ error: "Valid payable and payment are required" });
+      return;
+    }
+    const payable = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(qworxSupplierPayables).where(and(
+        eq(qworxSupplierPayables.id, payableId),
+        eq(qworxSupplierPayables.supplierId, userId),
+      )).for("update");
+      if (!current) return null;
+      const remaining = Math.max(0, Number(current.amount) - Number(current.paidAmount));
+      const paidNow = Math.min(remaining, amount);
+      if (paidNow <= 0) return current;
+      const [saved] = await tx.update(qworxSupplierPayables).set({
+        paidAmount: (Number(current.paidAmount) + paidNow).toFixed(2),
+        updatedAt: new Date(),
+      }).where(eq(qworxSupplierPayables.id, current.id)).returning();
+      await tx.insert(qworxSupplierMoneyMovements).values({
+        supplierId: userId,
+        kind: "expense",
+        amount: paidNow.toFixed(2),
+        reason: `دفعة لمزوّد ${current.providerName}`,
+        referenceType: "provider_payable_payment",
+        referenceId: current.id,
+      });
+      return saved;
+    });
+    if (!payable) {
+      res.status(404).json({ error: "Supplier payable not found" });
+      return;
+    }
+    result = { payable };
+  } else if (action === "createSupplierMoneyMovement") {
+    const profile = (await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
+    const kind = data.kind === "income" || data.kind === "expense" ? data.kind : "";
+    const amount = Number(data.amount);
+    const reason = text(data.reason, 240);
+    if (
+      profile?.role !== "supplier" ||
+      !kind ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !reason
+    ) {
+      res.status(400).json({ error: "Valid cash movement details are required" });
+      return;
+    }
+    const [movement] = await db.insert(qworxSupplierMoneyMovements).values({
+      supplierId: userId,
+      kind,
+      amount: amount.toFixed(2),
+      reason,
+    }).returning();
+    result = { movement };
   } else if (action === "broadcastSupplierOffer") {
     const profile = (await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId)))[0];
     const message = text(data.message, 180);

@@ -3,9 +3,11 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { qworxWorkshops } from "./qworx";
+import { qworxSupplierProducts } from "./qworx-supplier-products";
 
 export const qworxInventoryItems = pgTable("qworx_inventory_items", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -28,17 +30,22 @@ export const qworxInventoryMovements = pgTable("qworx_inventory_movements", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const qworxSupplierOffers = pgTable("qworx_supplier_offers", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  supplierId: text("supplier_id").notNull(),
-  supplierName: text("supplier_name").notNull(),
-  materialName: text("material_name").notNull(),
-  category: text("category").notNull(),
-  unit: text("unit").notNull(),
-  unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
-  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("0"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const qworxSupplierOffers = pgTable(
+  "qworx_supplier_offers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    supplierId: text("supplier_id").notNull(),
+    productId: uuid("product_id").references(() => qworxSupplierProducts.id, { onDelete: "cascade" }),
+    supplierName: text("supplier_name").notNull(),
+    materialName: text("material_name").notNull(),
+    category: text("category").notNull(),
+    unit: text("unit").notNull(),
+    unitPrice: numeric("unit_price", { precision: 12, scale: 2 }).notNull(),
+    quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("0"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("qworx_supplier_offers_product_unique").on(table.productId)],
+);
 
 export const qworxSupplierDebts = pgTable("qworx_supplier_debts", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -54,6 +61,7 @@ export const qworxPurchaseOrders = pgTable("qworx_purchase_orders", {
   id: uuid("id").defaultRandom().primaryKey(),
   workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
   supplierId: text("supplier_id").notNull(),
+  offerId: uuid("offer_id"),
   supplierName: text("supplier_name").notNull(),
   itemId: uuid("item_id").references(() => qworxInventoryItems.id, { onDelete: "set null" }),
   materialName: text("material_name").notNull(),

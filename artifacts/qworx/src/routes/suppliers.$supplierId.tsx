@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import {
   BadgeCheck,
   Bookmark,
@@ -15,12 +15,11 @@ import {
 import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { PostCard } from "@/components/ProfessionalFeed";
-import { SupplierManagementPanel } from "@/components/SupplierManagementPanel";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { useQworxState } from "@/lib/qworx";
-import { useSupplierFavorites, useSupplierPosts } from "@/lib/supplier-local";
+import { useSupplierFavorites } from "@/lib/supplier-local";
 import {
   businessPosts,
   getBusiness,
@@ -54,13 +53,14 @@ const categoryLabels: Record<string, string> = {
 
 function SupplierProfile() {
   const { supplierId } = Route.useParams();
+  const isManagementPath = useRouterState({
+    select: (router) => router.location.pathname.endsWith("/manage"),
+  });
   const { t, dir, locale } = useI18n();
   const { profession } = useProfession();
   const { state: publicState, isLoading, isError, refetch } = useQworxState(supplierId);
   const { state: viewerState, action } = useQworxState();
-  const { posts: legacyPosts, setPosts: setLegacyPosts } = useSupplierPosts(supplierId);
   const { isFavorite, toggleFavorite, ready: favoritesReady, isSaving } = useSupplierFavorites();
-  const [managementOpen, setManagementOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"posts" | "store">("store");
   const [activeCategory, setActiveCategory] = useState("");
   const [notice, setNotice] = useState("");
@@ -104,6 +104,7 @@ function SupplierProfile() {
       priceHidden: product.priceHidden,
       description: product.description,
       details: product.details,
+      quantity: Number(product.quantity),
     }));
   const products = apiProducts.length ? apiProducts : (demo?.materials ?? []);
   const offers = (publicState?.supplierOffers ?? []).filter(
@@ -120,6 +121,8 @@ function SupplierProfile() {
   const visibleProducts = activeCategory
     ? products.filter((product) => product.category === activeCategory)
     : products;
+
+  if (isManagementPath) return <Outlet />;
 
   const placeOrder = async (offerId: string, quantity: number, itemName: string) => {
     try {
@@ -276,7 +279,11 @@ function SupplierProfile() {
               <span data-testid="text-supplier-payment-terms">
                 الدفع:{" "}
                 {paymentTerms.length
-                  ? paymentTerms.map((term) => (term === "cash" ? "نقداً" : "بالآجل")).join("، ")
+                  ? paymentTerms
+                      .map((term) =>
+                        term === "cash" ? "نقداً" : term === "credit" ? "بالآجل" : "عربون",
+                      )
+                      .join("، ")
                   : "تواصل للاستفسار"}
               </span>
               <span
@@ -333,15 +340,15 @@ function SupplierProfile() {
               ) : null}
             </div>
             {ownProfile ? (
-              <button
-                type="button"
-                onClick={() => setManagementOpen(true)}
+              <Link
+                to="/suppliers/$supplierId/manage"
+                params={{ supplierId }}
                 data-testid="button-manage-supplier-catalog"
                 className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface py-3 text-xs font-extrabold"
               >
                 <Pencil className="size-3.5" />
                 {t("supplier.manageCatalog")}
-              </button>
+              </Link>
             ) : null}
           </div>
         </header>
@@ -519,16 +526,6 @@ function SupplierProfile() {
         )}
       </main>
 
-      {managementOpen && ownProfile ? (
-        <SupplierManagementPanel
-          business={{ id: supplierId }}
-          products={products}
-          posts={legacyPosts}
-          cloudPosts={sharedPosts}
-          onPostsChange={setLegacyPosts}
-          onClose={() => setManagementOpen(false)}
-        />
-      ) : null}
       <QworxBottomNav active="profile" />
     </div>
   );

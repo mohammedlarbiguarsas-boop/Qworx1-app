@@ -45,6 +45,7 @@ import { Route as SuppliersFavoritesRouteImport } from './routes/suppliers.favor
 import { Route as ArtisanOpportunitiesIndexRouteImport } from './routes/artisan.opportunities.index'
 import { Route as ArtisanOpportunitiesOpportunityIdRouteImport } from './routes/artisan.opportunities.$opportunityId'
 import { Route as ArtisanWorkersWorkerIdRouteImport } from './routes/artisan.workers.$workerId'
+import { Route as SuppliersSupplierIdManageRouteImport } from './routes/suppliers.$supplierId.manage'
 import { Route as ArtisanOpportunitiesOpportunityIdIndexRouteImport } from './routes/artisan.opportunities.$opportunityId.index'
 import { Route as ArtisanOpportunitiesOpportunityIdApplyRouteImport } from './routes/artisan.opportunities.$opportunityId.apply'
 
@@ -230,6 +231,12 @@ const ArtisanWorkersWorkerIdRoute = ArtisanWorkersWorkerIdRouteImport.update({
   path: '/workers/$workerId',
   getParentRoute: () => ArtisanRoute,
 } as any)
+const SuppliersSupplierIdManageRoute =
+  SuppliersSupplierIdManageRouteImport.update({
+    id: '/manage',
+    path: '/manage',
+    getParentRoute: () => SuppliersSupplierIdRoute,
+  } as any)
 const ArtisanOpportunitiesOpportunityIdIndexRoute =
   ArtisanOpportunitiesOpportunityIdIndexRouteImport.update({
     id: '/',
@@ -273,12 +280,13 @@ export interface FileRoutesByFullPath {
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
-  '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
+  '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/artisan/': typeof ArtisanIndexRoute
   '/management/': typeof ManagementIndexRoute
   '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRouteWithChildren
   '/artisan/workers/$workerId': typeof ArtisanWorkersWorkerIdRoute
+  '/suppliers/$supplierId/manage': typeof SuppliersSupplierIdManageRoute
   '/artisan/opportunities/': typeof ArtisanOpportunitiesIndexRoute
   '/artisan/opportunities/$opportunityId/apply': typeof ArtisanOpportunitiesOpportunityIdApplyRoute
   '/artisan/opportunities/$opportunityId/': typeof ArtisanOpportunitiesOpportunityIdIndexRoute
@@ -310,11 +318,12 @@ export interface FileRoutesByTo {
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
-  '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
+  '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/artisan': typeof ArtisanIndexRoute
   '/management': typeof ManagementIndexRoute
   '/artisan/workers/$workerId': typeof ArtisanWorkersWorkerIdRoute
+  '/suppliers/$supplierId/manage': typeof SuppliersSupplierIdManageRoute
   '/artisan/opportunities': typeof ArtisanOpportunitiesIndexRoute
   '/artisan/opportunities/$opportunityId/apply': typeof ArtisanOpportunitiesOpportunityIdApplyRoute
   '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdIndexRoute
@@ -350,12 +359,13 @@ export interface FileRoutesById {
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
-  '/suppliers/$supplierId': typeof SuppliersSupplierIdRoute
+  '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/artisan/': typeof ArtisanIndexRoute
   '/management/': typeof ManagementIndexRoute
   '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRouteWithChildren
   '/artisan/workers/$workerId': typeof ArtisanWorkersWorkerIdRoute
+  '/suppliers/$supplierId/manage': typeof SuppliersSupplierIdManageRoute
   '/artisan/opportunities/': typeof ArtisanOpportunitiesIndexRoute
   '/artisan/opportunities/$opportunityId/apply': typeof ArtisanOpportunitiesOpportunityIdApplyRoute
   '/artisan/opportunities/$opportunityId/': typeof ArtisanOpportunitiesOpportunityIdIndexRoute
@@ -398,6 +408,7 @@ export interface FileRouteTypes {
     | '/management/'
     | '/artisan/opportunities/$opportunityId'
     | '/artisan/workers/$workerId'
+    | '/suppliers/$supplierId/manage'
     | '/artisan/opportunities/'
     | '/artisan/opportunities/$opportunityId/apply'
     | '/artisan/opportunities/$opportunityId/'
@@ -434,6 +445,7 @@ export interface FileRouteTypes {
     | '/artisan'
     | '/management'
     | '/artisan/workers/$workerId'
+    | '/suppliers/$supplierId/manage'
     | '/artisan/opportunities'
     | '/artisan/opportunities/$opportunityId/apply'
     | '/artisan/opportunities/$opportunityId'
@@ -474,6 +486,7 @@ export interface FileRouteTypes {
     | '/management/'
     | '/artisan/opportunities/$opportunityId'
     | '/artisan/workers/$workerId'
+    | '/suppliers/$supplierId/manage'
     | '/artisan/opportunities/'
     | '/artisan/opportunities/$opportunityId/apply'
     | '/artisan/opportunities/$opportunityId/'
@@ -496,7 +509,7 @@ export interface RootRouteChildren {
   PostCommentsPostIdRoute: typeof PostCommentsPostIdRoute
   PostsPostIdRoute: typeof PostsPostIdRoute
   ProfilesProfileIdRoute: typeof ProfilesProfileIdRoute
-  SuppliersSupplierIdRoute: typeof SuppliersSupplierIdRoute
+  SuppliersSupplierIdRoute: typeof SuppliersSupplierIdRouteWithChildren
   SuppliersFavoritesRoute: typeof SuppliersFavoritesRoute
 }
 
@@ -754,6 +767,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ArtisanWorkersWorkerIdRouteImport
       parentRoute: typeof ArtisanRoute
     }
+    '/suppliers/$supplierId/manage': {
+      id: '/suppliers/$supplierId/manage'
+      path: '/manage'
+      fullPath: '/suppliers/$supplierId/manage'
+      preLoaderRoute: typeof SuppliersSupplierIdManageRouteImport
+      parentRoute: typeof SuppliersSupplierIdRoute
+    }
     '/artisan/opportunities/$opportunityId/': {
       id: '/artisan/opportunities/$opportunityId/'
       path: '/'
@@ -854,6 +874,17 @@ const ManagementRouteWithChildren = ManagementRoute._addFileChildren(
   ManagementRouteChildren,
 )
 
+interface SuppliersSupplierIdRouteChildren {
+  SuppliersSupplierIdManageRoute: typeof SuppliersSupplierIdManageRoute
+}
+
+const SuppliersSupplierIdRouteChildren: SuppliersSupplierIdRouteChildren = {
+  SuppliersSupplierIdManageRoute: SuppliersSupplierIdManageRoute,
+}
+
+const SuppliersSupplierIdRouteWithChildren =
+  SuppliersSupplierIdRoute._addFileChildren(SuppliersSupplierIdRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ArtisanRoute: ArtisanRouteWithChildren,
@@ -871,7 +902,7 @@ const rootRouteChildren: RootRouteChildren = {
   PostCommentsPostIdRoute: PostCommentsPostIdRoute,
   PostsPostIdRoute: PostsPostIdRoute,
   ProfilesProfileIdRoute: ProfilesProfileIdRoute,
-  SuppliersSupplierIdRoute: SuppliersSupplierIdRoute,
+  SuppliersSupplierIdRoute: SuppliersSupplierIdRouteWithChildren,
   SuppliersFavoritesRoute: SuppliersFavoritesRoute,
 }
 export const routeTree = rootRouteImport

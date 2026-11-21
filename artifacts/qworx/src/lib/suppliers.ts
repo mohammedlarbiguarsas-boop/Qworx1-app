@@ -34,6 +34,7 @@ export type Material = {
   price?: number;
   priceUnit?: string;
   priceHidden?: boolean;
+  quantity?: number;
   description?: string;
   details?: string;
 };

@@ -1,6 +1,7 @@
-import { Megaphone, Minus, Pencil, Plus, Send, Truck, Wallet, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, BookOpen, ChevronLeft, FileText, Megaphone, Minus, PackageOpen, Pencil, Plus, Send, Truck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
+import { Link } from "@tanstack/react-router";
 
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -31,6 +32,7 @@ type ProductDraft = {
   priceUnit: string;
   priceHidden: boolean;
   availability: Availability;
+  quantity: string;
 };
 
 type PostDraft = {
@@ -90,18 +92,16 @@ export function SupplierManagementPanel({
   posts,
   cloudPosts,
   onPostsChange,
-  onClose,
 }: {
   business: Pick<BusinessProfile, "id">;
   products: Material[];
   posts: SupplierPost[];
   cloudPosts: NonNullable<QworxState["posts"]>;
   onPostsChange: (posts: SupplierPost[]) => void;
-  onClose: () => void;
 }) {
   const { t, dir } = useI18n();
   const { action } = useQworxState();
-  const [tab, setTab] = useState<"products" | "posts" | "orders" | "ledger">("products");
+  const [tab, setTab] = useState<"products" | "posts" | "orders" | "ledger" | "invoices" | "payables" | "cash">("products");
   const [productFormOpen, setProductFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productImage, setProductImage] = useState<string | null>(null);
@@ -112,11 +112,17 @@ export function SupplierManagementPanel({
   const [mediaError, setMediaError] = useState("");
   const [storageError, setStorageError] = useState("");
   const [notice, setNotice] = useState("");
-  const { state: cloudState, action: cloudAction } = useQworxState();
+  const { state: cloudState, action: cloudAction, isLoading, isError, refetch } = useQworxState();
   const requestUploadUrl = useRequestUploadUrl();
   const supplierOrders = cloudState?.supplierOrders ?? [];
-  const supplierOffers = cloudState?.supplierOffers ?? [];
+  const supplierOffers = (cloudState?.supplierOffers ?? []).filter(
+    (offer) => offer.supplierId === business.id,
+  );
   const supplierDebts = cloudState?.supplierDebts ?? [];
+  const supplierInvoices = cloudState?.supplierInvoices ?? [];
+  const supplierPayables = cloudState?.supplierPayables ?? [];
+  const supplierMoneyMovements = cloudState?.supplierMoneyMovements ?? [];
+  const financeSummary = cloudState?.supplierFinanceSummary;
   const workshops = cloudState?.workshopDirectory ?? [];
   const supplierPosts = cloudPosts.filter(
     (post) => post.workerId === business.id && post.authorRole === "supplier",
@@ -125,6 +131,18 @@ export function SupplierManagementPanel({
   const [debtAmount, setDebtAmount] = useState("");
   const [debtNote, setDebtNote] = useState("");
   const [broadcastText, setBroadcastText] = useState("وصلت بضاعة جديدة — تفقدوا عروضنا الحصرية.");
+  const [invoiceCustomer, setInvoiceCustomer] = useState("");
+  const [invoiceDescription, setInvoiceDescription] = useState("");
+  const [invoiceAmount, setInvoiceAmount] = useState("");
+  const [invoiceDueDate, setInvoiceDueDate] = useState("");
+  const [payableProvider, setPayableProvider] = useState("");
+  const [payableNote, setPayableNote] = useState("");
+  const [payableAmount, setPayableAmount] = useState("");
+  const [payableDueDate, setPayableDueDate] = useState("");
+  const [movementKind, setMovementKind] = useState<"income" | "expense">("income");
+  const [movementAmount, setMovementAmount] = useState("");
+  const [movementReason, setMovementReason] = useState("");
+  const [settlementAmount, setSettlementAmount] = useState<Record<string, string>>({});
 
   const productForm = useForm<ProductDraft>({
     defaultValues: {
@@ -136,6 +154,7 @@ export function SupplierManagementPanel({
       priceUnit: "",
       priceHidden: false,
       availability: "inStock",
+      quantity: "0",
     },
   });
   const postForm = useForm<PostDraft>({ defaultValues: { text: "", productId: "" } });
@@ -256,10 +275,11 @@ export function SupplierManagementPanel({
                   mediaUrl,
                   description: product.description ?? "",
                   details: product.details ?? "",
-                  unitPrice: product.price ?? null,
+                  ...(typeof product.price === "number" ? { unitPrice: product.price } : {}),
                   priceUnit: product.priceUnit ?? "",
                   priceHidden: product.priceHidden ?? false,
                   availability: product.availability,
+                  quantity: product.quantity,
                 },
               },
             });
@@ -288,10 +308,12 @@ export function SupplierManagementPanel({
         data: {
           action: "publishSupplierOffer",
           data: {
+            productId: product.id,
             materialName: materialName(product, t as (key: never) => string),
             category: offerCategory(materialCategory(product, t as (key: never) => string)),
             unit: offerUnit(product.priceUnit ?? ""),
             unitPrice: product.price,
+            quantity: product.quantity ?? 0,
           },
         },
       });
@@ -326,6 +348,7 @@ export function SupplierManagementPanel({
       priceUnit: "",
       priceHidden: false,
       availability: "inStock",
+      quantity: "0",
     });
     setProductFormOpen(true);
   };
@@ -345,6 +368,7 @@ export function SupplierManagementPanel({
       priceUnit: product.priceUnit ?? "",
       priceHidden: product.priceHidden ?? false,
       availability: product.availability,
+      quantity: String(product.quantity ?? 0),
     });
     setProductFormOpen(true);
   };
@@ -401,43 +425,13 @@ export function SupplierManagementPanel({
             priceUnit: values.priceUnit.trim(),
             priceHidden: values.priceHidden,
             availability: values.availability,
+            quantity: Number(values.quantity),
           },
         },
       });
     } catch {
       setStorageError("تعذر حفظ تفاصيل المنتج في السحابة.");
       return;
-    }
-    const existingOffer = supplierOffers.find((offer) => offer.materialName === values.name.trim());
-    if (price !== undefined) {
-      try {
-        if (existingOffer) {
-          await cloudAction.mutateAsync({
-            data: {
-              action: "adjustSupplierOffer",
-              data: {
-                offerId: existingOffer.id,
-                unitPrice: price,
-              },
-            },
-          });
-        } else {
-          await cloudAction.mutateAsync({
-            data: {
-              action: "publishSupplierOffer",
-              data: {
-                materialName: values.name.trim(),
-                category: offerCategory(values.category.trim()),
-                unit: offerUnit(values.priceUnit.trim()),
-                unitPrice: price,
-              },
-            },
-          });
-        }
-      } catch {
-        setStorageError("تعذر مزامنة السعر مع السوق السحابي.");
-        return;
-      }
     }
     setNotice(t(editingId ? "supplier.productUpdated" : "supplier.productSaved"));
     resetProductForm();
@@ -514,6 +508,108 @@ export function SupplierManagementPanel({
     }
   };
 
+  const saveInvoice = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await cloudAction.mutateAsync({
+        data: {
+          action: "createSupplierInvoice",
+          data: {
+            customerName: invoiceCustomer.trim(),
+            description: invoiceDescription.trim(),
+            totalAmount: Number(invoiceAmount),
+            dueDate: invoiceDueDate || null,
+          },
+        },
+      });
+      setInvoiceCustomer("");
+      setInvoiceDescription("");
+      setInvoiceAmount("");
+      setInvoiceDueDate("");
+      setNotice("تم إنشاء الفاتورة.");
+      setStorageError("");
+    } catch {
+      setStorageError("تعذر إنشاء الفاتورة. تحقق من البيانات ثم أعد المحاولة.");
+    }
+  };
+
+  const payInvoice = async (invoiceId: string) => {
+    const amount = Number(settlementAmount[invoiceId]);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    try {
+      await cloudAction.mutateAsync({
+        data: { action: "recordSupplierInvoicePayment", data: { invoiceId, amount } },
+      });
+      setSettlementAmount((value) => ({ ...value, [invoiceId]: "" }));
+      setNotice("تم تسجيل دفعة الفاتورة.");
+      setStorageError("");
+    } catch {
+      setStorageError("تعذر تسجيل دفعة الفاتورة.");
+    }
+  };
+
+  const savePayable = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await cloudAction.mutateAsync({
+        data: {
+          action: "createSupplierPayable",
+          data: {
+            providerName: payableProvider.trim(),
+            amount: Number(payableAmount),
+            note: payableNote.trim(),
+            dueDate: payableDueDate || null,
+          },
+        },
+      });
+      setPayableProvider("");
+      setPayableNote("");
+      setPayableAmount("");
+      setPayableDueDate("");
+      setNotice("تم تسجيل المستحق.");
+      setStorageError("");
+    } catch {
+      setStorageError("تعذر تسجيل المستحق.");
+    }
+  };
+
+  const settlePayable = async (payableId: string) => {
+    const amount = Number(settlementAmount[payableId]);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    try {
+      await cloudAction.mutateAsync({
+        data: { action: "settleSupplierPayable", data: { payableId, amount } },
+      });
+      setSettlementAmount((value) => ({ ...value, [payableId]: "" }));
+      setNotice("تم تسجيل سداد المستحق.");
+      setStorageError("");
+    } catch {
+      setStorageError("تعذر تسجيل السداد.");
+    }
+  };
+
+  const saveMovement = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await cloudAction.mutateAsync({
+        data: {
+          action: "createSupplierMoneyMovement",
+          data: {
+            kind: movementKind,
+            amount: Number(movementAmount),
+            reason: movementReason.trim(),
+          },
+        },
+      });
+      setMovementAmount("");
+      setMovementReason("");
+      setNotice("تم تسجيل حركة النقد.");
+      setStorageError("");
+    } catch {
+      setStorageError("تعذر تسجيل حركة النقد.");
+    }
+  };
+
   const choosePostImages = async (files: FileList | null) => {
     setMediaError("");
     if (!files?.length) return;
@@ -577,44 +673,37 @@ export function SupplierManagementPanel({
   });
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 p-3 backdrop-blur-sm sm:items-center"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+    <main dir={dir} className="min-h-[100dvh] bg-background px-4 pb-24 pt-5">
       <section
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="supplier-management-title"
-        data-testid="dialog-supplier-management"
-        dir={dir}
-        className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-[28px] border border-border bg-card p-5 shadow-2xl"
+        data-testid="page-supplier-management"
+        className="mx-auto w-full max-w-3xl rounded-[28px] border border-border bg-card p-5 shadow-[var(--shadow-soft)] sm:p-7"
       >
         <header className="flex items-start justify-between gap-4">
           <div>
             <h2
               id="supplier-management-title"
-              className="text-[19px] font-extrabold text-foreground"
+              className="text-2xl font-extrabold text-foreground"
             >
-              {t("supplier.manageCatalog")}
+              إدارة المتجر
             </h2>
             <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
-              تفاصيل المنتجات وصورها والأسعار والمخزون محفوظة سحابياً.
+              المنتجات والطلبات والحسابات اليومية في مكان واحد.
             </p>
           </div>
-          <button
-            type="button"
-            aria-label={t("supplier.close")}
-            data-testid="button-close-supplier-management"
-            onClick={onClose}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border"
+          <Link
+            to="/suppliers/$supplierId"
+            params={{ supplierId: business.id }}
+            aria-label="العودة إلى ملف المتجر"
+            data-testid="link-back-to-supplier-profile"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-xs font-bold"
           >
-            <X className="size-4" />
-          </button>
+            <ChevronLeft className="size-4 rtl:rotate-180" />
+            ملف المتجر
+          </Link>
         </header>
 
-        <div className="mt-5 grid grid-cols-4 gap-1.5 rounded-2xl bg-surface p-1">
+        <div className="mt-5 flex gap-1.5 overflow-x-auto rounded-2xl bg-surface p-1">
           <button
             type="button"
             onClick={() => {
@@ -624,7 +713,7 @@ export function SupplierManagementPanel({
             }}
             data-testid="tab-supplier-products"
             aria-pressed={tab === "products"}
-            className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "products" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+            className={`shrink-0 rounded-xl px-3 py-2.5 text-[10px] font-bold ${tab === "products" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
           >
             {t("supplier.manageProducts")} ({products.length})
           </button>
@@ -637,7 +726,7 @@ export function SupplierManagementPanel({
             }}
             data-testid="tab-supplier-posts"
             aria-pressed={tab === "posts"}
-            className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "posts" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+            className={`shrink-0 rounded-xl px-3 py-2.5 text-[10px] font-bold ${tab === "posts" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
           >
             {t("supplier.managePosts")} ({supplierPosts.length})
           </button>
@@ -646,7 +735,7 @@ export function SupplierManagementPanel({
             onClick={() => setTab("orders")}
             aria-pressed={tab === "orders"}
             data-testid="tab-supplier-orders"
-            className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "orders" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+            className={`shrink-0 rounded-xl px-3 py-2.5 text-[10px] font-bold ${tab === "orders" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
           >
             طلبيات ({supplierOrders.length})
           </button>
@@ -655,12 +744,40 @@ export function SupplierManagementPanel({
             onClick={() => setTab("ledger")}
             aria-pressed={tab === "ledger"}
             data-testid="tab-supplier-ledger"
-            className={`rounded-xl px-2 py-2.5 text-[10px] font-bold ${tab === "ledger" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+            className={`shrink-0 rounded-xl px-3 py-2.5 text-[10px] font-bold ${tab === "ledger" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
           >
-            الديون ({supplierDebts.length})
+            مستحقات الورش
           </button>
+          {([
+            ["invoices", "الفواتير"],
+            ["payables", "مستحقات الموردين"],
+            ["cash", "حركة النقد"],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              aria-pressed={tab === id}
+              data-testid={`tab-supplier-${id}`}
+              className={`shrink-0 rounded-xl px-3 py-2.5 text-[10px] font-bold ${tab === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
+        {isLoading && !cloudState ? (
+          <div aria-label="تحميل بيانات المتجر" className="mt-4 space-y-3">
+            <div className="h-20 animate-pulse rounded-2xl bg-surface" />
+            <div className="h-32 animate-pulse rounded-2xl bg-surface" />
+          </div>
+        ) : null}
+        {isError ? (
+          <div role="alert" className="mt-4 rounded-2xl border border-border bg-surface p-4 text-sm">
+            <p className="font-bold">تعذر تحميل بيانات المتجر المالية.</p>
+            <button type="button" onClick={() => void refetch()} className="mt-3 rounded-lg bg-foreground px-3 py-2 text-xs font-bold text-background">إعادة المحاولة</button>
+          </div>
+        ) : null}
         {notice ? (
           <p
             role="status"
@@ -771,6 +888,13 @@ export function SupplierManagementPanel({
                       </button>
                     </div>
                   ))}
+                  {!products.length ? (
+                    <div className="rounded-2xl border border-dashed border-border bg-surface px-5 py-7 text-center">
+                      <PackageOpen className="mx-auto size-6 text-muted-foreground" />
+                      <p className="mt-2 text-sm font-bold">متجرك جاهز لإضافة أول منتج</p>
+                      <p className="mt-1 text-xs text-muted-foreground">أضف صورة وسعراً وكمية ليظهر المنتج للورش.</p>
+                    </div>
+                  ) : null}
                 </div>
                 <h3 className="mb-2 mt-5 text-[12px] font-extrabold">المخزون والأسعار السحابية</h3>
                 {supplierOffers.length ? (
@@ -784,7 +908,7 @@ export function SupplierManagementPanel({
                             {offer.unit}
                           </p>
                         </div>
-                        <span className="text-[11px] font-bold">المتاح: {offer.quantity}</span>
+                      <span className="text-[11px] font-bold">المتاح: {offer.quantity}</span>
                       </div>
                       <div className="mt-2 flex gap-2">
                         <button
@@ -840,13 +964,17 @@ export function SupplierManagementPanel({
                   </label>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     {t("supplier.productImage")}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      data-testid="input-supplier-product-image"
-                      onChange={(event) => void chooseProductImage(event.currentTarget.files?.[0])}
-                      className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]"
-                    />
+                    <span className="relative flex min-h-11 items-center rounded-xl border border-border bg-surface px-3 text-xs font-semibold">
+                      {productImage ? "تم اختيار الصورة" : "اختر صورة المنتج"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        aria-label="اختر صورة المنتج"
+                        data-testid="input-supplier-product-image"
+                        onChange={(event) => void chooseProductImage(event.currentTarget.files?.[0])}
+                        className="absolute inset-0 cursor-pointer opacity-0"
+                      />
+                    </span>
                   </label>
                   {productImage ? (
                     <img
@@ -896,6 +1024,17 @@ export function SupplierManagementPanel({
                       />
                     </label>
                   </div>
+                  <label className="grid gap-1.5 text-[11px] font-bold">
+                    كمية المنتج في المخزن
+                    <Input
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="numeric"
+                      data-testid="input-supplier-product-quantity"
+                      {...productForm.register("quantity", { required: true, min: 0 })}
+                    />
+                  </label>
                   <label className="flex items-center gap-2 text-[11px] font-semibold text-secondary-foreground">
                     <input
                       type="checkbox"
@@ -989,13 +1128,17 @@ export function SupplierManagementPanel({
                 </label>
                 <label className="grid gap-1.5 text-[11px] font-bold">
                   {t("supplier.postImages")}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    data-testid="input-supplier-post-images"
-                    onChange={(event) => void choosePostImages(event.currentTarget.files)}
-                    className="block w-full rounded-xl border border-border bg-background p-2 text-[11px]"
-                  />
+                    <span className="relative flex min-h-11 items-center rounded-xl border border-border bg-surface px-3 text-xs font-semibold">
+                      {postImages.length ? "تم اختيار صورة المنشور" : "اختر صورة للمنشور"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        aria-label="اختر صورة للمنشور"
+                        data-testid="input-supplier-post-images"
+                        onChange={(event) => void choosePostImages(event.currentTarget.files)}
+                        className="absolute inset-0 cursor-pointer opacity-0"
+                      />
+                    </span>
                 </label>
                 {postImages.length ? (
                   <div className="grid grid-cols-3 gap-2">
@@ -1050,8 +1193,10 @@ export function SupplierManagementPanel({
                       {order.materialName} · {order.quantity}
                     </strong>
                     <span className="text-[10px]">
-                      {order.status === "pending"
-                        ? "بانتظار التأكيد"
+                      {order.status === "preparing"
+                        ? "قيد التحضير"
+                        : order.status === "pending"
+                          ? "قيد التحضير"
                         : order.status === "confirmed"
                           ? "تم التأكيد"
                           : order.status === "delivered"
@@ -1063,27 +1208,7 @@ export function SupplierManagementPanel({
                     {order.workshopName} ·{" "}
                     {new Intl.NumberFormat("fr-DZ").format(Number(order.totalPrice))} دج
                   </p>
-                  {order.status === "pending" && (
-                    <button
-                      type="button"
-                      disabled={cloudAction.isPending}
-                      onClick={() =>
-                        void cloudAction
-                          .mutateAsync({
-                            data: {
-                              action: "updatePurchaseOrderStatus",
-                              data: { orderId: order.id, status: "confirmed" },
-                            },
-                          })
-                          .then(() => setNotice("تم تأكيد الطلبية."))
-                          .catch(() => setStorageError("تعذر تأكيد الطلبية."))
-                      }
-                      className="mt-2 rounded-lg bg-foreground px-3 py-2 text-[10px] font-bold text-background"
-                    >
-                      تأكيد الطلبية
-                    </button>
-                  )}
-                  {order.status === "confirmed" && (
+                  {(order.status === "preparing" || order.status === "pending" || order.status === "confirmed") && (
                     <button
                       type="button"
                       disabled={cloudAction.isPending}
@@ -1095,13 +1220,13 @@ export function SupplierManagementPanel({
                               data: { orderId: order.id, status: "delivered" },
                             },
                           })
-                          .then(() => setNotice("تم التوصيل وتحديث المخزونين."))
-                          .catch(() => setStorageError("تعذر تحديث حالة التوصيل."))
+                          .then(() => setNotice("تم تسجيل الطلبية كمُسلّمة."))
+                          .catch(() => setStorageError("تعذر تحديث حالة الطلبية."))
                       }
                       className="mt-2 inline-flex items-center gap-1 rounded-lg bg-foreground px-3 py-2 text-[10px] font-bold text-background"
                     >
                       <Truck className="size-3" />
-                      تسجيل التوصيل
+                      تسجيل التسليم
                     </button>
                   )}
                 </article>
@@ -1112,14 +1237,14 @@ export function SupplierManagementPanel({
               </p>
             )}
           </div>
-        ) : (
+        ) : tab === "ledger" ? (
           <div className="mt-4 space-y-3">
             <form
               onSubmit={(event) => void addDebt(event)}
               className="space-y-2 rounded-2xl border border-border p-3"
             >
               <div className="flex items-center gap-2 text-[12px] font-extrabold">
-                <Wallet className="size-4" />
+                <BookOpen className="size-4" />
                 تسجيل دين ورشة
               </div>
               <select
@@ -1198,8 +1323,90 @@ export function SupplierManagementPanel({
               </p>
             )}
           </div>
+        ) : tab === "invoices" ? (
+          <div className="mt-4 space-y-4">
+            <section className="grid grid-cols-2 gap-2">
+              <div className="rounded-2xl bg-surface p-4">
+                <p className="text-[10px] text-muted-foreground">إجمالي الدخل</p>
+                <p className="mt-1 text-lg font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.totalIncome ?? 0))} دج</p>
+              </div>
+              <div className="rounded-2xl bg-surface p-4">
+                <p className="text-[10px] text-muted-foreground">إجمالي المصروفات</p>
+                <p className="mt-1 text-lg font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.totalExpenses ?? 0))} دج</p>
+              </div>
+            </section>
+            <form onSubmit={(event) => void saveInvoice(event)} className="space-y-2 rounded-2xl border border-border p-4">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold"><FileText className="size-4" />فاتورة جديدة</h3>
+              <Input value={invoiceCustomer} onChange={(event) => setInvoiceCustomer(event.target.value)} placeholder="اسم الورشة أو العميل" maxLength={100} required data-testid="input-supplier-invoice-customer" />
+              <Input value={invoiceDescription} onChange={(event) => setInvoiceDescription(event.target.value)} placeholder="وصف الفاتورة" maxLength={200} required data-testid="input-supplier-invoice-description" />
+              <div className="grid grid-cols-2 gap-2">
+                <Input type="number" min="1" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="الإجمالي بالدينار" required data-testid="input-supplier-invoice-amount" />
+                <Input type="date" value={invoiceDueDate} onChange={(event) => setInvoiceDueDate(event.target.value)} aria-label="تاريخ استحقاق الفاتورة" data-testid="input-supplier-invoice-due-date" />
+              </div>
+              <button type="submit" disabled={cloudAction.isPending} data-testid="button-create-supplier-invoice" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">إنشاء الفاتورة</button>
+            </form>
+            <div className="space-y-2">
+              {supplierInvoices.length ? supplierInvoices.map((invoice) => {
+                const remaining = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
+                return <article key={invoice.id} className="rounded-2xl border border-border p-4" data-testid={`card-supplier-invoice-${invoice.id}`}>
+                  <div className="flex justify-between gap-3">
+                    <div><p className="text-sm font-extrabold">فاتورة {invoice.invoiceNumber || invoice.id.slice(0, 8)}</p><p className="mt-1 text-xs text-muted-foreground">{invoice.customerName} · {invoice.description}</p></div>
+                    <span className="shrink-0 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(invoice.totalAmount))} دج</span>
+                  </div>
+                  <p className="mt-2 text-[11px] text-muted-foreground">مدفوع {new Intl.NumberFormat("ar-DZ").format(Number(invoice.paidAmount))} دج · متبقٍ {new Intl.NumberFormat("ar-DZ").format(remaining)} دج{invoice.dueDate ? ` · الاستحقاق ${invoice.dueDate}` : ""}</p>
+                  {remaining > 0 ? <div className="mt-3 flex gap-2">
+                    <Input type="number" min="1" max={remaining} value={settlementAmount[invoice.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [invoice.id]: event.target.value }))} placeholder="مبلغ الدفعة" aria-label={`مبلغ دفعة الفاتورة ${invoice.invoiceNumber || invoice.id.slice(0, 8)}`} data-testid={`input-invoice-payment-${invoice.id}`} />
+                    <button type="button" disabled={cloudAction.isPending} onClick={() => void payInvoice(invoice.id)} data-testid={`button-record-invoice-payment-${invoice.id}`} className="shrink-0 rounded-xl bg-surface px-4 text-xs font-bold">تسجيل دفعة</button>
+                  </div> : <p className="mt-2 text-xs font-bold text-primary">مسددة بالكامل</p>}
+                </article>;
+              }) : <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">لا توجد فواتير بعد. أنشئ فاتورة لتسجيل المستحقات والمدفوعات.</p>}
+            </div>
+          </div>
+        ) : tab === "payables" ? (
+          <div className="mt-4 space-y-4">
+            <form onSubmit={(event) => void savePayable(event)} className="space-y-2 rounded-2xl border border-border p-4">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold"><ArrowUpRight className="size-4" />مستحق جديد لمزوّد</h3>
+              <Input value={payableProvider} onChange={(event) => setPayableProvider(event.target.value)} placeholder="اسم المزوّد" maxLength={100} required data-testid="input-supplier-payable-provider" />
+              <Input value={payableNote} onChange={(event) => setPayableNote(event.target.value)} placeholder="سبب أو ملاحظة" maxLength={200} data-testid="input-supplier-payable-note" />
+              <div className="grid grid-cols-2 gap-2">
+                <Input type="number" min="1" value={payableAmount} onChange={(event) => setPayableAmount(event.target.value)} placeholder="المبلغ بالدينار" required data-testid="input-supplier-payable-amount" />
+                <Input type="date" value={payableDueDate} onChange={(event) => setPayableDueDate(event.target.value)} aria-label="تاريخ الاستحقاق" data-testid="input-supplier-payable-due-date" />
+              </div>
+              <button type="submit" disabled={cloudAction.isPending} data-testid="button-create-supplier-payable" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">حفظ المستحق</button>
+            </form>
+            {supplierPayables.length ? supplierPayables.map((payable) => {
+              const remaining = Math.max(0, Number(payable.amount) - Number(payable.paidAmount));
+              return <article key={payable.id} className="rounded-2xl border border-border p-4" data-testid={`card-supplier-payable-${payable.id}`}>
+                <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-extrabold">{payable.providerName}</p>{payable.note ? <p className="mt-1 text-xs text-muted-foreground">{payable.note}</p> : null}</div><strong className="text-sm">{new Intl.NumberFormat("ar-DZ").format(remaining)} دج</strong></div>
+                <p className="mt-2 text-[11px] text-muted-foreground">الأصل {new Intl.NumberFormat("ar-DZ").format(Number(payable.amount))} دج · مدفوع {new Intl.NumberFormat("ar-DZ").format(Number(payable.paidAmount))} دج{payable.dueDate ? ` · الاستحقاق ${payable.dueDate}` : ""}</p>
+                {remaining > 0 ? <div className="mt-3 flex gap-2"><Input type="number" min="1" max={remaining} value={settlementAmount[payable.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [payable.id]: event.target.value }))} placeholder="مبلغ السداد" aria-label={`مبلغ سداد ${payable.providerName}`} data-testid={`input-payable-settlement-${payable.id}`} /><button type="button" disabled={cloudAction.isPending} onClick={() => void settlePayable(payable.id)} data-testid={`button-settle-supplier-payable-${payable.id}`} className="shrink-0 rounded-xl bg-surface px-4 text-xs font-bold">تسجيل السداد</button></div> : <p className="mt-2 text-xs font-bold text-primary">مسدد بالكامل</p>}
+              </article>;
+            }) : <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">لا توجد مستحقات للمزوّدين مسجلة.</p>}
+          </div>
+        ) : (
+          <div className="mt-4 space-y-4">
+            <section className="grid grid-cols-2 gap-2">
+              <div className="rounded-2xl bg-surface p-3"><p className="text-[10px] text-muted-foreground">إجمالي الدخل</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.totalIncome ?? 0))} دج</p></div>
+              <div className="rounded-2xl bg-surface p-3"><p className="text-[10px] text-muted-foreground">إجمالي المصروفات</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.totalExpenses ?? 0))} دج</p></div>
+              <div className="col-span-2 rounded-2xl bg-foreground p-3 text-background"><p className="text-[10px] opacity-75">الرصيد الصافي</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.balance ?? 0))} دج</p></div>
+            </section>
+            <form onSubmit={(event) => void saveMovement(event)} className="space-y-2 rounded-2xl border border-border p-4">
+              <h3 className="text-sm font-extrabold">تسجيل حركة نقدية</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setMovementKind("income")} aria-pressed={movementKind === "income"} className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold ${movementKind === "income" ? "bg-foreground text-background" : "bg-surface"}`}><ArrowDownLeft className="size-4" />دخل</button>
+                <button type="button" onClick={() => setMovementKind("expense")} aria-pressed={movementKind === "expense"} className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold ${movementKind === "expense" ? "bg-foreground text-background" : "bg-surface"}`}><ArrowUpRight className="size-4" />مصروف</button>
+              </div>
+              <Input type="number" min="1" value={movementAmount} onChange={(event) => setMovementAmount(event.target.value)} placeholder="المبلغ بالدينار" required data-testid="input-supplier-movement-amount" />
+              <Input value={movementReason} onChange={(event) => setMovementReason(event.target.value)} placeholder="سبب الحركة" maxLength={200} required data-testid="input-supplier-movement-reason" />
+              <button type="submit" disabled={cloudAction.isPending} data-testid="button-create-supplier-money-movement" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">حفظ الحركة</button>
+            </form>
+            {supplierMoneyMovements.length ? supplierMoneyMovements.map((movement) => <article key={movement.id} className="flex items-center justify-between gap-3 rounded-2xl border border-border p-4" data-testid={`row-supplier-money-movement-${movement.id}`}>
+              <div className="flex items-center gap-3"><span className={`flex size-9 items-center justify-center rounded-xl ${movement.kind === "income" ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"}`}>{movement.kind === "income" ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}</span><div><p className="text-xs font-bold">{movement.reason}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(movement.createdAt).toLocaleDateString("ar-DZ")}</p></div></div>
+              <strong className={`shrink-0 text-sm ${movement.kind === "income" ? "text-primary" : "text-destructive"}`}>{movement.kind === "expense" ? "−" : "+"}{new Intl.NumberFormat("ar-DZ").format(Number(movement.amount))} دج</strong>
+            </article>) : <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">لم تسجل حركات نقدية بعد.</p>}
+          </div>
         )}
       </section>
-    </div>
+    </main>
   );
 }

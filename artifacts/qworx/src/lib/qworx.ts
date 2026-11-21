@@ -21,7 +21,7 @@ export type QworxProfile = {
   socialLinks?: Record<string, string>;
   storeName: string;
   supplierCategory: "fabric" | "foam" | "wood" | "accessories" | "general";
-  supplierPaymentTerms: Array<"cash" | "credit">;
+  supplierPaymentTerms: Array<"cash" | "credit" | "deposit">;
   supplierDeliveryAvailable: boolean;
   supplierDeliveryDetails: string;
 };
@@ -49,6 +49,7 @@ export type QworxInventoryItem = {
 export type QworxSupplierOffer = {
   id: string;
   supplierId: string;
+  productId: string | null;
   supplierName: string;
   materialName: string;
   category: string;
@@ -68,6 +69,7 @@ export type QworxSupplierProduct = {
   unitPrice: string | null;
   priceUnit: string;
   priceHidden: boolean;
+  quantity: string;
   availability: "inStock" | "limited" | "onOrder";
   createdAt: string;
   updatedAt: string;
@@ -81,6 +83,43 @@ export type QworxSupplierDebt = {
   paidAmount: string;
   note: string;
   createdAt: string;
+};
+
+export type QworxSupplierInvoice = {
+  id: string;
+  invoiceNumber: string;
+  customerName: string;
+  description: string;
+  totalAmount: string;
+  paidAmount: string;
+  dueDate: string | null;
+  createdAt: string;
+};
+
+export type QworxSupplierPayable = {
+  id: string;
+  providerName: string;
+  amount: string;
+  paidAmount: string;
+  note: string;
+  dueDate: string | null;
+  createdAt: string;
+};
+
+export type QworxSupplierMoneyMovement = {
+  id: string;
+  kind: "income" | "expense";
+  amount: string;
+  reason: string;
+  referenceType: string;
+  referenceId: string | null;
+  createdAt: string;
+};
+
+export type QworxSupplierFinanceSummary = {
+  totalIncome: string;
+  totalExpenses: string;
+  balance: string;
 };
 
 export type QworxWorkshopDebt = {
@@ -160,6 +199,7 @@ export type QworxWorkshopMaterialCost = {
 
 export type QworxPurchaseOrder = {
   id: string;
+  offerId: string | null;
   supplierName: string;
   materialName: string;
   quantity: string;
@@ -260,6 +300,10 @@ export type QworxState = {
   supplierOffers?: QworxSupplierOffer[];
   supplierProducts?: QworxSupplierProduct[];
   supplierDebts?: QworxSupplierDebt[];
+  supplierInvoices?: QworxSupplierInvoice[];
+  supplierPayables?: QworxSupplierPayable[];
+  supplierMoneyMovements?: QworxSupplierMoneyMovement[];
+  supplierFinanceSummary?: QworxSupplierFinanceSummary;
   workshopDebts?: QworxWorkshopDebt[];
   workshopSales?: QworxWorkshopSale[];
   moneyMovements?: QworxWorkshopMoneyMovement[];

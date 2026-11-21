@@ -24,7 +24,7 @@ type ProfileDraft = {
   phone: string;
   storeName: string;
   supplierCategory: "fabric" | "foam" | "wood" | "accessories" | "general";
-  supplierPaymentTerms: Array<"cash" | "credit">;
+  supplierPaymentTerms: Array<"cash" | "credit" | "deposit">;
   supplierDeliveryAvailable: boolean;
   supplierDeliveryDetails: string;
   facebook: string;
@@ -380,7 +380,7 @@ export function ProfileEditor({
                   </label>
                   <fieldset className="space-y-2">
                     <legend className="text-[11px] font-bold">شروط الدفع</legend>
-                    {(["cash", "credit"] as const).map((term) => (
+                    {(["cash", "credit", "deposit"] as const).map((term) => (
                       <label key={term} className="flex items-center gap-2 text-[11px] font-medium">
                         <input
                           type="checkbox"
@@ -389,7 +389,7 @@ export function ProfileEditor({
                           className="size-4 accent-foreground"
                           {...form.register("supplierPaymentTerms")}
                         />
-                        {term === "cash" ? "نقداً" : "بالآجل"}
+                        {term === "cash" ? "نقداً" : term === "credit" ? "بالآجل" : "عربون"}
                       </label>
                     ))}
                   </fieldset>
