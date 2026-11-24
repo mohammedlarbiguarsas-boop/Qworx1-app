@@ -7,6 +7,7 @@ import {
 } from "@workspace/api-client-react";
 import { useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useProfession } from "@/lib/profession";
 
 export type QworxProfile = {
   id: string;
@@ -462,6 +463,8 @@ export type QworxState = {
 
 export type QworxNotification = {
   id: string;
+  recipientUserId: string;
+  recipientRole: string;
   actorName: string;
   kind: string;
   title: string;
@@ -473,11 +476,12 @@ export type QworxNotification = {
 
 export function useQworxNotifications() {
   const { isLoaded, isSignedIn } = useUser();
+  const { profession } = useProfession();
   const queryClient = useQueryClient();
   const query = useGetQworxNotifications({
     query: {
-      enabled: isLoaded && !!isSignedIn,
-      queryKey: getGetQworxNotificationsQueryKey(),
+      enabled: isLoaded && !!isSignedIn && !!profession,
+      queryKey: [...getGetQworxNotificationsQueryKey(), "role", profession ?? "unknown"],
       refetchInterval: 4_000,
       refetchOnWindowFocus: true,
     },

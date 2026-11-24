@@ -148,7 +148,8 @@ export const qworxReviews = pgTable("qworx_reviews", {
 
 export const qworxNotifications = pgTable("qworx_notifications", {
   id: uuid("id").defaultRandom().primaryKey(),
-  userId: text("user_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  recipientUserId: text("user_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  recipientRole: text("recipient_role"),
   actorName: text("actor_name").notNull(),
   kind: text("kind").notNull(),
   title: text("title").notNull(),
@@ -156,4 +157,11 @@ export const qworxNotifications = pgTable("qworx_notifications", {
   href: text("href").notNull().default("/"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   readAt: timestamp("read_at", { withTimezone: true }),
-}, (table) => [uniqueIndex("qworx_notifications_id_user_idx").on(table.id, table.userId)]);
+}, (table) => [
+  uniqueIndex("qworx_notifications_id_user_idx").on(table.id, table.recipientUserId),
+  index("qworx_notifications_recipient_role_created_idx").on(
+    table.recipientUserId,
+    table.recipientRole,
+    table.createdAt,
+  ),
+]);

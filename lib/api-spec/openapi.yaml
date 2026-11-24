@@ -333,9 +333,11 @@ components:
         createdAt: { type: string, format: date-time }
     QworxNotification:
       type: object
-      required: [id, actorName, kind, title, body, href, createdAt, readAt]
+      required: [id, recipientUserId, recipientRole, actorName, kind, title, body, href, createdAt, readAt]
       properties:
         id: { type: string }
+        recipientUserId: { type: string }
+        recipientRole: { type: string }
         actorName: { type: string }
         kind: { type: string }
         title: { type: string }

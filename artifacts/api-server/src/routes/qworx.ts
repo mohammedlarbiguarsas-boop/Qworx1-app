@@ -503,7 +503,8 @@ async function createLinkedSupplierInvoice(input: {
       });
     }
     await tx.insert(qworxNotifications).values({
-      userId: workshop.ownerId,
+      recipientUserId: workshop.ownerId,
+      recipientRole: "workshopOwner",
       actorName: prepared[0]?.offer.supplierName ?? "المورد",
       kind: "supplier_invoice",
       title: "تم استلام توريد جديد",
@@ -848,9 +849,19 @@ router.get("/qworx/notifications", async (req, res): Promise<void> => {
     res.status(401).json({ error: "Sign in required" });
     return;
   }
-  await queueDebtDueNotifications(userId);
+  const [profile] = await db.select({ role: qworxProfiles.role })
+    .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+  if (!profile) {
+    res.json({ notifications: [] });
+    return;
+  }
+  const recipientRole = profile.role;
+  if (recipientRole === "workshopOwner") await queueDebtDueNotifications(userId);
   const notifications = await db.select().from(qworxNotifications)
-    .where(eq(qworxNotifications.userId, userId))
+    .where(and(
+      eq(qworxNotifications.recipientUserId, userId),
+      eq(qworxNotifications.recipientRole, recipientRole),
+    ))
     .orderBy(desc(qworxNotifications.createdAt)).limit(30);
   res.json({ notifications });
 });
@@ -981,7 +992,8 @@ async function queueDebtDueNotifications(userId: string) {
           ? `موعد خلاص ${claimedDebt.counterpartyName} اليوم`
           : `اقترب موعد خلاص ${claimedDebt.counterpartyName} في ${claimedDebt.dueDate}`;
       await tx.insert(qworxNotifications).values({
-        userId,
+        recipientUserId: userId,
+        recipientRole: "workshopOwner",
         actorName: workshop.name,
         kind: "debt_due",
         title: "تذكير بموعد خلاص",
@@ -2086,7 +2098,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         const [profile] = await tx.select({ storeName: qworxProfiles.storeName, name: qworxProfiles.name })
           .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
         await tx.insert(qworxNotifications).values({
-          userId: workshop.ownerId,
+          recipientUserId: workshop.ownerId,
+          recipientRole: "workshopOwner",
           actorName: profile?.storeName || profile?.name || "مورد",
           kind: "supplier_link",
           title: "ارتبط مورد جديد بورشتك",
@@ -2124,7 +2137,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }).returning();
     if (worker) {
       await db.insert(qworxNotifications).values({
-        userId: worker.id,
+        recipientUserId: worker.id,
+        recipientRole: "worker",
         actorName: workshop.name,
         kind: "workshop_invite",
         title: "دعوة جديدة للانضمام",
@@ -2163,14 +2177,26 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(404).json({ error: "Invite is invalid, expired, or already used" });
       return;
     }
-    await db.insert(qworxNotifications).values({
-      userId: joined.ownerId,
-      actorName: name,
-      kind: "worker_joined",
-      title: "انضم حرفي جديد",
-      body: `${name} انضم إلى ورشتك عبر رمز QR.`,
-      href: "/management/workers",
-    });
+    await db.insert(qworxNotifications).values([
+      {
+        recipientUserId: userId,
+        recipientRole: "worker",
+        actorName: joined.name,
+        kind: "worker_joined",
+        title: "تم ربط حسابك بالورشة",
+        body: `تم ربط حسابك بنجاح بورشة ${joined.name}.`,
+        href: "/artisan/connections",
+      },
+      {
+        recipientUserId: joined.ownerId,
+        recipientRole: "workshopOwner",
+        actorName: name,
+        kind: "worker_joined",
+        title: "انضم حرفي جديد",
+        body: `${name} انضم إلى فريق ورشتك عبر رمز الربط.`,
+        href: "/management/workers",
+      },
+    ]);
     result = { workshop: joined };
   } else if (action === "apply") {
     const opportunityId = text(data.opportunityId, 120);
@@ -2194,7 +2220,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         .from(qworxWorkshops).innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshops.ownerId));
       if (owners.length) {
         await db.insert(qworxNotifications).values(owners.map((owner) => ({
-          userId: owner.id,
+          recipientUserId: owner.id,
+          recipientRole: "workshopOwner",
           actorName: applicantName,
           kind: "new_application",
           title: "تقديم حرفي جديد",
@@ -2353,7 +2380,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
             .map((member) => member.workerId);
       if (recipientIds.length) {
         await tx.insert(qworxNotifications).values(recipientIds.map((recipientId) => ({
-          userId: recipientId,
+          recipientUserId: recipientId,
+          recipientRole: "worker",
           actorName: workshop.name,
           kind: "workshop_order",
           title: worker ? "طلبية مسندة إليك" : "طلبية جديدة متاحة للفريق",
@@ -2408,7 +2436,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         note: `تم إسناد الطلبية إلى ${worker.name}.`,
       });
       await tx.insert(qworxNotifications).values({
-        userId: worker.id,
+        recipientUserId: worker.id,
+        recipientRole: "worker",
         actorName: workshop.name,
         kind: "workshop_order",
         title: "طلبية مسندة إليك",
@@ -2466,7 +2495,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         note: "حجزت الطلبية للعمل في الورشة.",
       });
       await tx.insert(qworxNotifications).values({
-        userId: member.ownerId,
+        recipientUserId: member.ownerId,
+        recipientRole: "workshopOwner",
         actorName: profile.name,
         kind: "workshop_order_booked",
         title: "حجز حرفي طلبية للعمل",
@@ -2651,7 +2681,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       });
       if (isAssignedWorker) {
         await tx.insert(qworxNotifications).values({
-          userId: order.ownerId,
+          recipientUserId: order.ownerId,
+          recipientRole: "workshopOwner",
           actorName: profile.name,
           kind: "workshop_order_status",
           title: nextStatus === "completed" ? "تم إنجاز طلبية" : "بدأ تنفيذ الطلبية",
@@ -4741,7 +4772,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     await db.update(qworxNotifications)
       .set({ readAt: new Date() })
       .where(and(
-        eq(qworxNotifications.userId, userId),
+        eq(qworxNotifications.recipientUserId, userId),
+        eq(qworxNotifications.recipientRole, profile?.role ?? ""),
         isNull(qworxNotifications.readAt),
         ...(notificationId ? [eq(qworxNotifications.id, notificationId)] : []),
       ));
