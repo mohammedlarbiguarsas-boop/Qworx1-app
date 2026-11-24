@@ -66,7 +66,7 @@ function SupplierProfile() {
   const { state: publicState, isLoading, isError, refetch } = useQworxState(supplierId);
   const { state: viewerState, action } = useQworxState();
   const { isFavorite, toggleFavorite, ready: favoritesReady, isSaving } = useSupplierFavorites();
-  const [activeTab, setActiveTab] = useState<"posts" | "store">("store");
+  const [activeTab, setActiveTab] = useState<"posts" | "store" | "tools" | "relationships">("store");
   const [activeCategory, setActiveCategory] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [notice, setNotice] = useState("");
@@ -415,19 +415,19 @@ function SupplierProfile() {
         </header>
 
         <div
-          className="mt-4 grid grid-cols-2 rounded-2xl bg-surface p-1"
+          className="mt-4 flex gap-1 overflow-x-auto rounded-2xl bg-surface p-1"
           data-testid="supplier-profile-tabs"
         >
-          {(["store", "posts"] as const).map((tab) => (
+          {(["posts", "store", "tools", "relationships"] as const).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setActiveTab(tab)}
               aria-pressed={activeTab === tab}
               data-testid={`button-supplier-tab-${tab}`}
-              className={`rounded-xl px-3 py-3 text-[13px] font-bold ${activeTab === tab ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+              className={`shrink-0 rounded-xl px-3 py-3 text-[12px] font-bold ${activeTab === tab ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
             >
-              {tab === "store" ? "المتجر والمواد" : "المنشورات"}
+              {tab === "store" ? "الكتالوج" : tab === "posts" ? "المنشورات" : tab === "tools" ? "الأدوات" : "العلاقات"}
             </button>
           ))}
         </div>
@@ -636,7 +636,7 @@ function SupplierProfile() {
               </div>
             )}
           </section>
-        ) : (
+        ) : activeTab === "posts" ? (
           <section className="mt-4 space-y-3" data-testid="section-supplier-shared-posts">
             {sharedPosts.length ? (
               sharedPosts.map((post) => <ConnectedPostCard key={post.id} post={post} />)
@@ -653,6 +653,46 @@ function SupplierProfile() {
                 </p>
               </div>
             )}
+          </section>
+        ) : activeTab === "tools" ? (
+          <section className="mt-4 space-y-3" data-testid="section-supplier-tools">
+            {ownProfile ? (
+              <>
+                <Link
+                  to="/suppliers/$supplierId/manage"
+                  params={{ supplierId }}
+                  search={{ tab: "posts" }}
+                  data-testid="link-supplier-tools-publish"
+                  className="flex min-h-14 items-center gap-3 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
+                >
+                  <PackageCheck className="size-4" /> إدارة المنتجات والعروض
+                </Link>
+                <ProfileEditor />
+              </>
+            ) : (
+              <div className="rounded-2xl border border-border bg-card p-4">
+                <h2 className="text-sm font-extrabold">التوريد والتواصل</h2>
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  {deliveryDetails || (deliveryAvailable ? "التوصيل متاح. تواصل مع المورد لترتيب الطلب." : "تواصل مع المورد لمعرفة خيارات التوريد.")}
+                </p>
+                {telephone ? <a href={telephone} data-testid="link-supplier-tools-contact" className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-xs font-bold text-background"><MessageCircle className="size-4" />اتصل بالمورد</a> : null}
+              </div>
+            )}
+          </section>
+        ) : (
+          <section className="mt-4 space-y-3" data-testid="section-supplier-relationships">
+            {(publicState?.linkedSuppliers ?? []).map((item) => (
+              <article key={item.id} data-testid={`card-supplier-relationship-${item.id}`} className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
+                {item.avatarUrl ? <img src={profileImageUrl(item.avatarUrl)} alt="" className="size-10 rounded-xl object-cover" /> : <span className="flex size-10 items-center justify-center rounded-xl bg-surface"><PackageCheck className="size-4" /></span>}
+                <div><p className="text-xs font-bold">{item.name}</p><p className="mt-1 text-[10px] text-muted-foreground">{item.city || "شبكة المورد"}</p></div>
+              </article>
+            ))}
+            {!publicState?.linkedSuppliers?.length ? (
+              <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center" data-testid="empty-supplier-relationships">
+                <p className="text-sm font-bold">لا توجد علاقات ظاهرة بعد</p>
+                <p className="mt-1 text-xs text-muted-foreground">تظهر هنا علاقات التوريد المرتبطة بالحساب.</p>
+              </div>
+            ) : null}
           </section>
         )}
       </main>

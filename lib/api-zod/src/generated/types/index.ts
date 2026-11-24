@@ -8,6 +8,8 @@
 
 export * from './getQworxStateParams';
 export * from './healthStatus';
+export * from './publicWorkshopGallery';
+export * from './publicWorkshopGalleryItem';
 export * from './qworxAction';
 export * from './qworxActionAction';
 export * from './qworxActionData';

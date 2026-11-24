@@ -28,6 +28,7 @@ export const qworxProfiles = pgTable("qworx_profiles", {
   supplierPaymentTerms: jsonb("supplier_payment_terms").$type<string[]>().notNull().default([]),
   supplierDeliveryAvailable: boolean("supplier_delivery_available").notNull().default(false),
   supplierDeliveryDetails: text("supplier_delivery_details").notNull().default(""),
+  profileDetails: jsonb("profile_details").$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

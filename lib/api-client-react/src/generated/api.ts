@@ -22,6 +22,7 @@ import type {
 import type {
   GetQworxStateParams,
   HealthStatus,
+  PublicWorkshopGallery,
   QworxAction,
   QworxActionResult,
   QworxConversationInput,
@@ -363,6 +364,83 @@ export function useGetWorkshopOrderTracking<TData = Awaited<ReturnType<typeof ge
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetWorkshopOrderTrackingQueryOptions(token,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPublicWorkshopGalleryUrl = () => {
+
+
+
+
+  return `/api/qworx/public-gallery`
+}
+
+/**
+ * @summary Read public workshop and showroom work samples without signing in
+ */
+export const getPublicWorkshopGallery = async ( options?: Parameters<typeof customFetch>[1]): Promise<PublicWorkshopGallery> => {
+
+  return customFetch<PublicWorkshopGallery>(getGetPublicWorkshopGalleryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicWorkshopGalleryQueryKey = () => {
+    return [
+    `/api/qworx/public-gallery`
+    ] as const;
+    }
+
+
+export const getGetPublicWorkshopGalleryQueryOptions = <TData = Awaited<ReturnType<typeof getPublicWorkshopGallery>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicWorkshopGallery>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicWorkshopGalleryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicWorkshopGallery>>> = ({ signal }) => getPublicWorkshopGallery({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicWorkshopGallery>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPublicWorkshopGalleryQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicWorkshopGallery>>>
+export type GetPublicWorkshopGalleryQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Read public workshop and showroom work samples without signing in
+ */
+
+export function useGetPublicWorkshopGallery<TData = Awaited<ReturnType<typeof getPublicWorkshopGallery>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicWorkshopGallery>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPublicWorkshopGalleryQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

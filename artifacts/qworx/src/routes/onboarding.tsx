@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { SignInButton, SignUpButton, useAuth, useSessionList, useUser } from "@clerk/react";
 import { House } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -116,10 +116,6 @@ function OnboardingScreen() {
       }
       return;
     }
-    if (profession !== "workshopOwner" && profession !== "worker") {
-      navigate({ to: "/" });
-      return;
-    }
     setSaving(true);
     setError("");
     const name =
@@ -134,8 +130,10 @@ function OnboardingScreen() {
       if (profession === "workshopOwner") {
         await saveProfile.mutateAsync({ data: { action: "createWorkshop", data: { name } } });
         navigate({ to: "/management/models" });
-      } else {
+      } else if (profession === "worker") {
         navigate({ to: "/artisan/specialty" });
+      } else {
+        navigate({ to: "/" });
       }
     } catch {
       setError("تعذر حفظ الحساب. تحقق من الاتصال ثم حاول مجدداً.");
@@ -168,6 +166,19 @@ function OnboardingScreen() {
             </SignInButton>
           </div>
         )}
+        <section className="mt-7 rounded-2xl border border-border bg-card p-4" data-testid="section-public-customer-paths">
+          <h2 className="text-sm font-extrabold">تصفح كزبون دون إنشاء ملف مهني</h2>
+          <Link
+            to="/workshop-gallery"
+            data-testid="link-public-workshop-gallery"
+            className="mt-3 flex min-h-12 items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
+          >
+            معرض الورشات والمعارض
+          </Link>
+          <p className="mt-3 text-center text-xs leading-5 text-muted-foreground">
+            لمتابعة طلبية، افتح رابط التتبع الذي أرسلته لك الورشة؛ لا يلزم تسجيل الدخول.
+          </p>
+        </section>
         {isSignedIn && (
           <div className="mt-8">
             <ProfessionCards onSelect={selectProfession} />

@@ -95,6 +95,17 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WorkshopOrderTracking" }
         "404": { description: Tracking link not found }
+  /qworx/public-gallery:
+    get:
+      operationId: getPublicWorkshopGallery
+      tags: [qworx]
+      summary: Read public workshop and showroom work samples without signing in
+      responses:
+        "200":
+          description: Public, media-backed work samples from workshops and showrooms
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicWorkshopGallery" }
   /qworx/notifications:
     get:
       operationId: getQworxNotifications
@@ -296,6 +307,30 @@ components:
             properties:
               status: { type: string }
               createdAt: { type: string, format: date-time }
+    PublicWorkshopGallery:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PublicWorkshopGalleryItem" }
+    PublicWorkshopGalleryItem:
+      type: object
+      required: [id, authorId, authorName, authorRole, authorSpecialties, authorCity, authorAvatarUrl, caption, mediaUrl, mediaType, createdAt]
+      properties:
+        id: { type: string }
+        authorId: { type: string }
+        authorName: { type: string }
+        authorRole: { type: string }
+        authorSpecialties:
+          type: array
+          items: { type: string }
+        authorCity: { type: string }
+        authorAvatarUrl: { type: string }
+        caption: { type: string }
+        mediaUrl: { type: string }
+        mediaType: { type: string }
+        createdAt: { type: string, format: date-time }
     QworxNotification:
       type: object
       required: [id, actorName, kind, title, body, href, createdAt, readAt]

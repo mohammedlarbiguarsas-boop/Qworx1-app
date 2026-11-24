@@ -24,6 +24,16 @@ export type QworxProfile = {
   supplierPaymentTerms: Array<"cash" | "credit" | "deposit">;
   supplierDeliveryAvailable: boolean;
   supplierDeliveryDetails: string;
+  profileDetails?: QworxProfileDetails;
+};
+
+export type QworxProfileDetails = {
+  availability?: "available" | "busy" | "unavailable";
+  vehicleType?: string;
+  loadCapacity?: string;
+  regularRoutes?: string[];
+  showroomCategories?: string[];
+  experienceYears?: string;
 };
 
 export type QworxTask = {

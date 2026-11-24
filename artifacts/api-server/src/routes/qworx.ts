@@ -45,6 +45,7 @@ import {
 import {
   GetWorkshopOrderTrackingParams,
   GetWorkshopOrderTrackingResponse,
+  GetPublicWorkshopGalleryResponse,
   QworxActionBody,
   QworxActionResponse,
   GetQworxStateResponse,
@@ -80,6 +81,48 @@ const workerWorkshopOrderView = (order: WorkshopOrderRow) => ({
 });
 const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+const profileDetailsFor = (
+  role: string,
+  value: unknown,
+  current: Record<string, unknown> = {},
+): Record<string, unknown> => {
+  const supplied =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const next = { ...current };
+  if (supplied["availability"] !== undefined) {
+    const availability = supplied["availability"];
+    if (!["available", "busy", "unavailable"].includes(String(availability))) {
+      throw new Error("Invalid profile availability");
+    }
+    next["availability"] = availability;
+  }
+  if (role === "transporter") {
+    if (supplied["vehicleType"] !== undefined) next["vehicleType"] = text(supplied["vehicleType"], 80);
+    if (supplied["loadCapacity"] !== undefined) next["loadCapacity"] = text(supplied["loadCapacity"], 80);
+    if (supplied["regularRoutes"] !== undefined) {
+      if (!Array.isArray(supplied["regularRoutes"])) throw new Error("Invalid transport routes");
+      next["regularRoutes"] = supplied["regularRoutes"]
+        .filter((route): route is string => typeof route === "string")
+        .map((route) => text(route, 100))
+        .filter(Boolean)
+        .slice(0, 12);
+    }
+  }
+  if (role === "showroom" && supplied["showroomCategories"] !== undefined) {
+    if (!Array.isArray(supplied["showroomCategories"])) throw new Error("Invalid showroom categories");
+    next["showroomCategories"] = supplied["showroomCategories"]
+      .filter((category): category is string => typeof category === "string")
+      .map((category) => text(category, 60))
+      .filter(Boolean)
+      .slice(0, 12);
+  }
+  if (role === "worker" && supplied["experienceYears"] !== undefined) {
+    next["experienceYears"] = text(supplied["experienceYears"], 20);
+  }
+  return next;
+};
 const supplierOfferCategory = (value: string) => {
   const normalized = value.toLowerCase();
   if (/fabric|cloth|leather|قماش|جلد/.test(normalized)) return "fabric";
@@ -1065,6 +1108,32 @@ async function sharedPosts(viewerId: string, filters: { profileId?: string; auth
   ).limit(100);
 }
 
+router.get("/qworx/public-gallery", async (_req, res): Promise<void> => {
+  const items = await db
+    .select({
+      id: qworxPosts.id,
+      authorId: qworxPosts.workerId,
+      authorName: qworxPosts.authorName,
+      authorRole: qworxPosts.authorRole,
+      authorSpecialties: qworxPosts.authorSpecialties,
+      authorCity: qworxPosts.authorCity,
+      authorAvatarUrl: qworxPosts.authorAvatarUrl,
+      caption: qworxPosts.caption,
+      mediaUrl: qworxPosts.mediaUrl,
+      mediaType: qworxPosts.mediaType,
+      createdAt: qworxPosts.createdAt,
+    })
+    .from(qworxPosts)
+    .where(and(
+      inArray(qworxPosts.authorRole, ["workshopOwner", "sewing", "wood", "metal", "showroom"]),
+      isNotNull(qworxPosts.mediaUrl),
+      ne(qworxPosts.mediaUrl, ""),
+    ))
+    .orderBy(desc(qworxPosts.createdAt))
+    .limit(100);
+  res.json(GetPublicWorkshopGalleryResponse.parse({ items }));
+});
+
 router.get("/qworx/workshop-orders/tracking/:token", async (req, res): Promise<void> => {
   const parsed = GetWorkshopOrderTrackingParams.safeParse(req.params);
   if (!parsed.success || !/^[A-Za-z0-9_-]{43}$/.test(parsed.data.token)) {
@@ -1700,6 +1769,28 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "Social links must be valid HTTPS URLs" });
       return;
     }
+    let specialties = profile.specialties;
+    if (data.specialties !== undefined) {
+      if (
+        !Array.isArray(data.specialties) ||
+        !data.specialties.every((specialty) => typeof specialty === "string")
+      ) {
+        res.status(400).json({ error: "Valid specialties are required" });
+        return;
+      }
+      specialties = [...new Set(data.specialties.map((specialty) => text(specialty, 80)).filter(Boolean))].slice(0, 12);
+    }
+    let profileDetails = profile.profileDetails ?? {};
+    try {
+      if (data.profileDetails !== undefined) {
+        profileDetails = profileDetailsFor(profile.role, data.profileDetails, profileDetails);
+      }
+    } catch (error) {
+      res.status(400).json({
+        error: error instanceof Error ? error.message : "Invalid professional profile details",
+      });
+      return;
+    }
     const supplierCategory = profile.role === "supplier" && data.supplierCategory !== undefined
       ? text(data.supplierCategory, 40)
       : profile.supplierCategory;
@@ -1739,6 +1830,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       phone,
       avatarUrl: text(data.avatarUrl, 500),
       coverUrl: text(data.coverUrl, 500),
+      specialties,
+      profileDetails,
       socialLinks,
       ...(profile.role === "supplier" ? {
         storeName,

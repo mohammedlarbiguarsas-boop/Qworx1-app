@@ -124,6 +124,24 @@ export interface WorkshopOrderTracking {
   events: WorkshopOrderTrackingEventsItem[];
 }
 
+export interface PublicWorkshopGalleryItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  authorSpecialties: string[];
+  authorCity: string;
+  authorAvatarUrl: string;
+  caption: string;
+  mediaUrl: string;
+  mediaType: string;
+  createdAt: string;
+}
+
+export interface PublicWorkshopGallery {
+  items: PublicWorkshopGalleryItem[];
+}
+
 export interface QworxNotification {
   id: string;
   actorName: string;

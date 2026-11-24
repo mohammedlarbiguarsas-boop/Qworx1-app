@@ -75,6 +75,26 @@ export const GetWorkshopOrderTrackingResponse = zod.object({
 
 
 /**
+ * @summary Read public workshop and showroom work samples without signing in
+ */
+export const GetPublicWorkshopGalleryResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "authorRole": zod.string(),
+  "authorSpecialties": zod.array(zod.string()),
+  "authorCity": zod.string(),
+  "authorAvatarUrl": zod.string(),
+  "caption": zod.string(),
+  "mediaUrl": zod.string(),
+  "mediaType": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
  * @summary Read the signed-in user's recent notifications
  */
 export const GetQworxNotificationsResponse = zod.object({

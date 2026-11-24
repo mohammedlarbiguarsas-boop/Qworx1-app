@@ -7,7 +7,7 @@ import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/lib/i18n";
-import { useQworxState } from "@/lib/qworx";
+import { useQworxState, type QworxProfileDetails } from "@/lib/qworx";
 import {
   Dialog,
   DialogContent,
@@ -28,16 +28,35 @@ type ProfileDraft = {
   supplierPaymentTerms: Array<"cash" | "credit" | "deposit">;
   supplierDeliveryAvailable: boolean;
   supplierDeliveryDetails: string;
+  specialties: string;
+  availability: "available" | "busy" | "unavailable";
+  vehicleType: string;
+  loadCapacity: string;
+  regularRoutes: string;
+  experienceYears: string;
+  showroomCategories: string;
   facebook: string;
   instagram: string;
   tiktok: string;
   youtube: string;
   website: string;
 };
-type SavedProfile = Omit<ProfileDraft, SocialLinkKey> & {
+type SavedProfile = Omit<
+  ProfileDraft,
+  | SocialLinkKey
+  | "specialties"
+  | "availability"
+  | "vehicleType"
+  | "loadCapacity"
+  | "regularRoutes"
+  | "experienceYears"
+  | "showroomCategories"
+> & {
   avatarUrl: string;
   coverUrl: string;
   socialLinks: Record<SocialLinkKey, string>;
+  specialties: string[];
+  profileDetails: QworxProfileDetails;
 };
 type ImageKind = "avatar" | "cover";
 
@@ -49,6 +68,10 @@ const socialFields: Array<{ key: SocialLinkKey; label: string; placeholder: stri
   { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/..." },
   { key: "website", label: "الموقع الإلكتروني", placeholder: "https://example.com" },
 ];
+
+function parseProfileList(value: string) {
+  return [...new Set(value.split(/[,،\n]/).map((item) => item.trim()).filter(Boolean))];
+}
 
 export function profileImageUrl(path?: string | null) {
   if (!path) return "";
@@ -102,6 +125,13 @@ export function ProfileEditor({
     supplierPaymentTerms: profile?.supplierPaymentTerms ?? [],
     supplierDeliveryAvailable: profile?.supplierDeliveryAvailable ?? false,
     supplierDeliveryDetails: profile?.supplierDeliveryDetails ?? "",
+    specialties: profile?.specialties?.join("، ") ?? "",
+    availability: profile?.profileDetails?.availability ?? "available",
+    vehicleType: profile?.profileDetails?.vehicleType ?? "",
+    loadCapacity: profile?.profileDetails?.loadCapacity ?? "",
+    regularRoutes: profile?.profileDetails?.regularRoutes?.join("، ") ?? "",
+    experienceYears: profile?.profileDetails?.experienceYears ?? "",
+    showroomCategories: profile?.profileDetails?.showroomCategories?.join("، ") ?? "",
     facebook: profile?.socialLinks?.["facebook"] ?? "",
     instagram: profile?.socialLinks?.["instagram"] ?? "",
     tiktok: profile?.socialLinks?.["tiktok"] ?? "",
@@ -184,7 +214,23 @@ export function ProfileEditor({
       const socialLinks = Object.fromEntries(
         socialFields.map(({ key }) => [key, values[key].trim()]),
       ) as Record<SocialLinkKey, string>;
-      const next = { ...values, avatarUrl, coverUrl, socialLinks };
+      const specialties = parseProfileList(values.specialties);
+      const profileDetails = {
+        ...(profile.profileDetails ?? {}),
+        availability: values.availability,
+        ...(profile.role === "transporter"
+          ? {
+              vehicleType: values.vehicleType.trim(),
+              loadCapacity: values.loadCapacity.trim(),
+              regularRoutes: parseProfileList(values.regularRoutes),
+            }
+          : {}),
+        ...(profile.role === "worker" ? { experienceYears: values.experienceYears.trim() } : {}),
+        ...(profile.role === "showroom"
+          ? { showroomCategories: parseProfileList(values.showroomCategories) }
+          : {}),
+      };
+      const next = { ...values, specialties, profileDetails, avatarUrl, coverUrl, socialLinks };
       await action.mutateAsync({
         data: {
           action: "editProfile",
@@ -193,6 +239,8 @@ export function ProfileEditor({
             bio: next.bio,
             city: next.city,
             phone: next.phone,
+            specialties: next.specialties,
+            profileDetails: next.profileDetails,
             ...(profile.role === "supplier"
               ? {
                   storeName: next.storeName,
@@ -356,6 +404,59 @@ export function ProfileEditor({
                   />
                 </label>
               </div>
+              <section className="space-y-3 rounded-2xl border border-border bg-surface p-3" data-testid="section-professional-profile-details">
+                <h3 className="text-[12px] font-extrabold">التخصص والتوفر المهني</h3>
+                <label className="grid gap-1.5 text-[11px] font-bold">
+                  التخصصات
+                  <Input
+                    maxLength={500}
+                    placeholder="مثال: التنجيد، النجارة"
+                    data-testid="input-profile-specialties"
+                    {...form.register("specialties")}
+                  />
+                  <span className="text-[10px] font-medium text-muted-foreground">افصل بين التخصصات بفاصلة.</span>
+                </label>
+                <label className="grid gap-1.5 text-[11px] font-bold">
+                  حالة التوفر
+                  <select
+                    data-testid="select-profile-availability"
+                    className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]"
+                    {...form.register("availability")}
+                  >
+                    <option value="available">متاح للعمل</option>
+                    <option value="busy">مشغول حالياً</option>
+                    <option value="unavailable">غير متاح</option>
+                  </select>
+                </label>
+                {profile?.role === "transporter" ? (
+                  <div className="grid gap-3 sm:grid-cols-2" data-testid="section-transporter-profile-fields">
+                    <label className="grid gap-1.5 text-[11px] font-bold">
+                      نوع المركبة
+                      <Input maxLength={100} data-testid="input-profile-vehicle-type" {...form.register("vehicleType")} />
+                    </label>
+                    <label className="grid gap-1.5 text-[11px] font-bold">
+                      الحمولة
+                      <Input maxLength={100} data-testid="input-profile-load-capacity" {...form.register("loadCapacity")} />
+                    </label>
+                    <label className="grid gap-1.5 text-[11px] font-bold sm:col-span-2">
+                      المسارات المعتادة
+                      <Textarea rows={2} maxLength={500} data-testid="textarea-profile-regular-routes" {...form.register("regularRoutes")} />
+                    </label>
+                  </div>
+                ) : null}
+                {profile?.role === "worker" ? (
+                  <label className="grid gap-1.5 text-[11px] font-bold" data-testid="section-worker-profile-fields">
+                    سنوات الخبرة
+                    <Input inputMode="numeric" maxLength={20} data-testid="input-profile-experience-years" {...form.register("experienceYears")} />
+                  </label>
+                ) : null}
+                {profile?.role === "showroom" ? (
+                  <label className="grid gap-1.5 text-[11px] font-bold" data-testid="section-showroom-profile-fields">
+                    فئات المعرض
+                    <Textarea rows={2} maxLength={500} placeholder="مثال: غرف نوم، أرائك" data-testid="textarea-profile-showroom-categories" {...form.register("showroomCategories")} />
+                  </label>
+                ) : null}
+              </section>
               {profile?.role === "supplier" ? (
                 <section
                   className="space-y-3 rounded-2xl border border-border bg-surface p-3"

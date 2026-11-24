@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { ArtisanProfileScreen } from "@/components/ArtisanExperience";
+import { ProfessionalProfileSystem } from "@/components/ProfessionalProfileSystem";
 import { useProfession } from "@/lib/profession";
 
 export const Route = createFileRoute("/artisan/profile")({
@@ -21,5 +21,5 @@ function ArtisanProfileRoute() {
     if (ready && profession !== "worker") navigate({ to: profession ? "/" : "/onboarding" });
   }, [navigate, profession, ready]);
   if (!ready || profession !== "worker") return null;
-  return <ArtisanProfileScreen />;
+  return <ProfessionalProfileSystem />;
 }
