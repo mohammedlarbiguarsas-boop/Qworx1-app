@@ -87,10 +87,8 @@ function HomeScreen() {
   const navigate = useNavigate();
   const { feedFilter } = useQworxFeedFilter();
 
-  // Returning artisans can choose their account again from the existing selector.
   useEffect(() => {
     if (professionReady && !profession) navigate({ to: "/onboarding" });
-    if (professionReady && profession === "worker") navigate({ to: "/onboarding" });
   }, [professionReady, profession, navigate]);
 
   return profession === "supplier" ? (
@@ -111,7 +109,7 @@ function HomeScreen() {
           </div>
         </section>
 
-        <ProfessionalFeed hideTitle feedFilter={feedFilter} />
+        <ProfessionalFeed feedFilter={feedFilter} />
       </main>
 
       <QworxBottomNav active="home" />
@@ -121,6 +119,7 @@ function HomeScreen() {
 
 function WorkshopOwnerHome() {
   const { dir } = useI18n();
+  const { feedFilter } = useQworxFeedFilter();
   const { state, isLoading, isError, refetch } = useQworxState();
   const [copiedTrackingId, setCopiedTrackingId] = useState("");
   const [trackingCopyErrorId, setTrackingCopyErrorId] = useState("");
@@ -310,6 +309,7 @@ function WorkshopOwnerHome() {
             )}
           </div>
         </section>
+        <ProfessionalFeed feedFilter={feedFilter} />
       </main>
       <QworxBottomNav active="home" />
     </div>
@@ -322,7 +322,7 @@ function SupplierHomeFeedScreen() {
   return (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-28">
-        <ProfessionalFeed hideTitle feedFilter={feedFilter} />
+        <ProfessionalFeed feedFilter={feedFilter} />
       </main>
       <QworxBottomNav active="home" />
     </div>
