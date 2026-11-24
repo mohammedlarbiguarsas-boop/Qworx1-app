@@ -9,7 +9,7 @@ type NavPath =
   | "/"
   | "/artisan"
   | "/marketplace"
-  | "/artisan/market"
+  | "/workshop-market"
   | "/profile"
   | "/artisan/profile"
   | "/reels";
@@ -28,7 +28,7 @@ export function QworxBottomNav({
 }: {
   active: NavItem["id"];
   homeTo?: "/" | "/artisan";
-  marketplaceTo?: "/marketplace" | "/artisan/market";
+  marketplaceTo?: "/marketplace" | "/workshop-market";
   profileTo?: "/profile" | "/artisan/profile";
 }) {
   const { t } = useI18n();

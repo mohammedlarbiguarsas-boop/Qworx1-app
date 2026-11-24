@@ -21,6 +21,7 @@ import { Route as ReelsRouteImport } from './routes/reels'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SupportRouteImport } from './routes/support'
+import { Route as WorkshopMarketRouteImport } from './routes/workshop-market'
 import { Route as ArtisanIndexRouteImport } from './routes/artisan.index'
 import { Route as ArtisanConnectionsRouteImport } from './routes/artisan.connections'
 import { Route as ArtisanJoinRouteImport } from './routes/artisan.join'
@@ -107,6 +108,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const SupportRoute = SupportRouteImport.update({
   id: '/support',
   path: '/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkshopMarketRoute = WorkshopMarketRouteImport.update({
+  id: '/workshop-market',
+  path: '/workshop-market',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArtisanIndexRoute = ArtisanIndexRouteImport.update({
@@ -263,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/support': typeof SupportRoute
+  '/workshop-market': typeof WorkshopMarketRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
   '/artisan/join': typeof ArtisanJoinRoute
   '/artisan/market': typeof ArtisanMarketRoute
@@ -302,6 +309,7 @@ export interface FileRoutesByTo {
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/support': typeof SupportRoute
+  '/workshop-market': typeof WorkshopMarketRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
   '/artisan/join': typeof ArtisanJoinRoute
   '/artisan/market': typeof ArtisanMarketRoute
@@ -342,6 +350,7 @@ export interface FileRoutesById {
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/support': typeof SupportRoute
+  '/workshop-market': typeof WorkshopMarketRoute
   '/artisan/connections': typeof ArtisanConnectionsRoute
   '/artisan/join': typeof ArtisanJoinRoute
   '/artisan/market': typeof ArtisanMarketRoute
@@ -385,6 +394,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/support'
+    | '/workshop-market'
     | '/artisan/connections'
     | '/artisan/join'
     | '/artisan/market'
@@ -424,6 +434,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/support'
+    | '/workshop-market'
     | '/artisan/connections'
     | '/artisan/join'
     | '/artisan/market'
@@ -463,6 +474,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/support'
+    | '/workshop-market'
     | '/artisan/connections'
     | '/artisan/join'
     | '/artisan/market'
@@ -505,6 +517,7 @@ export interface RootRouteChildren {
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
   SupportRoute: typeof SupportRoute
+  WorkshopMarketRoute: typeof WorkshopMarketRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
   PostCommentsPostIdRoute: typeof PostCommentsPostIdRoute
   PostsPostIdRoute: typeof PostsPostIdRoute
@@ -597,6 +610,13 @@ declare module '@tanstack/react-router' {
       path: '/support'
       fullPath: '/support'
       preLoaderRoute: typeof SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workshop-market': {
+      id: '/workshop-market'
+      path: '/workshop-market'
+      fullPath: '/workshop-market'
+      preLoaderRoute: typeof WorkshopMarketRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/artisan/': {
@@ -898,6 +918,7 @@ const rootRouteChildren: RootRouteChildren = {
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
   SupportRoute: SupportRoute,
+  WorkshopMarketRoute: WorkshopMarketRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
   PostCommentsPostIdRoute: PostCommentsPostIdRoute,
   PostsPostIdRoute: PostsPostIdRoute,

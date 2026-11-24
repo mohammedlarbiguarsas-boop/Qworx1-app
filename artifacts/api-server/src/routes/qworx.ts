@@ -1950,7 +1950,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           kind: "workshop_order",
           title: worker ? "طلبية مسندة إليك" : "طلبية جديدة متاحة للفريق",
           body: `«${title}» · ${specialty}${deliveryDate ? ` · التسليم ${deliveryDate}` : ""}`,
-          href: "/artisan/market",
+          href: "/workshop-market",
         })));
       }
       return created;
@@ -1992,7 +1992,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         kind: "workshop_order",
         title: "طلبية مسندة إليك",
         body: `أسندت إليك ورشة ${workshop.name} الطلبية «${order.title}».`,
-        href: "/artisan/market",
+        href: "/workshop-market",
       });
       return { order };
     });
@@ -2146,7 +2146,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         kind: "new_work",
         title: "عمل جديد في سوق الورشة",
         body: `أضيفت القطعة «${title}» إلى سوق العمل.`,
-        href: "/artisan/market",
+        href: "/workshop-market",
       })));
     }
     result = { task };

@@ -78,7 +78,7 @@ function JoinWorkshop() {
       const workshopName = response.result?.["workshop"] as { name?: string } | undefined;
       setProfession("worker");
       setMessage(`تم الانضمام إلى ${workshopName?.name ?? "الورشة"} بنجاح.`);
-      window.setTimeout(() => navigate({ to: "/artisan/market" }), 700);
+      window.setTimeout(() => navigate({ to: "/workshop-market" }), 700);
     } catch {
       setError("تعذر الانضمام. تأكد من استخدام حساب حرفي ورمز QR صالح وغير منتهي.");
     }

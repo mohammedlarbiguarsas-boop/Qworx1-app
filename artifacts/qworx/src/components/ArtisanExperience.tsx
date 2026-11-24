@@ -108,7 +108,7 @@ export function ArtisanHeader({
 
 export function ArtisanNav({ active }: { active: "home" | "profile" | "work" | "opportunities" | "connections" | "market" }) {
   const selected = active === "home" ? "home" : active === "market" ? "marketplace" : "profile";
-  return <QworxBottomNav active={selected} homeTo="/artisan" marketplaceTo="/artisan/market" profileTo="/artisan/profile" />;
+  return <QworxBottomNav active={selected} homeTo="/artisan" marketplaceTo="/workshop-market" profileTo="/artisan/profile" />;
 }
 
 function SpecialtyPill({ specialty }: { specialty: ArtisanSpecialty }) {

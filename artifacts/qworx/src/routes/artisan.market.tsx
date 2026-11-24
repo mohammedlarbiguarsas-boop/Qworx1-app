@@ -1,13 +1,16 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Clock3, PackageCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { Clock3, PackageCheck } from "lucide-react";
+import { useState } from "react";
 
 import { ArtisanNav } from "@/components/ArtisanExperience";
 import { useI18n } from "@/lib/i18n";
-import { useProfession } from "@/lib/profession";
 import { useQworxState, type QworxTask, type QworxWorkshopOrder } from "@/lib/qworx";
 
-export const Route = createFileRoute("/artisan/market")({ component: WorkerMarket });
+export const Route = createFileRoute("/artisan/market")({ component: LegacyWorkshopMarketRedirect });
+
+function LegacyWorkshopMarketRedirect() {
+  return <Navigate to="/workshop-market" replace />;
+}
 
 function formatWorkDate(value?: string | null) {
   if (!value) return "غير محدد";
@@ -17,10 +20,8 @@ function formatWorkDate(value?: string | null) {
   }).format(new Date(`${value}T12:00:00Z`));
 }
 
-function WorkerMarket() {
+export function WorkerMarket() {
   const { dir } = useI18n();
-  const { profession, ready } = useProfession();
-  const navigate = useNavigate();
   const { state, action, isLoading } = useQworxState();
   const [warningTask, setWarningTask] = useState<QworxTask | null>(null);
   const [error, setError] = useState("");
@@ -37,12 +38,6 @@ function WorkerMarket() {
   const workshopOrders = state?.workshopOrders ?? [];
   const activeWorkCount = (id: string | null, workshopId?: string) =>
     state?.activeWorkCounts?.find((item) => item.workerId === id && (!workshopId || item.workshopId === workshopId))?.count ?? 0;
-
-  useEffect(() => {
-    if (ready && profession !== "worker") {
-      navigate({ to: profession ? "/" : "/onboarding" });
-    }
-  }, [navigate, profession, ready]);
 
   const claim = async (task: QworxTask) => {
     setError("");
@@ -82,18 +77,9 @@ function WorkerMarket() {
     }
   };
 
-  if (!ready || profession !== "worker") return null;
-
   return (
     <>
       <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">
-        <Link
-          to="/artisan"
-          data-testid="link-market-home"
-          className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"
-        >
-          <ArrowLeft className="size-4 rtl:rotate-180" /> مساحة العامل
-        </Link>
         <h1 className="mt-6 text-2xl font-extrabold text-foreground">سوق العمل</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           أعمال اليوم التي أتاحتها الورشة المرتبط بها حسابك.
