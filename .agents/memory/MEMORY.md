@@ -1,4 +1,5 @@
 - [Lovable Vite imports](lovable-vite-imports.md) — imported Lovable TanStack apps need an explicit Replit-compatible Vite host/port override outside Lovable's sandbox.
 - [Qworx cloud persistence](qworx-cloud-persistence.md) — business records stay in authenticated cloud storage; daily bookings use server-derived Algiers calendar dates.
+- [Qworx workshop orders](qworx-workshop-orders.md) — keep customer-originated workshop orders separate from QR market tasks, with member-only access and atomic booking.
 - [Qworx notifications navigation](qworx-notifications-navigation.md) — use the existing bottom-bar notifications control; do not add a second floating bell.
 - [Supplier wallet scope](supplier-wallet-rules.md) — defer wallet, top-ups, and commissions until explicitly requested; the approved fee schedule is future-phase reference only.

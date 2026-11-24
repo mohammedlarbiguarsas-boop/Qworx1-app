@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ArtisanNav } from "@/components/ArtisanExperience";
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
-import { useQworxState, type QworxTask } from "@/lib/qworx";
+import { useQworxState, type QworxTask, type QworxWorkshopOrder } from "@/lib/qworx";
 
 export const Route = createFileRoute("/artisan/market")({ component: WorkerMarket });
 
@@ -34,6 +34,9 @@ function WorkerMarket() {
   const connectedWorkshops = (state?.relations ?? []).flatMap((relation) =>
     relation.workshop ? [relation.workshop] : [],
   );
+  const workshopOrders = state?.workshopOrders ?? [];
+  const activeWorkCount = (id: string | null, workshopId?: string) =>
+    state?.activeWorkCounts?.find((item) => item.workerId === id && (!workshopId || item.workshopId === workshopId))?.count ?? 0;
 
   useEffect(() => {
     if (ready && profession !== "worker") {
@@ -57,6 +60,25 @@ function WorkerMarket() {
       await action.mutateAsync({ data: { action: "completeTask", data: { taskId } } });
     } catch {
       setError("تعذر تسجيل الإنجاز. أعد تحميل الصفحة ثم حاول مجدداً.");
+    }
+  };
+
+  const updateWorkshopOrder = async (order: QworxWorkshopOrder, status: "reserved" | "inProgress" | "completed") => {
+    setError("");
+    try {
+      if (status === "reserved") {
+        await action.mutateAsync({
+          data: { action: "bookWorkshopOrder", data: { orderId: order.id } },
+        });
+      } else {
+        await action.mutateAsync({
+          data: { action: "updateWorkshopOrderStatus", data: { orderId: order.id, status } },
+        });
+      }
+    } catch {
+      setError(status === "reserved"
+        ? "تعذر حجز الطلبية؛ ربما حجزها حرفي آخر."
+        : "تعذر تحديث حالة الطلبية. أعد تحميل الصفحة وحاول مجدداً.");
     }
   };
 
@@ -104,6 +126,67 @@ function WorkerMarket() {
           >
             {error}
           </p>
+        )}
+
+        {isWorkerAccount && connectedWorkshops.length > 0 && (
+          <section className="mt-5 space-y-3" aria-label="طلبيات الورشة">
+            <header>
+              <h2 className="text-lg font-extrabold text-foreground">طلبيات الورشة</h2>
+              <p className="mt-1 text-xs text-muted-foreground">تظهر هنا الطلبات المخصصة لفريق ورشتك فقط.</p>
+            </header>
+            {!!state?.activeWorkCounts?.length && (
+              <div className="rounded-2xl border border-border bg-card p-4">
+                <h3 className="text-xs font-bold text-muted-foreground">الطلبيات النشطة للفريق</h3>
+                <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                  {state.activeWorkCounts.map((item) => (
+                    <div key={`${item.workshopId}-${item.workerId}`} className="min-w-28 rounded-xl bg-surface px-3 py-2.5">
+                      <p className="truncate text-xs font-bold text-foreground">{item.workerName}</p>
+                      <p className="mt-1 text-[10px] text-muted-foreground">{item.count} نشطة · {item.workshopName}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {workshopOrders.length ? workshopOrders.map((order) => (
+              <article key={order.id} className="rounded-2xl border border-border bg-card p-4 shadow-sm" data-testid={`card-member-workshop-order-${order.id}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-foreground">{order.title}</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {order.source === "facebook" ? "فيسبوك" : order.source === "instagram" ? "إنستغرام" : order.source === "tiktok" ? "تيك توك" : "مباشر"}
+                      {" · "}{order.specialty}
+                    </p>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${order.status === "completed" ? "bg-emerald-50 text-emerald-800" : order.priority === "urgent" ? "bg-orange-50 text-orange-800" : "bg-surface text-secondary-foreground"}`}>
+                    {order.status === "available" ? "متاحة" : order.status === "reserved" ? "محجوزة" : order.status === "inProgress" ? "قيد التنفيذ في الورشة" : "منجزة"}
+                    {order.priority === "urgent" && order.status !== "completed" ? " · مستعجلة" : ""}
+                  </span>
+                </div>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  {order.workshopName}
+                  {order.status === "available" ? ` · لديك ${activeWorkCount(state?.profile?.id ?? null, order.workshopId)} طلبيات نشطة` : ""}
+                </p>
+                {order.notes && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-secondary-foreground">{order.notes}</p>}
+                {order.deliveryDate && <p className="mt-2 text-xs text-muted-foreground">موعد التسليم: {formatWorkDate(order.deliveryDate)}</p>}
+                {order.status === "available" ? (
+                  <button type="button" onClick={() => void updateWorkshopOrder(order, "reserved")} disabled={action.isPending}
+                    className="mt-3 w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:opacity-50">
+                    حجز للعمل في الورشة
+                  </button>
+                ) : order.workerId === state?.profile?.id && order.status === "reserved" ? (
+                  <button type="button" onClick={() => void updateWorkshopOrder(order, "inProgress")} disabled={action.isPending}
+                    className="mt-3 w-full rounded-xl border border-border py-3 text-sm font-bold disabled:opacity-50">بدء التنفيذ في الورشة</button>
+                ) : order.workerId === state?.profile?.id && order.status === "inProgress" ? (
+                  <button type="button" onClick={() => void updateWorkshopOrder(order, "completed")} disabled={action.isPending}
+                    className="mt-3 w-full rounded-xl bg-emerald-700 py-3 text-sm font-bold text-white disabled:opacity-50">تسجيل الطلبية كمنجزة</button>
+                ) : order.workerId === state?.profile?.id ? (
+                  <p className="mt-3 text-xs font-semibold text-emerald-800">أنجزت هذه الطلبية.</p>
+                ) : null}
+              </article>
+            )) : (
+              <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">لا توجد طلبيات متاحة أو مسندة إليك حالياً.</p>
+            )}
+          </section>
         )}
 
         {!isLoading && !isWorkerAccount ? (

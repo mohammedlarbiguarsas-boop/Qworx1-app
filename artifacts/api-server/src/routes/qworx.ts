@@ -1,5 +1,5 @@
 import { getAuth } from "@clerk/express";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { Router, type IRouter } from "express";
 import {
@@ -38,6 +38,7 @@ import {
   qworxWorkshopModels,
   qworxWorkshopMaterialCosts,
   qworxWorkshopSales,
+  qworxWorkshopOrders,
 } from "@workspace/db";
 import { QworxActionBody, QworxActionResponse, GetQworxStateResponse } from "@workspace/api-zod";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
@@ -1175,6 +1176,48 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   const workerTasks = profile?.role === "worker"
     ? await db.select().from(qworxTasks).where(eq(qworxTasks.workerId, userId)).orderBy(desc(qworxTasks.createdAt))
     : [];
+  const workshopOrders = profile?.role === "workshopOwner" && workshop
+    ? await db.select({
+        ...getTableColumns(qworxWorkshopOrders),
+        workshopName: qworxWorkshops.name,
+      }).from(qworxWorkshopOrders)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopOrders.workshopId))
+        .where(eq(qworxWorkshopOrders.workshopId, workshop.id))
+        .orderBy(desc(qworxWorkshopOrders.createdAt))
+    : profile?.role === "worker" && memberWorkshopIds.length
+      ? await db.select({
+          ...getTableColumns(qworxWorkshopOrders),
+          workshopName: qworxWorkshops.name,
+        }).from(qworxWorkshopOrders)
+          .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopOrders.workshopId))
+          .where(and(
+            inArray(qworxWorkshopOrders.workshopId, memberWorkshopIds),
+            or(
+              and(eq(qworxWorkshopOrders.status, "available"), eq(qworxWorkshopOrders.assignmentMode, "open")),
+              eq(qworxWorkshopOrders.workerId, userId),
+            ),
+          ))
+          .orderBy(desc(qworxWorkshopOrders.createdAt))
+      : [];
+  const activeWorkCounts = memberWorkshopIds.length || workshop
+    ? await db.select({
+        workshopId: qworxWorkshopOrders.workshopId,
+        workshopName: qworxWorkshops.name,
+        workerId: qworxWorkshopOrders.workerId,
+        workerName: qworxProfiles.name,
+        count: sql<number>`count(*)::int`,
+      }).from(qworxWorkshopOrders)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopOrders.workshopId))
+        .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshopOrders.workerId))
+        .where(and(
+          workshop
+            ? eq(qworxWorkshopOrders.workshopId, workshop.id)
+            : inArray(qworxWorkshopOrders.workshopId, memberWorkshopIds),
+          inArray(qworxWorkshopOrders.status, ["reserved", "inProgress"]),
+          isNotNull(qworxWorkshopOrders.workerId),
+        ))
+        .groupBy(qworxWorkshopOrders.workshopId, qworxWorkshops.name, qworxWorkshopOrders.workerId, qworxProfiles.name)
+    : [];
   const relations = workshop
     ? await db.select({ profile: qworxProfiles, membership: qworxMemberships })
         .from(qworxMemberships)
@@ -1398,6 +1441,8 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     relations,
     tasks: profile?.role === "workshopOwner" ? ownTasks : workerTasks,
     availableTasks,
+    workshopOrders,
+    activeWorkCounts,
     applications,
     posts,
     feedPosts,
@@ -1837,6 +1882,245 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       }
     }
     result = { application };
+  } else if (action === "createWorkshopOrder") {
+    const workshop = await workshopForOwner(userId);
+    const title = text(data.title, 140);
+    const source = text(data.source, 20) || "direct";
+    const specialty = text(data.specialty, 60);
+    const notes = text(data.notes, 500);
+    const deliveryDate = text(data.deliveryDate, 10) || null;
+    const priority = text(data.priority, 20) || "normal";
+    const assignmentMode = text(data.assignmentMode, 20) || "open";
+    const workerId = text(data.workerId, 120) || null;
+    const deliveryDateValue = deliveryDate ? new Date(`${deliveryDate}T00:00:00.000Z`) : null;
+    const validDate = !deliveryDate || (
+      /^\d{4}-\d{2}-\d{2}$/.test(deliveryDate) &&
+      deliveryDateValue !== null &&
+      !Number.isNaN(deliveryDateValue.getTime()) &&
+      deliveryDateValue.toISOString().slice(0, 10) === deliveryDate
+    );
+    if (!workshop || !title || !specialty ||
+      !["facebook", "instagram", "tiktok", "direct"].includes(source) ||
+      !["normal", "urgent"].includes(priority) ||
+      !["open", "direct"].includes(assignmentMode) ||
+      (assignmentMode === "direct" && !workerId) ||
+      (assignmentMode === "open" && workerId) ||
+      !validDate
+    ) {
+      res.status(400).json({ error: "Valid workshop order details are required" });
+      return;
+    }
+    const [worker] = workerId
+      ? await db.select({ id: qworxProfiles.id, name: qworxProfiles.name })
+          .from(qworxProfiles)
+          .innerJoin(qworxMemberships, eq(qworxMemberships.workerId, qworxProfiles.id))
+          .where(and(
+            eq(qworxMemberships.workshopId, workshop.id),
+            eq(qworxProfiles.id, workerId),
+            eq(qworxProfiles.role, "worker"),
+          ))
+      : [];
+    if (assignmentMode === "direct" && !worker) {
+      res.status(400).json({ error: "Selected worker is not linked to this workshop" });
+      return;
+    }
+    const order = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(qworxWorkshopOrders).values({
+        workshopId: workshop.id,
+        title,
+        source,
+        specialty,
+        notes,
+        deliveryDate,
+        priority,
+        assignmentMode,
+        status: assignmentMode === "direct" ? "reserved" : "available",
+        workerId: worker?.id ?? null,
+      }).returning();
+      const recipientIds = worker
+        ? [worker.id]
+        : (await tx.select({ workerId: qworxMemberships.workerId })
+            .from(qworxMemberships)
+            .where(eq(qworxMemberships.workshopId, workshop.id)))
+            .map((member) => member.workerId);
+      if (recipientIds.length) {
+        await tx.insert(qworxNotifications).values(recipientIds.map((recipientId) => ({
+          userId: recipientId,
+          actorName: workshop.name,
+          kind: "workshop_order",
+          title: worker ? "طلبية مسندة إليك" : "طلبية جديدة متاحة للفريق",
+          body: `«${title}» · ${specialty}${deliveryDate ? ` · التسليم ${deliveryDate}` : ""}`,
+          href: "/artisan/market",
+        })));
+      }
+      return created;
+    });
+    result = { order };
+  } else if (action === "assignWorkshopOrder") {
+    const orderId = text(data.orderId, 36);
+    const workerId = text(data.workerId, 120);
+    const workshop = await workshopForOwner(userId);
+    if (!workshop || !isUuid(orderId) || !workerId) {
+      res.status(400).json({ error: "Workshop, order, and worker are required" });
+      return;
+    }
+    const assignment = await db.transaction(async (tx) => {
+      const [worker] = await tx.select({ id: qworxProfiles.id, name: qworxProfiles.name })
+        .from(qworxProfiles)
+        .innerJoin(qworxMemberships, eq(qworxMemberships.workerId, qworxProfiles.id))
+        .where(and(
+          eq(qworxMemberships.workshopId, workshop.id),
+          eq(qworxProfiles.id, workerId),
+          eq(qworxProfiles.role, "worker"),
+        ));
+      if (!worker) return null;
+      const [order] = await tx.update(qworxWorkshopOrders).set({
+        workerId,
+        assignmentMode: "direct",
+        status: "reserved",
+        updatedAt: new Date(),
+      }).where(and(
+        eq(qworxWorkshopOrders.id, orderId),
+        eq(qworxWorkshopOrders.workshopId, workshop.id),
+        eq(qworxWorkshopOrders.status, "available"),
+        isNull(qworxWorkshopOrders.workerId),
+      )).returning();
+      if (!order) return { conflict: true as const };
+      await tx.insert(qworxNotifications).values({
+        userId: worker.id,
+        actorName: workshop.name,
+        kind: "workshop_order",
+        title: "طلبية مسندة إليك",
+        body: `أسندت إليك ورشة ${workshop.name} الطلبية «${order.title}».`,
+        href: "/artisan/market",
+      });
+      return { order };
+    });
+    if (!assignment) {
+      res.status(404).json({ error: "Worker is not linked to this workshop" });
+      return;
+    }
+    if ("conflict" in assignment) {
+      res.status(409).json({ error: "This order is no longer available" });
+      return;
+    }
+    result = { order: assignment.order };
+  } else if (action === "bookWorkshopOrder") {
+    const orderId = text(data.orderId, 36);
+    const [profile] = await db.select({ role: qworxProfiles.role, name: qworxProfiles.name })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (profile?.role !== "worker" || !isUuid(orderId)) {
+      res.status(profile?.role !== "worker" ? 403 : 400).json({ error: "A worker and valid order are required" });
+      return;
+    }
+    const booked = await db.transaction(async (tx) => {
+      const [member] = await tx.select({
+        orderId: qworxWorkshopOrders.id,
+        workshopId: qworxWorkshopOrders.workshopId,
+        title: qworxWorkshopOrders.title,
+        ownerId: qworxWorkshops.ownerId,
+        workshopName: qworxWorkshops.name,
+      }).from(qworxWorkshopOrders)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopOrders.workshopId))
+        .innerJoin(qworxMemberships, eq(qworxMemberships.workshopId, qworxWorkshopOrders.workshopId))
+        .where(and(eq(qworxWorkshopOrders.id, orderId), eq(qworxMemberships.workerId, userId)));
+      if (!member) return null;
+      const [updated] = await tx.update(qworxWorkshopOrders).set({
+        workerId: userId,
+        status: "reserved",
+        updatedAt: new Date(),
+      }).where(and(
+        eq(qworxWorkshopOrders.id, orderId),
+        eq(qworxWorkshopOrders.assignmentMode, "open"),
+        eq(qworxWorkshopOrders.status, "available"),
+        isNull(qworxWorkshopOrders.workerId),
+      )).returning();
+      if (!updated) return { conflict: true as const };
+      await tx.insert(qworxNotifications).values({
+        userId: member.ownerId,
+        actorName: profile.name,
+        kind: "workshop_order_booked",
+        title: "حجز حرفي طلبية للعمل",
+        body: `حجز ${profile.name} الطلبية «${member.title}».`,
+        href: "/management/orders",
+      });
+      return { order: updated, workshopName: member.workshopName };
+    });
+    if (!booked) {
+      res.status(404).json({ error: "Order or workshop membership not found" });
+      return;
+    }
+    if ("conflict" in booked) {
+      res.status(409).json({ error: "This order was already booked" });
+      return;
+    }
+    result = { order: { ...booked.order, workshopName: booked.workshopName } };
+  } else if (action === "updateWorkshopOrderStatus") {
+    const orderId = text(data.orderId, 36);
+    const nextStatus = text(data.status, 20);
+    if (!isUuid(orderId) || !["inProgress", "completed"].includes(nextStatus)) {
+      res.status(400).json({ error: "Valid order and status are required" });
+      return;
+    }
+    const changed = await db.transaction(async (tx) => {
+      const [order] = await tx.select({
+        id: qworxWorkshopOrders.id,
+        workshopId: qworxWorkshopOrders.workshopId,
+        workerId: qworxWorkshopOrders.workerId,
+        status: qworxWorkshopOrders.status,
+        title: qworxWorkshopOrders.title,
+        ownerId: qworxWorkshops.ownerId,
+        workshopName: qworxWorkshops.name,
+      }).from(qworxWorkshopOrders)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopOrders.workshopId))
+        .where(eq(qworxWorkshopOrders.id, orderId))
+        .for("update");
+      if (!order) return null;
+      const [profile] = await tx.select({ role: qworxProfiles.role, name: qworxProfiles.name })
+        .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+      const isOwner = profile?.role === "workshopOwner" && order.ownerId === userId;
+      const [membership] = profile?.role === "worker" && order.workerId === userId
+        ? await tx.select({ workerId: qworxMemberships.workerId }).from(qworxMemberships).where(and(
+            eq(qworxMemberships.workshopId, order.workshopId),
+            eq(qworxMemberships.workerId, userId),
+          ))
+        : [];
+      const isAssignedWorker = !!membership;
+      if (!isOwner && !isAssignedWorker) return { forbidden: true as const };
+      const allowed = (order.status === "reserved" && nextStatus === "inProgress") ||
+        (order.status === "inProgress" && nextStatus === "completed");
+      if (!allowed) return { conflict: true as const };
+      const [updated] = await tx.update(qworxWorkshopOrders).set({
+        status: nextStatus,
+        updatedAt: new Date(),
+      }).where(and(eq(qworxWorkshopOrders.id, orderId), eq(qworxWorkshopOrders.status, order.status)))
+        .returning();
+      if (!updated) return { conflict: true as const };
+      if (isAssignedWorker) {
+        await tx.insert(qworxNotifications).values({
+          userId: order.ownerId,
+          actorName: profile.name,
+          kind: "workshop_order_status",
+          title: nextStatus === "completed" ? "تم إنجاز طلبية" : "بدأ تنفيذ الطلبية",
+          body: `${profile.name} حدّث حالة «${order.title}».`,
+          href: "/management/orders",
+        });
+      }
+      return { order: updated, workshopName: order.workshopName };
+    });
+    if (!changed) {
+      res.status(404).json({ error: "Order not found" });
+      return;
+    }
+    if ("forbidden" in changed) {
+      res.status(403).json({ error: "Only the workshop owner or assigned worker can update this order" });
+      return;
+    }
+    if ("conflict" in changed) {
+      res.status(409).json({ error: "Order status has changed; refresh and try again" });
+      return;
+    }
+    result = { order: { ...changed.order, workshopName: changed.workshopName } };
   } else if (action === "createTask") {
     const workshop = await workshopForOwner(userId);
     const title = text(data.title, 140);

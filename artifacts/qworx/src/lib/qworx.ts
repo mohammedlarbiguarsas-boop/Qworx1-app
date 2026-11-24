@@ -37,6 +37,23 @@ export type QworxTask = {
   completedAt: string | null;
 };
 
+export type QworxWorkshopOrder = {
+  id: string;
+  workshopId: string;
+  workshopName: string;
+  title: string;
+  source: "facebook" | "instagram" | "tiktok" | "direct";
+  specialty: string;
+  notes: string;
+  deliveryDate: string | null;
+  priority: "normal" | "urgent";
+  assignmentMode: "open" | "direct";
+  status: "available" | "reserved" | "inProgress" | "completed";
+  workerId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type QworxInventoryItem = {
   id: string;
   name: string;
@@ -298,6 +315,14 @@ export type QworxState = {
   }>;
   tasks?: QworxTask[];
   availableTasks?: QworxTask[];
+  workshopOrders?: QworxWorkshopOrder[];
+  activeWorkCounts?: Array<{
+    workshopId: string;
+    workshopName: string;
+    workerId: string;
+    workerName: string;
+    count: number;
+  }>;
   applications?: Array<{ id: string; opportunityId: string; status: string }>;
   posts?: Array<{
     id: string;

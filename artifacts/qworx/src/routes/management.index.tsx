@@ -55,8 +55,8 @@ function ManagementDashboard() {
     {
       to: "/management/orders" as const,
       icon: ClipboardList,
-      title: "إدارة الطلبات وتتبعها",
-      note: "مراحل الإنتاج · التراجع",
+      title: "سجل طلبيات الورشة",
+      note: "طلبات الزبائن · التوزيع على الحرفيين · التنفيذ",
     },
     {
       to: "/management/finance" as const,

@@ -1,23 +1,27 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Check, ChevronDown, Undo2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useQworxState } from "@/lib/qworx";
+import { ArrowRight, CalendarDays, ClipboardList, Plus, UserRound } from "lucide-react";
+import { useState } from "react";
 
 import { useI18n } from "@/lib/i18n";
-import { orders, stageKey, stageOrder, type Stage } from "@/lib/orders";
+import { useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
 
-const storageKey = "qworx.management.order-stages.v1";
-type StageOverrides = Record<string, Stage>;
+export const Route = createFileRoute("/management/orders")({ component: WorkshopOrders });
 
-function readStages(): StageOverrides {
-  try {
-    return JSON.parse(localStorage.getItem(storageKey) || "{}") as StageOverrides;
-  } catch {
-    return {};
-  }
-}
+const sourceLabels: Record<QworxWorkshopOrder["source"], string> = {
+  facebook: "فيسبوك",
+  instagram: "إنستغرام",
+  tiktok: "تيك توك",
+  direct: "مباشر",
+};
 
-function formatBookedFor(value?: string | null) {
+const statusLabels: Record<QworxWorkshopOrder["status"], string> = {
+  available: "متاحة",
+  reserved: "محجوزة",
+  inProgress: "قيد التنفيذ في الورشة",
+  completed: "منجزة",
+};
+
+function dateLabel(value?: string | null) {
   if (!value) return "غير محدد";
   return new Intl.DateTimeFormat("ar-DZ", {
     dateStyle: "medium",
@@ -25,168 +29,245 @@ function formatBookedFor(value?: string | null) {
   }).format(new Date(`${value}T12:00:00Z`));
 }
 
-function taskStatusLabel(status: string) {
-  if (status === "completed") return "منجزة ✔";
-  if (status === "inProgress") return "محجوزة";
-  return "معتمدة ومتاحة";
-}
+function WorkshopOrders() {
+  const { dir } = useI18n();
+  const { state, action, isLoading } = useQworxState();
+  const [showForm, setShowForm] = useState(false);
+  const [title, setTitle] = useState("");
+  const [source, setSource] = useState<QworxWorkshopOrder["source"]>("direct");
+  const [specialty, setSpecialty] = useState("تنجيد");
+  const [notes, setNotes] = useState("");
+  const [deliveryDate, setDeliveryDate] = useState("");
+  const [priority, setPriority] = useState<QworxWorkshopOrder["priority"]>("normal");
+  const [assignmentMode, setAssignmentMode] = useState<"open" | "direct">("open");
+  const [workerId, setWorkerId] = useState("");
+  const [assignmentSelections, setAssignmentSelections] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
-export const Route = createFileRoute("/management/orders")({ component: OrderManagement });
+  const workers = (state?.relations ?? []).flatMap((relation) => relation.profile ? [relation.profile] : []);
+  const orders = state?.workshopOrders ?? [];
+  const activeCount = (id: string | null) =>
+    state?.activeWorkCounts?.find((item) => item.workerId === id && item.workshopId === state?.workshop?.id)?.count ?? 0;
+  const owner = state?.profile?.role === "workshopOwner";
 
-function OrderManagement() {
-  const { dir, t } = useI18n();
-  const { state, action } = useQworxState();
-  const [stages, setStages] = useState<StageOverrides>({});
-  const [taskTitle, setTaskTitle] = useState("");
-  const [taskStage, setTaskStage] = useState<Stage>("carcass");
-  const [taskPay, setTaskPay] = useState("");
-  const [taskError, setTaskError] = useState("");
-
-  useEffect(() => setStages(readStages()), []);
-  useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(stages));
-    } catch {
-      /* Keep changes for this session. */
-    }
-  }, [stages]);
-
-  const setStage = (id: string, stage: Stage) =>
-    setStages((current) => ({ ...current, [id]: stage }));
-  const addTask = async (event: React.FormEvent<HTMLFormElement>) => {
+  const createOrder = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setTaskError("");
+    setError("");
+    setNotice("");
     try {
       await action.mutateAsync({
         data: {
-          action: "createTask",
-          data: { title: taskTitle, stage: taskStage, payDzd: Number(taskPay) },
+          action: "createWorkshopOrder",
+          data: {
+            title,
+            source,
+            specialty,
+            notes,
+            deliveryDate: deliveryDate || null,
+            priority,
+            assignmentMode,
+            ...(assignmentMode === "direct" ? { workerId } : {}),
+          },
         },
       });
-      setTaskTitle("");
-      setTaskPay("");
+      setTitle("");
+      setNotes("");
+      setDeliveryDate("");
+      setWorkerId("");
+      setShowForm(false);
+      setNotice("تم حفظ الطلبية وإتاحتها للفريق المحدد.");
     } catch {
-      setTaskError("تعذر إضافة القطعة. تأكد من إدخال أجر صحيح.");
+      setError("تعذر حفظ الطلبية. تحقق من البيانات وارتباط الحرفي بالورشة.");
+    }
+  };
+
+  const assignOrder = async (orderId: string) => {
+    const selectedWorkerId = assignmentSelections[orderId];
+    if (!selectedWorkerId) return;
+    setError("");
+    try {
+      await action.mutateAsync({
+        data: { action: "assignWorkshopOrder", data: { orderId, workerId: selectedWorkerId } },
+      });
+      setNotice("تم إسناد الطلبية للحرفي.");
+    } catch {
+      setError("تعذر إسناد الطلبية؛ ربما حجزها أحد أعضاء الفريق.");
+    }
+  };
+
+  const advanceOrder = async (order: QworxWorkshopOrder) => {
+    const status = order.status === "reserved" ? "inProgress" : "completed";
+    setError("");
+    try {
+      await action.mutateAsync({
+        data: { action: "updateWorkshopOrderStatus", data: { orderId: order.id, status } },
+      });
+    } catch {
+      setError("تعذر تحديث الحالة. حدّث القائمة وحاول مرة أخرى.");
     }
   };
 
   return (
-    <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">
-      <Link
-        to="/management"
-        className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
-      >
+    <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-8">
+      <Link to="/management" className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground">
         <ArrowRight className="size-4 rtl:rotate-180" /> لوحة الإدارة
       </Link>
-      <h1 className="mt-6 text-2xl font-extrabold text-foreground">إدارة الطلبات وتتبعها</h1>
-      <p className="mt-1 text-sm text-muted-foreground">غيّر المرحلة أو تراجع خطوة عند الحاجة.</p>
-      <form onSubmit={addTask} className="mt-5 space-y-2 rounded-2xl bg-card p-4 shadow-sm">
-        <h2 className="font-bold text-foreground">إضافة قطعة إلى سوق العمل</h2>
-        <input required maxLength={140} value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="اسم القطعة" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm" />
-        <div className="flex gap-2">
-          <select value={taskStage} onChange={(event) => setTaskStage(event.target.value as Stage)} className="h-10 flex-1 rounded-xl border border-border bg-background px-2 text-xs">
-            {stageOrder.map((stage) => <option key={stage} value={stage}>{t(stageKey[stage])}</option>)}
-          </select>
-          <input required type="number" min="0" step="100" value={taskPay} onChange={(event) => setTaskPay(event.target.value)} placeholder="الأجر بالدج" className="h-10 w-32 rounded-xl border border-border bg-background px-3 text-xs" />
+      <header className="mt-5 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-foreground">سجل طلبيات الورشة</h1>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+            اجمع الطلبات من مختلف المصادر ووزّعها على فريقك المرتبط.
+          </p>
         </div>
-        {taskError && <p role="alert" className="text-xs text-destructive">{taskError}</p>}
-        <button disabled={action.isPending} className="w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background">إضافة للمتاح</button>
-      </form>
-      {state?.tasks?.length ? (
-        <section className="mt-5 space-y-2">
-          <h2 className="font-bold text-foreground">قطع سوق العمل</h2>
-          {state.tasks.map((task) => (
-            <article
-              key={task.id}
-              data-testid={`card-workshop-task-${task.id}`}
-              className="rounded-2xl bg-card p-4 shadow-sm"
-            >
-              <div className="flex justify-between gap-2">
-                <strong>{task.title}</strong>
-                <span data-testid={`status-workshop-task-${task.id}`} className="text-xs">
-                  {taskStatusLabel(task.status)}
+        {owner && (
+          <button
+            type="button"
+            onClick={() => { setShowForm((value) => !value); setError(""); }}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-foreground px-3 text-xs font-bold text-background"
+            data-testid="button-add-workshop-order"
+          >
+            <Plus className="size-4" /> طلبية
+          </button>
+        )}
+      </header>
+
+      {workers.length > 0 && (
+        <section className="mt-4 rounded-2xl border border-border bg-card p-4">
+          <h2 className="text-xs font-bold text-muted-foreground">توزيع العمل النشط</h2>
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            {workers.map((worker) => (
+              <div key={worker.id} className="min-w-28 rounded-xl bg-surface px-3 py-2.5">
+                <p className="truncate text-xs font-bold text-foreground">{worker.name}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{activeCount(worker.id)} طلبية نشطة</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {showForm && owner && (
+        <form onSubmit={createOrder} className="mt-4 space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <h2 className="font-bold text-foreground">إضافة طلبية جديدة</h2>
+          <input required maxLength={140} value={title} onChange={(event) => setTitle(event.target.value)}
+            placeholder="عنوان الطلبية أو اسم الموديل"
+            className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm" />
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-[11px] font-semibold text-muted-foreground">
+              مصدر الطلب
+              <select value={source} onChange={(event) => setSource(event.target.value as typeof source)}
+                className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-2 text-xs text-foreground">
+                <option value="facebook">فيسبوك</option>
+                <option value="instagram">إنستغرام</option>
+                <option value="tiktok">تيك توك</option>
+                <option value="direct">مباشر</option>
+              </select>
+            </label>
+            <label className="text-[11px] font-semibold text-muted-foreground">
+              التخصص المطلوب
+              <input required maxLength={60} value={specialty} onChange={(event) => setSpecialty(event.target.value)}
+                placeholder="خياطة، تنجيد، نجارة..."
+                className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-2 text-xs text-foreground" />
+            </label>
+            <label className="text-[11px] font-semibold text-muted-foreground">
+              موعد التسليم
+              <input type="date" value={deliveryDate} onChange={(event) => setDeliveryDate(event.target.value)}
+                className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-2 text-xs text-foreground" />
+            </label>
+            <label className="text-[11px] font-semibold text-muted-foreground">
+              الأولوية
+              <select value={priority} onChange={(event) => setPriority(event.target.value as typeof priority)}
+                className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-2 text-xs text-foreground">
+                <option value="normal">عادية</option>
+                <option value="urgent">مستعجلة</option>
+              </select>
+            </label>
+          </div>
+          <textarea maxLength={500} rows={2} value={notes} onChange={(event) => setNotes(event.target.value)}
+            placeholder="ملاحظات مختصرة (اختياري)"
+            className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm" />
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-bold">طريقة توزيع الطلبية</legend>
+            <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs">
+              <input type="radio" checked={assignmentMode === "open"} onChange={() => { setAssignmentMode("open"); setWorkerId(""); }} />
+              <span><strong className="block">إتاحتها لحجز الفريق</strong><span className="text-muted-foreground">يحجزها حرفي مرتبط واحد، والأسبق لا يحرم غيره من الطلبات التالية.</span></span>
+            </label>
+            <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs">
+              <input type="radio" checked={assignmentMode === "direct"} onChange={() => setAssignmentMode("direct")} />
+              <span><strong className="block">إسناد مباشر</strong><span className="text-muted-foreground">تُسند لحرفي مرتبط تختاره.</span></span>
+            </label>
+          </fieldset>
+          {assignmentMode === "direct" && (
+            workers.length ? (
+              <select required value={workerId} onChange={(event) => setWorkerId(event.target.value)}
+                className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm">
+                <option value="">اختر حرفياً مرتبطاً</option>
+                {workers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name} · {activeCount(worker.id)} نشطة</option>)}
+              </select>
+            ) : <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">لا يوجد حرفيون مرتبطون بعد. اربطهم عبر رمز QR أولاً.</p>
+          )}
+          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setShowForm(false)} className="rounded-xl border border-border py-3 text-sm font-bold">إلغاء</button>
+            <button disabled={action.isPending || (assignmentMode === "direct" && !workers.length)}
+              className="rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:opacity-50">
+              {action.isPending ? "جارٍ الحفظ…" : "حفظ الطلبية"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {notice && <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800">{notice}</p>}
+      {error && !showForm && <p role="alert" className="mt-3 rounded-xl bg-destructive/10 px-3 py-2.5 text-xs text-destructive">{error}</p>}
+
+      <section className="mt-5 space-y-3">
+        {isLoading ? (
+          <div className="h-28 animate-pulse rounded-2xl bg-card" />
+        ) : orders.length ? orders.map((order) => {
+          const assignedWorker = workers.find((worker) => worker.id === order.workerId);
+          return (
+            <article key={order.id} className="rounded-2xl border border-border bg-card p-4 shadow-sm" data-testid={`card-workshop-order-${order.id}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-bold text-foreground">{order.title}</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">{sourceLabels[order.source]} · {order.specialty}</p>
+                </div>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${order.status === "completed" ? "bg-emerald-50 text-emerald-800" : order.priority === "urgent" ? "bg-orange-50 text-orange-800" : "bg-surface text-secondary-foreground"}`}>
+                  {statusLabels[order.status]}{order.priority === "urgent" && order.status !== "completed" ? " · مستعجلة" : ""}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {t(stageKey[task.stage as Stage])} ·{" "}
-                {new Intl.NumberFormat("fr-DZ").format(task.payDzd)} دج
-              </p>
-              {task.status !== "available" && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {task.status === "inProgress" ? "الحرفي: " : "الحجز كان للحرفي: "}
-                  {state.workerDirectory?.find((worker) => worker.id === task.workerId)?.name ?? "حرفي"}
-                  {" · موعد الحجز: "}
-                  {formatBookedFor(task.bookedFor)}
-                </p>
+              {order.notes && <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-secondary-foreground">{order.notes}</p>}
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1"><CalendarDays className="size-3.5" /> التسليم: {dateLabel(order.deliveryDate)}</span>
+                {assignedWorker && <span className="inline-flex items-center gap-1"><UserRound className="size-3.5" /> {assignedWorker.name} · {activeCount(assignedWorker.id)} نشطة</span>}
+              </div>
+              {owner && order.status === "available" && workers.length > 0 && (
+                <div className="mt-3 flex gap-2">
+                  <select value={assignmentSelections[order.id] ?? ""} onChange={(event) => setAssignmentSelections((current) => ({ ...current, [order.id]: event.target.value }))}
+                    aria-label={`إسناد ${order.title} إلى حرفي`}
+                    className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-background px-2 text-xs">
+                    <option value="">اتركها متاحة للحجز</option>
+                    {workers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name} · {activeCount(worker.id)} نشطة</option>)}
+                  </select>
+                  <button type="button" onClick={() => void assignOrder(order.id)} disabled={!assignmentSelections[order.id] || action.isPending}
+                    className="rounded-xl bg-foreground px-3 text-xs font-bold text-background disabled:opacity-40">إسناد</button>
+                </div>
+              )}
+              {owner && (order.status === "reserved" || order.status === "inProgress") && (
+                <button type="button" onClick={() => void advanceOrder(order)} disabled={action.isPending}
+                  className="mt-3 w-full rounded-xl border border-border py-2.5 text-xs font-bold">
+                  {order.status === "reserved" ? "بدء التنفيذ في الورشة" : "تسجيل الطلبية كمنجزة"}
+                </button>
               )}
             </article>
-          ))}
-        </section>
-      ) : null}
-      <section className="mt-6 space-y-4">
-        {orders.map((order) => {
-          const stage = stages[order.id] ?? order.stage;
-          const index = stageOrder.indexOf(stage);
-          const previousStage = stageOrder[index - 1];
-          return (
-            <article key={order.id} className="rounded-2xl bg-card p-4 shadow-sm">
-              <header className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-bold text-foreground">{order.sofa}</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {order.customer} · التسليم {order.deliveryDate}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
-                  {t(stageKey[stage])}
-                </span>
-              </header>
-              <ol className="mt-4 flex items-center gap-1 overflow-x-auto pb-1">
-                {stageOrder.map((item, i) => (
-                  <li key={item} className="flex shrink-0 items-center gap-1">
-                    <span
-                      className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-semibold ${i < index ? "bg-primary/10 text-primary" : i === index ? "bg-foreground text-background" : "bg-surface text-muted-foreground"}`}
-                    >
-                      {i < index && <Check className="size-3" />}
-                      {t(stageKey[item])}
-                    </span>
-                    {i < stageOrder.length - 1 && <span className="text-muted-foreground">›</span>}
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-3 text-xs text-muted-foreground">
-                العامل المسؤول:{" "}
-                <span className="font-semibold text-foreground">{order.worker}</span> ·{" "}
-                {t(order.workerSpecialityKey)}
-              </p>
-              <div className="mt-4 flex gap-2">
-                <label className="relative flex flex-1 items-center rounded-xl border border-border bg-background">
-                  <span className="sr-only">تغيير المرحلة</span>
-                  <select
-                    value={stage}
-                    onChange={(event) => setStage(order.id, event.target.value as Stage)}
-                    className="h-11 w-full appearance-none bg-transparent px-3 text-xs font-semibold text-foreground"
-                  >
-                    {stageOrder.map((item) => (
-                      <option key={item} value={item}>
-                        {t(stageKey[item])}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute end-3 size-4 text-muted-foreground" />
-                </label>
-                <button
-                  type="button"
-                  disabled={index <= 0 || !previousStage}
-                  onClick={() => previousStage && setStage(order.id, previousStage)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-bold text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Undo2 className="size-4" /> تراجع للحالة السابقة
-                </button>
-              </div>
-            </article>
           );
-        })}
+        }) : (
+          <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
+            <ClipboardList className="mx-auto size-8 text-muted-foreground" />
+            <p className="mt-3 text-sm font-bold text-foreground">لا توجد طلبيات بعد</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">أضف طلبات الزبائن ثم أتحها للحجز أو أسندها لحرفي مرتبط.</p>
+          </div>
+        )}
       </section>
     </main>
   );
