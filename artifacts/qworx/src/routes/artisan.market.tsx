@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
-import { Clock3, PackageCheck } from "lucide-react";
+import { ClipboardList, Clock3, Package, PackageCheck } from "lucide-react";
 import { useState } from "react";
 
 import { ArtisanNav } from "@/components/ArtisanExperience";
@@ -7,6 +7,38 @@ import { useI18n } from "@/lib/i18n";
 import { useQworxState, type QworxTask, type QworxWorkshopOrder } from "@/lib/qworx";
 
 export const Route = createFileRoute("/artisan/market")({ component: LegacyWorkshopMarketRedirect });
+
+type ProductionOrder = QworxWorkshopOrder & {
+  quantity?: number | string;
+  productUnit?: string;
+  producedQuantity?: number | string | null;
+  materials?: Array<{
+    inventoryItemId: string;
+    itemName: string;
+    category: string;
+    unit: string;
+    quantity: number | string;
+    availableQuantity: number | string | null;
+    deducted: boolean;
+  }>;
+  events?: Array<{
+    id: string;
+    actorId: string;
+    actorName: string;
+    status: string;
+    note: string;
+    createdAt: string;
+  }>;
+};
+
+const quantityLabel = (value: string | number) =>
+  new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+const eventDateLabel = (value: string) =>
+  new Intl.DateTimeFormat("ar-DZ", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Africa/Algiers",
+  }).format(new Date(value));
 
 function LegacyWorkshopMarketRedirect() {
   return <Navigate to="/workshop-market" replace />;
@@ -24,6 +56,7 @@ export function WorkerMarket() {
   const { dir } = useI18n();
   const { state, action, isLoading } = useQworxState();
   const [warningTask, setWarningTask] = useState<QworxTask | null>(null);
+  const [producedQuantities, setProducedQuantities] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const isWorkerAccount = state?.profile?.role === "worker";
   const activeTasks = isWorkerAccount
@@ -35,7 +68,7 @@ export function WorkerMarket() {
   const connectedWorkshops = (state?.relations ?? []).flatMap((relation) =>
     relation.workshop ? [relation.workshop] : [],
   );
-  const workshopOrders = state?.workshopOrders ?? [];
+  const workshopOrders = (state?.workshopOrders ?? []) as ProductionOrder[];
   const activeWorkCount = (id: string | null, workshopId?: string) =>
     state?.activeWorkCounts?.find((item) => item.workerId === id && (!workshopId || item.workshopId === workshopId))?.count ?? 0;
 
@@ -58,8 +91,13 @@ export function WorkerMarket() {
     }
   };
 
-  const updateWorkshopOrder = async (order: QworxWorkshopOrder, status: "reserved" | "inProgress" | "completed") => {
+  const updateWorkshopOrder = async (order: ProductionOrder, status: "reserved" | "inProgress" | "completed") => {
     setError("");
+    const completedQuantity = Number(producedQuantities[order.id] ?? order.quantity ?? 1);
+    if (status === "completed" && (!Number.isFinite(completedQuantity) || completedQuantity <= 0)) {
+      setError("أدخل كمية منجزة صحيحة قبل إغلاق الطلبية.");
+      return;
+    }
     try {
       if (status === "reserved") {
         await action.mutateAsync({
@@ -67,13 +105,20 @@ export function WorkerMarket() {
         });
       } else {
         await action.mutateAsync({
-          data: { action: "updateWorkshopOrderStatus", data: { orderId: order.id, status } },
+          data: {
+            action: "updateWorkshopOrderStatus",
+            data: {
+              orderId: order.id,
+              status,
+              ...(status === "completed" ? { completedQuantity } : {}),
+            },
+          },
         });
       }
     } catch {
       setError(status === "reserved"
         ? "تعذر حجز الطلبية؛ ربما حجزها حرفي آخر."
-        : "تعذر تحديث حالة الطلبية. أعد تحميل الصفحة وحاول مجدداً.");
+              : "تعذر تحديث حالة الطلبية. تحقق من كمية الإنجاز وتوفر المواد في مخزون الورشة.");
     }
   };
 
@@ -152,8 +197,90 @@ export function WorkerMarket() {
                   {order.workshopName}
                   {order.status === "available" ? ` · لديك ${activeWorkCount(state?.profile?.id ?? null, order.workshopId)} طلبيات نشطة` : ""}
                 </p>
+                <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-secondary-foreground">
+                  <Package className="size-3.5" />
+                  الكمية المطلوبة: {quantityLabel(order.quantity ?? 1)} {order.productUnit || "قطعة"}
+                </p>
+                {order.status === "inProgress" && (
+                  <label className="mt-3 block text-xs font-semibold text-muted-foreground">
+                    الكمية المنجزة
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={producedQuantities[order.id] ?? String(order.quantity ?? 1)}
+                      onChange={(event) =>
+                        setProducedQuantities((current) => ({
+                          ...current,
+                          [order.id]: event.target.value,
+                        }))
+                      }
+                      className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    />
+                  </label>
+                )}
+                {order.status === "completed" && (
+                  <p className="mt-2 text-xs font-semibold text-emerald-800">
+                    الكمية المضافة للمنتجات الجاهزة:{" "}
+                    {quantityLabel(order.producedQuantity ?? order.quantity ?? 1)}{" "}
+                    {order.productUnit || "قطعة"}
+                  </p>
+                )}
                 {order.notes && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-secondary-foreground">{order.notes}</p>}
                 {order.deliveryDate && <p className="mt-2 text-xs text-muted-foreground">موعد التسليم: {formatWorkDate(order.deliveryDate)}</p>}
+                <section className="mt-3 border-t border-border pt-3">
+                  <h4 className="inline-flex items-center gap-1.5 text-xs font-bold">
+                    <Package className="size-3.5" /> المواد المطلوبة
+                  </h4>
+                  {order.materials?.length ? (
+                    <ul className="mt-2 space-y-1.5">
+                      {order.materials.map((material, index) => (
+                        <li
+                          key={`${material.inventoryItemId}-${index}`}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-xs"
+                        >
+                          <span className="font-semibold">{material.itemName}</span>
+                          <span className={`shrink-0 text-[11px] ${material.deducted ? "text-emerald-800" : Number(material.availableQuantity ?? 0) >= Number(material.quantity) ? "text-emerald-800" : "text-amber-800"}`}>
+                            {quantityLabel(material.quantity)} {material.unit}
+                            {material.deducted
+                              ? " · تم الصرف"
+                              : Number(material.availableQuantity ?? 0) >= Number(material.quantity)
+                                ? ` · متوفر ${quantityLabel(material.availableQuantity ?? 0)}`
+                                : ` · غير كافٍ، المتوفر ${quantityLabel(material.availableQuantity ?? 0)}`}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-xs text-muted-foreground">لم تُحدد مواد لهذه الطلبية.</p>
+                  )}
+                </section>
+                <details className="mt-3 border-t border-border pt-3">
+                  <summary className="cursor-pointer list-none text-xs font-bold">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ClipboardList className="size-3.5" />
+                      سجل تقدم الطلبية ({order.events?.length ?? 0})
+                    </span>
+                  </summary>
+                  {order.events?.length ? (
+                    <ol className="mt-3 space-y-3 border-s-2 border-border ps-3">
+                      {[...order.events].reverse().map((event, index) => (
+                        <li key={event.id || `${event.createdAt}-${index}`} className="relative">
+                          <span className="absolute -start-[17px] top-1 size-2 rounded-full bg-primary" />
+                          <p className="text-xs font-bold">
+                            {event.status === "available" ? "متاحة" : event.status === "reserved" ? "محجوزة" : event.status === "inProgress" ? "قيد التنفيذ في الورشة" : event.status === "completed" ? "منجزة" : event.status}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {event.actorName} · {eventDateLabel(event.createdAt)}
+                          </p>
+                          {event.note && <p className="mt-1 text-xs leading-5 text-secondary-foreground">{event.note}</p>}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="mt-2 text-xs text-muted-foreground">سيظهر سجل التقدم عند تحديث الحالة.</p>
+                  )}
+                </details>
                 {order.status === "available" ? (
                   <button type="button" onClick={() => void updateWorkshopOrder(order, "reserved")} disabled={action.isPending}
                     className="mt-3 w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:opacity-50">

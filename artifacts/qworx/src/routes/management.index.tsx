@@ -55,7 +55,7 @@ function ManagementDashboard() {
     {
       to: "/management/orders" as const,
       icon: ClipboardList,
-      title: "سجل طلبيات الورشة",
+      title: "طلبات وسوق عمل الورشة",
       note: "طلبات الزبائن · التوزيع على الحرفيين · التنفيذ",
     },
     {

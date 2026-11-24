@@ -90,6 +90,8 @@ function InventoryManagement() {
   };
 
   const items = state?.inventory ?? [];
+  const rawMaterials = items.filter((item) => item.category !== "منتجات جاهزة");
+  const finishedProducts = items.filter((item) => item.category === "منتجات جاهزة");
   const offers = state?.supplierOffers ?? [];
   const orders = state?.purchaseOrders ?? [];
   const money = (value: string) => `${new Intl.NumberFormat("fr-DZ").format(Number(value))} دج`;
@@ -126,7 +128,7 @@ function InventoryManagement() {
       <section className="mt-7 space-y-3">
         <h2 className="flex items-center gap-2 font-bold"><Boxes className="size-4" /> مواد الورشة</h2>
         {isLoading ? <p className="text-sm text-muted-foreground">جارٍ تحميل المخزون…</p> :
-          items.length ? items.map((item) => {
+          rawMaterials.length ? rawMaterials.map((item) => {
             const low = Number(item.quantity) <= Number(item.minimumQuantity);
             const matchingOffers = offers.filter((offer) =>
               offer.materialName.trim().toLocaleLowerCase() === item.name.trim().toLocaleLowerCase());
@@ -150,12 +152,25 @@ function InventoryManagement() {
       </section>
 
       <section className="mt-7 space-y-3">
+        <h2 className="font-bold">المنتجات الجاهزة</h2>
+        {finishedProducts.length ? finishedProducts.map((item) => (
+          <article key={item.id} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+            <div>
+              <strong className="text-sm">{item.name}</strong>
+              <p className="mt-1 text-xs text-muted-foreground">منتج مكتمل من طلبيات الورشة</p>
+            </div>
+            <p className="shrink-0 text-sm font-extrabold">{item.quantity} <span className="text-xs font-normal">{item.unit}</span></p>
+          </article>
+        )) : <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">ستظهر المنتجات الجاهزة عند إتمام طلبيات الإنتاج.</p>}
+      </section>
+
+      <section className="mt-7 space-y-3">
         <h2 className="font-bold">سجل حركات المخزون</h2>
         {(state?.inventoryMovements ?? []).length ? state!.inventoryMovements!.map((movement) => (
           <article key={movement.id} className="flex items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-xs">
             <div><strong>{items.find((item) => item.id === movement.itemId)?.name ?? "مادة"}</strong>{movement.note && <p className="mt-1 text-muted-foreground">{movement.note}</p>}</div>
             <span className="shrink-0 font-bold">
-              {movement.kind === "consumption" || movement.kind === "supplier_return" ? "−" : "+"}
+              {movement.kind === "consumption" || movement.kind === "order_consumption" || movement.kind === "supplier_return" ? "−" : "+"}
               {movement.quantity}
             </span>
           </article>

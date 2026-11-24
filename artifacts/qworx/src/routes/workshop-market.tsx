@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+
 import { WorkerMarket } from "./artisan.market";
 
 export const Route = createFileRoute("/workshop-market")({
@@ -7,7 +8,7 @@ export const Route = createFileRoute("/workshop-market")({
       { title: "Qworx — سوق عمل الورشة" },
       {
         name: "description",
-        content: "طلبيات وأعمال الورشات المرتبط بها حساب الحرفي.",
+        content: "طلبات الإنتاج وأعمال الورشات المرتبط بها حساب الحرفي.",
       },
     ],
   }),
