@@ -27,6 +27,14 @@ export type QworxProfile = {
   profileDetails?: QworxProfileDetails;
 };
 
+export type QworxProfileWork = {
+  id: string;
+  title: string;
+  category: string;
+  mediaUrl: string;
+  createdAt: string;
+};
+
 export type QworxProfileDetails = {
   availability?: "available" | "busy" | "unavailable";
   vehicleType?: string;
@@ -34,6 +42,7 @@ export type QworxProfileDetails = {
   regularRoutes?: string[];
   showroomCategories?: string[];
   experienceYears?: string;
+  publicWorks?: QworxProfileWork[];
 };
 
 export type QworxTask = {

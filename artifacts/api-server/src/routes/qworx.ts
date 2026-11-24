@@ -86,6 +86,9 @@ const profileDetailsFor = (
   value: unknown,
   current: Record<string, unknown> = {},
 ): Record<string, unknown> => {
+  if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value))) {
+    throw new Error("Invalid professional profile details");
+  }
   const supplied =
     value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
@@ -120,6 +123,34 @@ const profileDetailsFor = (
   }
   if (role === "worker" && supplied["experienceYears"] !== undefined) {
     next["experienceYears"] = text(supplied["experienceYears"], 20);
+  }
+  if (
+    ["workshopOwner", "sewing", "wood", "metal", "showroom"].includes(role) &&
+    supplied["publicWorks"] !== undefined
+  ) {
+    if (!Array.isArray(supplied["publicWorks"])) throw new Error("Invalid public work samples");
+    const seen = new Set<string>();
+    next["publicWorks"] = supplied["publicWorks"]
+      .filter(
+        (work): work is Record<string, unknown> =>
+          Boolean(work) && typeof work === "object" && !Array.isArray(work),
+      )
+      .map((work) => {
+        const id = text(work["id"], 80);
+        const title = text(work["title"], 120);
+        const category = text(work["category"], 80);
+        const mediaUrl = text(work["mediaUrl"], 500);
+        const createdAtValue = text(work["createdAt"], 40);
+        const createdAt = Number.isNaN(Date.parse(createdAtValue))
+          ? new Date().toISOString()
+          : new Date(createdAtValue).toISOString();
+        if (!id || !title || !category || !mediaUrl.startsWith("/objects/") || seen.has(id)) {
+          throw new Error("Public work samples require unique IDs, titles, categories, and stored images");
+        }
+        seen.add(id);
+        return { id, title, category, mediaUrl, createdAt };
+      })
+      .slice(0, 40);
   }
   return next;
 };
@@ -1109,28 +1140,53 @@ async function sharedPosts(viewerId: string, filters: { profileId?: string; auth
 }
 
 router.get("/qworx/public-gallery", async (_req, res): Promise<void> => {
-  const items = await db
+  const profiles = await db
     .select({
-      id: qworxPosts.id,
-      authorId: qworxPosts.workerId,
-      authorName: qworxPosts.authorName,
-      authorRole: qworxPosts.authorRole,
-      authorSpecialties: qworxPosts.authorSpecialties,
-      authorCity: qworxPosts.authorCity,
-      authorAvatarUrl: qworxPosts.authorAvatarUrl,
-      caption: qworxPosts.caption,
-      mediaUrl: qworxPosts.mediaUrl,
-      mediaType: qworxPosts.mediaType,
-      createdAt: qworxPosts.createdAt,
+      id: qworxProfiles.id,
+      role: qworxProfiles.role,
+      name: qworxProfiles.name,
+      city: qworxProfiles.city,
+      avatarUrl: qworxProfiles.avatarUrl,
+      specialties: qworxProfiles.specialties,
+      profileDetails: qworxProfiles.profileDetails,
     })
-    .from(qworxPosts)
-    .where(and(
-      inArray(qworxPosts.authorRole, ["workshopOwner", "sewing", "wood", "metal", "showroom"]),
-      isNotNull(qworxPosts.mediaUrl),
-      ne(qworxPosts.mediaUrl, ""),
-    ))
-    .orderBy(desc(qworxPosts.createdAt))
-    .limit(100);
+    .from(qworxProfiles)
+    .where(inArray(qworxProfiles.role, ["workshopOwner", "sewing", "wood", "metal", "showroom"]))
+    .orderBy(desc(qworxProfiles.updatedAt))
+    .limit(500);
+  const items = profiles.flatMap((profile) => {
+    const publicWorks = profile.profileDetails?.["publicWorks"];
+    if (!Array.isArray(publicWorks)) return [];
+    return publicWorks
+      .filter(
+        (work): work is Record<string, unknown> =>
+          Boolean(work) && typeof work === "object" && !Array.isArray(work),
+      )
+      .filter(
+        (work) =>
+          typeof work["id"] === "string" &&
+          typeof work["title"] === "string" &&
+          typeof work["category"] === "string" &&
+          typeof work["mediaUrl"] === "string" &&
+          work["mediaUrl"].startsWith("/objects/"),
+      )
+      .map((work) => ({
+        id: `${profile.id}:${String(work["id"])}`,
+        authorId: profile.id,
+        authorName: profile.name,
+        authorRole: profile.role,
+        authorSpecialties: profile.specialties,
+        authorCity: profile.city,
+        authorAvatarUrl: profile.avatarUrl,
+        caption: `${String(work["title"])} · ${String(work["category"])}`,
+        mediaUrl: String(work["mediaUrl"]),
+        mediaType: "photo",
+        createdAt:
+          typeof work["createdAt"] === "string" ? work["createdAt"] : new Date(0).toISOString(),
+      }));
+  })
+    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+    .slice(0, 100);
   res.json(GetPublicWorkshopGalleryResponse.parse({ items }));
 });
 
