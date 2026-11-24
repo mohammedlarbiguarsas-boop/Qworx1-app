@@ -1,12 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useAuth } from "@clerk/react";
 import { LogOut, UsersRound } from "lucide-react";
 
 export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
-  const { isSignedIn } = useAuth();
   const navigate = useNavigate();
-
-  if (!isSignedIn) return null;
 
   const openProfessionSwitcher = () => {
     onClose();
@@ -17,7 +13,7 @@ export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <footer className="mt-6 space-y-2 border-t border-border pt-4">
+    <footer className="mt-auto shrink-0 space-y-2 border-t border-border bg-[#FFF7ED] px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
       <button
         type="button"
         onClick={openProfessionSwitcher}

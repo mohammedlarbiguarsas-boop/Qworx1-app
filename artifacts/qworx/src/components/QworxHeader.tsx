@@ -220,13 +220,13 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
         <SheetContent
           side="left"
           dir={dir}
-          className="flex h-full w-[88vw] max-w-sm flex-col overflow-y-auto p-4"
+          className="flex h-dvh w-[88vw] max-w-sm flex-col overflow-hidden p-4"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>قائمة Qworx</SheetTitle>
             <SheetDescription>الحسابات المحفوظة وإدارة الورشة</SheetDescription>
           </SheetHeader>
-          <div className="flex-1">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
             <Link
               to={state?.profile?.role === "worker" ? "/artisan/profile" : "/profile"}
               onClick={(event) => {
