@@ -44,16 +44,24 @@ export function ProfileTabs({
   onChange: (tab: ProfileTabKey) => void;
   role: string;
 }) {
-  const tabs: Array<{ key: ProfileTabKey; label: string; icon: typeof ImageIcon }> = [
-    { key: "posts", label: "المنشورات", icon: MessageCircle },
-    {
-      key: "works",
-      label: role === "supplier" ? "الكتالوج" : role === "showroom" ? "المجموعة" : "الأعمال",
-      icon: ImageIcon,
-    },
-    { key: "tools", label: "الأدوات", icon: Wrench },
-    { key: "relationships", label: "العلاقات", icon: UsersRound },
-  ];
+  const tabs: Array<{ key: ProfileTabKey; label: string; icon: typeof ImageIcon }> =
+    role === "worker"
+      ? [
+          { key: "works", label: "أعمالي", icon: ImageIcon },
+          { key: "posts", label: "منشوراتي", icon: MessageCircle },
+          { key: "relationships", label: "الورش المرتبطة", icon: UsersRound },
+          { key: "tools", label: "المهارات والتخصص", icon: Wrench },
+        ]
+      : [
+          { key: "posts", label: "المنشورات", icon: MessageCircle },
+          {
+            key: "works",
+            label: role === "supplier" ? "الكتالوج" : role === "showroom" ? "المجموعة" : "الأعمال",
+            icon: ImageIcon,
+          },
+          { key: "tools", label: "الأدوات", icon: Wrench },
+          { key: "relationships", label: "العلاقات", icon: UsersRound },
+        ];
   return (
     <div
       className="sticky top-0 z-10 -mx-4 border-y border-border bg-background/95 px-4 backdrop-blur"

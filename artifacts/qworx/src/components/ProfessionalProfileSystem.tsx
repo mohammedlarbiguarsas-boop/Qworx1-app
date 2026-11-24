@@ -20,6 +20,7 @@ import {
 import { useState } from "react";
 
 import { FeedComposer } from "@/components/ProfessionalFeed";
+import { ArtisanProfessionalProfile } from "@/components/ArtisanProfessionalProfile";
 import {
   ProfileHero,
   ProfileTabs,
@@ -172,6 +173,17 @@ export function ProfessionalProfileSystem({
         </Link>
       </main>
     );
+
+  if (profile.role === "worker") {
+    return (
+      <ArtisanProfessionalProfile
+        profile={profile}
+        profileState={state}
+        own={own}
+        publicView={publicView}
+      />
+    );
+  }
 
   const supplierProducts = (state.supplierProducts ?? []).filter(
     (item) => item.supplierId === profile.id,

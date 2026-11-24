@@ -10,8 +10,12 @@ import {
   MessageCircle,
   Plus,
   Search,
+  Settings,
   ShoppingBag,
   UserRound,
+  QrCode,
+  ImagePlus,
+  House,
 } from "lucide-react";
 
 import { AccountDrawerActions } from "@/components/AccountDrawerActions";
@@ -81,6 +85,7 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const [showStats, setShowStats] = useState(false);
   const isOwner = state?.profile?.role === "workshopOwner";
   const isSupplier = state?.profile?.role === "supplier";
+  const isWorker = state?.profile?.role === "worker";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const followedRoles = [
     { id: "supplier", label: "الموردون" },
@@ -360,6 +365,58 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
                 >
                   <MessageCircle className="size-4" /> الدعم الفني
+                </Link>
+              </section>
+            ) : isWorker ? (
+              <section className="mt-6 space-y-1.5">
+                <h2 className="mb-2 text-sm font-extrabold">أدوات الحرفي</h2>
+                <Link
+                  to="/settings"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-artisan-drawer-settings"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <Settings className="size-4" /> الإعدادات
+                </Link>
+                <Link
+                  to="/workshop-market"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-artisan-drawer-market"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <BriefcaseBusiness className="size-4" /> سوق العمل
+                </Link>
+                <Link
+                  to="/artisan/join"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-artisan-drawer-join-workshop"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <QrCode className="size-4" /> ربط ورشة عبر QR
+                </Link>
+                <Link
+                  to="/artisan/work"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-artisan-drawer-work-portfolio"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <ImagePlus className="size-4" /> إضافة عمل / معرض أعمالي
+                </Link>
+                <Link
+                  to="/support"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-artisan-drawer-support"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <MessageCircle className="size-4" /> الدعم الفني
+                </Link>
+                <Link
+                  to="/artisan"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-artisan-drawer-home"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <House className="size-4" /> العودة إلى الرئيسية
                 </Link>
               </section>
             ) : isSupplier && state?.profile?.id ? (
