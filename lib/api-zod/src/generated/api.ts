@@ -100,6 +100,8 @@ export const GetPublicWorkshopGalleryResponse = zod.object({
 export const GetQworxNotificationsResponse = zod.object({
   "notifications": zod.array(zod.object({
   "id": zod.string(),
+  "recipientUserId": zod.string(),
+  "recipientRole": zod.string(),
   "actorName": zod.string(),
   "kind": zod.string(),
   "title": zod.string(),

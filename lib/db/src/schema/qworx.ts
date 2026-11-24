@@ -4,6 +4,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  index,
   primaryKey,
   text,
   timestamp,
@@ -149,7 +150,7 @@ export const qworxReviews = pgTable("qworx_reviews", {
 export const qworxNotifications = pgTable("qworx_notifications", {
   id: uuid("id").defaultRandom().primaryKey(),
   recipientUserId: text("user_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
-  recipientRole: text("recipient_role"),
+  recipientRole: text("recipient_role").notNull().default("legacy_unclassified"),
   actorName: text("actor_name").notNull(),
   kind: text("kind").notNull(),
   title: text("title").notNull(),

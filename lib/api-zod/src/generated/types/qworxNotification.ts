@@ -8,6 +8,8 @@
 
 export interface QworxNotification {
   id: string;
+  recipientUserId: string;
+  recipientRole: string;
   actorName: string;
   kind: string;
   title: string;

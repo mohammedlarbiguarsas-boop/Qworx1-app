@@ -204,6 +204,15 @@ router.post("/qworx/conversations/:conversationId/messages", async (req, res): P
   }
   const [profile] = await db.select({ name: qworxProfiles.name })
     .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+  const recipientId = conversation.participantOneId === userId
+    ? conversation.participantTwoId
+    : conversation.participantOneId;
+  const [recipient] = await db.select({ role: qworxProfiles.role })
+    .from(qworxProfiles).where(eq(qworxProfiles.id, recipientId));
+  if (!recipient) {
+    res.status(404).json({ error: "Conversation recipient not found" });
+    return;
+  }
   const [message] = await db.transaction(async (tx) => {
     const [created] = await tx.insert(qworxMessages).values({
       conversationId: conversation.id,
@@ -212,11 +221,9 @@ router.post("/qworx/conversations/:conversationId/messages", async (req, res): P
     }).returning();
     await tx.update(qworxConversations).set({ updatedAt: created.createdAt })
       .where(eq(qworxConversations.id, conversation.id));
-    const recipientId = conversation.participantOneId === userId
-      ? conversation.participantTwoId
-      : conversation.participantOneId;
     await tx.insert(qworxNotifications).values({
-      userId: recipientId,
+      recipientUserId: recipientId,
+      recipientRole: recipient.role,
       actorName: profile?.name ?? "Qworx",
       kind: "new_message",
       title: "رسالة جديدة",

@@ -475,13 +475,19 @@ export type QworxNotification = {
 };
 
 export function useQworxNotifications() {
-  const { isLoaded, isSignedIn } = useUser();
+  const { isLoaded, isSignedIn, user } = useUser();
   const { profession } = useProfession();
   const queryClient = useQueryClient();
   const query = useGetQworxNotifications({
     query: {
       enabled: isLoaded && !!isSignedIn && !!profession,
-      queryKey: [...getGetQworxNotificationsQueryKey(), "role", profession ?? "unknown"],
+      queryKey: [
+        ...getGetQworxNotificationsQueryKey(),
+        "recipient",
+        user?.id ?? "anonymous",
+        "role",
+        profession ?? "unknown",
+      ],
       refetchInterval: 4_000,
       refetchOnWindowFocus: true,
     },
@@ -491,7 +497,12 @@ export function useQworxNotifications() {
       onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetQworxNotificationsQueryKey() }),
     },
   });
-  return { ...query, notifications: query.data?.notifications ?? [], action };
+  const notifications = (query.data?.notifications ?? []).filter(
+    (notification) =>
+      notification.recipientUserId === user?.id &&
+      notification.recipientRole === profession,
+  );
+  return { ...query, notifications, action };
 }
 
 export function useQworxState(
