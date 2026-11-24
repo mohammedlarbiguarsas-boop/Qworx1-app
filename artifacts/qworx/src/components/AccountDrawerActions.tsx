@@ -1,19 +1,40 @@
+import { useClerk } from "@clerk/react";
 import { useNavigate } from "@tanstack/react-router";
 import { LogOut, UsersRound } from "lucide-react";
+import { useState } from "react";
+
+import { useProfession } from "@/lib/profession";
 
 export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const { signOut } = useClerk();
+  const { clearProfession } = useProfession();
+  const [logoutError, setLogoutError] = useState("");
 
-  const openAccountSwitcher = () => {
+  const openProfessionSwitcher = () => {
     onClose();
-    void navigate({ to: "/account-switcher" });
+    void navigate({
+      to: "/onboarding",
+      search: { changeProfession: true },
+    });
+  };
+
+  const logout = async () => {
+    setLogoutError("");
+    try {
+      await signOut({ redirectUrl: "/onboarding" });
+      clearProfession();
+      onClose();
+    } catch {
+      setLogoutError("تعذر تسجيل الخروج. حاول مرة أخرى.");
+    }
   };
 
   return (
     <footer className="mt-auto shrink-0 space-y-2 border-t border-border bg-[#FFF7ED] px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
       <button
         type="button"
-        onClick={openAccountSwitcher}
+        onClick={openProfessionSwitcher}
         data-testid="button-switch-account"
         className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold hover:bg-surface"
       >
@@ -22,13 +43,18 @@ export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
       </button>
       <button
         type="button"
-        onClick={openAccountSwitcher}
+        onClick={() => void logout()}
         data-testid="button-logout"
         className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold text-destructive hover:bg-destructive/5"
       >
         <LogOut className="size-4" />
         تسجيل الخروج
       </button>
+      {logoutError ? (
+        <p role="alert" className="px-3 text-xs text-destructive">
+          {logoutError}
+        </p>
+      ) : null}
     </footer>
   );
 }

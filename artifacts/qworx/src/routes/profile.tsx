@@ -477,6 +477,7 @@ function ProfileScreen() {
             </section>
             <Link
               to="/onboarding"
+              search={{ changeProfession: true }}
               className="flex items-center gap-3 rounded-3xl border border-border bg-card px-5 py-4 shadow-sm"
             >
               <UserCog className="size-[18px] text-muted-foreground" />
