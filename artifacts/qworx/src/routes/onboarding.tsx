@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { SignInButton, SignUpButton, useAuth, useUser } from "@clerk/react";
+import { SignInButton, SignUpButton, useAuth, useSessionList, useUser } from "@clerk/react";
+import { House } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ProfessionCards } from "@/components/ProfessionCards";
@@ -40,10 +41,14 @@ function OnboardingScreen() {
   const navigate = useNavigate();
   const { user } = useUser();
   const { isSignedIn } = useAuth();
+  const { isLoaded: sessionsLoaded, sessions, setActive } = useSessionList();
   const { state, isLoading } = useQworxState();
   const saveProfile = useQworxAction();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [returningHome, setReturningHome] = useState(false);
+  const [returnError, setReturnError] = useState("");
+  const savedSession = sessions?.find((session) => session.status === "active");
   useEffect(() => {
     if (isLoading) return;
     if (changeProfession) return;
@@ -61,6 +66,35 @@ function OnboardingScreen() {
       navigate({ to: "/" });
     }
   }, [changeProfession, isLoading, navigate, state?.profile?.role, user?.id]);
+
+  const returnToHome = async () => {
+    setReturnError("");
+    if (isSignedIn) {
+      const role = state?.profile?.role;
+      if (role === "workshopOwner") {
+        void navigate({ to: "/management" });
+      } else if (role === "worker") {
+        void navigate({ to: "/artisan" });
+      } else if (role === "supplier" && user?.id) {
+        void navigate({
+          to: "/suppliers/$supplierId",
+          params: { supplierId: user.id },
+        });
+      } else {
+        void navigate({ to: "/" });
+      }
+      return;
+    }
+
+    if (!savedSession || !setActive) return;
+    setReturningHome(true);
+    try {
+      await setActive({ session: savedSession.id, redirectUrl: "/onboarding" });
+    } catch {
+      setReturnError("تعذر استعادة الجلسة المحفوظة. حاول مرة أخرى.");
+      setReturningHome(false);
+    }
+  };
   const selectProfession = async (profession: Profession) => {
     if (profession === "supplier") {
       setSaving(true);
@@ -149,6 +183,24 @@ function OnboardingScreen() {
             )}
           </div>
         )}
+
+        {((changeProfession && isSignedIn) ||
+          (!isSignedIn && sessionsLoaded && !!savedSession)) && (
+          <button
+            type="button"
+            onClick={() => void returnToHome()}
+            disabled={returningHome || (isSignedIn && isLoading)}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card px-5 py-3.5 text-sm font-bold text-foreground disabled:opacity-60"
+          >
+            <House className="size-4" />
+            {returningHome ? "جارٍ العودة إلى الحساب…" : "العودة إلى الرئيسية"}
+          </button>
+        )}
+        {returnError ? (
+          <p role="alert" className="mt-3 text-center text-sm text-destructive">
+            {returnError}
+          </p>
+        ) : null}
       </main>
     </div>
   );

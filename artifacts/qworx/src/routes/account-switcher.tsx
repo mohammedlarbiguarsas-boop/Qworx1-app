@@ -1,9 +1,10 @@
 import { SignIn, useAuth, useSessionList, useUser } from "@clerk/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Check, CircleUserRound, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, CircleUserRound, House, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/lib/i18n";
+import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/account-switcher")({
   head: () => ({
@@ -24,7 +25,9 @@ function AccountSwitcherScreen() {
   const { isLoaded, sessions, setActive } = useSessionList();
   const { isLoaded: isAuthLoaded, isSignedIn, sessionId } = useAuth();
   const { user } = useUser();
+  const { state } = useQworxState();
   const [switchingId, setSwitchingId] = useState("");
+  const [returningHome, setReturningHome] = useState(false);
   const [showSignIn, setShowSignIn] = useState(false);
   const [error, setError] = useState("");
   const [loadingTimedOut, setLoadingTimedOut] = useState(false);
@@ -70,6 +73,36 @@ function AccountSwitcherScreen() {
     }
   };
 
+  const returnToHome = async () => {
+    setError("");
+    if (isSignedIn) {
+      const role = state?.profile?.role;
+      if (role === "workshopOwner") {
+        void navigate({ to: "/management" });
+      } else if (role === "worker") {
+        void navigate({ to: "/artisan" });
+      } else if (role === "supplier" && user?.id) {
+        void navigate({
+          to: "/suppliers/$supplierId",
+          params: { supplierId: user.id },
+        });
+      } else {
+        void navigate({ to: "/" });
+      }
+      return;
+    }
+
+    const savedSession = accounts[0];
+    if (!savedSession || !setActive) return;
+    setReturningHome(true);
+    try {
+      await setActive({ session: savedSession.id, redirectUrl: "/onboarding" });
+    } catch {
+      setError("تعذر استعادة الجلسة المحفوظة. حاول مرة أخرى.");
+      setReturningHome(false);
+    }
+  };
+
   return (
     <div dir={dir} className="min-h-screen bg-background pb-10">
       <main className="mx-auto max-w-md px-5 pb-10">
@@ -86,6 +119,18 @@ function AccountSwitcherScreen() {
             اختيار الحساب
           </h1>
         </header>
+
+        {isSignedIn || accounts.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => void returnToHome()}
+            disabled={returningHome || accountsLoading}
+            className="mb-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3.5 text-sm font-bold text-background disabled:opacity-60"
+          >
+            <House className="size-4" />
+            {returningHome ? "جارٍ العودة إلى الحساب…" : "العودة إلى الرئيسية"}
+          </button>
+        ) : null}
 
         <section className="rounded-3xl border border-border bg-card p-4 shadow-sm">
           <div className="mb-4">
