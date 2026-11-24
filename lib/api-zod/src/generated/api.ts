@@ -46,6 +46,35 @@ export const QworxActionResponse = zod.object({
 
 
 /**
+ * @summary Read a public, privacy-limited production status page
+ */
+export const getWorkshopOrderTrackingPathTokenMin = 32;
+export const getWorkshopOrderTrackingPathTokenMax = 64;
+
+
+
+export const GetWorkshopOrderTrackingParams = zod.object({
+  "token": zod.coerce.string().min(getWorkshopOrderTrackingPathTokenMin).max(getWorkshopOrderTrackingPathTokenMax)
+})
+
+export const GetWorkshopOrderTrackingResponse = zod.object({
+  "modelName": zod.string(),
+  "shape": zod.string(),
+  "dimensions": zod.string(),
+  "quantity": zod.string(),
+  "productUnit": zod.string(),
+  "totalAmount": zod.string(),
+  "depositAmount": zod.string(),
+  "remainingAmount": zod.string(),
+  "status": zod.string(),
+  "events": zod.array(zod.object({
+  "status": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
  * @summary Read the signed-in user's recent notifications
  */
 export const GetQworxNotificationsResponse = zod.object({

@@ -78,6 +78,23 @@ paths:
         "401": { description: Authentication required }
         "404": { description: Resource not found }
         "409": { description: Resource is no longer available }
+  /qworx/workshop-orders/tracking/{token}:
+    get:
+      operationId: getWorkshopOrderTracking
+      tags: [qworx]
+      summary: Read a public, privacy-limited production status page
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, minLength: 32, maxLength: 64 }
+      responses:
+        "200":
+          description: Public order model, payment summary, and status history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkshopOrderTracking" }
+        "404": { description: Tracking link not found }
   /qworx/notifications:
     get:
       operationId: getQworxNotifications
@@ -258,6 +275,27 @@ components:
     QworxState:
       type: object
       additionalProperties: true
+    WorkshopOrderTracking:
+      type: object
+      required: [modelName, shape, dimensions, quantity, productUnit, totalAmount, depositAmount, remainingAmount, status, events]
+      properties:
+        modelName: { type: string }
+        shape: { type: string }
+        dimensions: { type: string }
+        quantity: { type: string }
+        productUnit: { type: string }
+        totalAmount: { type: string }
+        depositAmount: { type: string }
+        remainingAmount: { type: string }
+        status: { type: string }
+        events:
+          type: array
+          items:
+            type: object
+            required: [status, createdAt]
+            properties:
+              status: { type: string }
+              createdAt: { type: string, format: date-time }
     QworxNotification:
       type: object
       required: [id, actorName, kind, title, body, href, createdAt, readAt]

@@ -4,9 +4,16 @@ import { useState } from "react";
 
 import { ArtisanNav } from "@/components/ArtisanExperience";
 import { useI18n } from "@/lib/i18n";
-import { inventoryUnitLabel, useQworxState, type QworxTask, type QworxWorkshopOrder } from "@/lib/qworx";
+import {
+  inventoryUnitLabel,
+  useQworxState,
+  type QworxTask,
+  type QworxWorkshopOrder,
+} from "@/lib/qworx";
 
-export const Route = createFileRoute("/artisan/market")({ component: LegacyWorkshopMarketRedirect });
+export const Route = createFileRoute("/artisan/market")({
+  component: LegacyWorkshopMarketRedirect,
+});
 
 type ProductionOrder = QworxWorkshopOrder;
 
@@ -49,7 +56,9 @@ export function WorkerMarket() {
   );
   const workshopOrders = (state?.workshopOrders ?? []) as ProductionOrder[];
   const activeWorkCount = (id: string | null, workshopId?: string) =>
-    state?.activeWorkCounts?.find((item) => item.workerId === id && (!workshopId || item.workshopId === workshopId))?.count ?? 0;
+    state?.activeWorkCounts?.find(
+      (item) => item.workerId === id && (!workshopId || item.workshopId === workshopId),
+    )?.count ?? 0;
 
   const claim = async (task: QworxTask) => {
     setError("");
@@ -70,7 +79,10 @@ export function WorkerMarket() {
     }
   };
 
-  const updateWorkshopOrder = async (order: ProductionOrder, status: "reserved" | "inProgress" | "completed") => {
+  const updateWorkshopOrder = async (
+    order: ProductionOrder,
+    status: "reserved" | "inProgress" | "completed",
+  ) => {
     setError("");
     const completedQuantity = Number(producedQuantities[order.id] ?? order.quantity ?? 1);
     if (status === "completed" && (!Number.isFinite(completedQuantity) || completedQuantity <= 0)) {
@@ -95,9 +107,11 @@ export function WorkerMarket() {
         });
       }
     } catch {
-      setError(status === "reserved"
-        ? "تعذر حجز الطلبية؛ ربما حجزها حرفي آخر."
-              : "تعذر تحديث حالة الطلبية. تحقق من كمية الإنجاز وتوفر المواد في مخزون الورشة.");
+      setError(
+        status === "reserved"
+          ? "تعذر حجز الطلبية؛ ربما حجزها حرفي آخر."
+          : "تعذر تحديث حالة الطلبية. تحقق من كمية الإنجاز وتوفر المواد في مخزون الورشة.",
+      );
     }
   };
 
@@ -142,141 +156,211 @@ export function WorkerMarket() {
           <section className="mt-5 space-y-3" aria-label="طلبيات الورشة">
             <header>
               <h2 className="text-lg font-extrabold text-foreground">طلبيات الورشة</h2>
-              <p className="mt-1 text-xs text-muted-foreground">تظهر هنا الطلبات المخصصة لفريق ورشتك فقط.</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                تظهر هنا الطلبات المخصصة لفريق ورشتك فقط.
+              </p>
             </header>
             {!!state?.activeWorkCounts?.length && (
               <div className="rounded-2xl border border-border bg-card p-4">
                 <h3 className="text-xs font-bold text-muted-foreground">الطلبيات النشطة للفريق</h3>
                 <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
                   {state.activeWorkCounts.map((item) => (
-                    <div key={`${item.workshopId}-${item.workerId}`} className="min-w-28 rounded-xl bg-surface px-3 py-2.5">
-                      <p className="truncate text-xs font-bold text-foreground">{item.workerName}</p>
-                      <p className="mt-1 text-[10px] text-muted-foreground">{item.count} نشطة · {item.workshopName}</p>
+                    <div
+                      key={`${item.workshopId}-${item.workerId}`}
+                      className="min-w-28 rounded-xl bg-surface px-3 py-2.5"
+                    >
+                      <p className="truncate text-xs font-bold text-foreground">
+                        {item.workerName}
+                      </p>
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        {item.count} نشطة · {item.workshopName}
+                      </p>
                     </div>
                   ))}
                 </div>
               </div>
             )}
-            {workshopOrders.length ? workshopOrders.map((order) => (
-              <article key={order.id} className="rounded-2xl border border-border bg-card p-4 shadow-sm" data-testid={`card-member-workshop-order-${order.id}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="font-bold text-foreground">{order.title}</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {order.source === "facebook" ? "فيسبوك" : order.source === "instagram" ? "إنستغرام" : order.source === "tiktok" ? "تيك توك" : "مباشر"}
-                      {" · "}{order.specialty}
-                    </p>
+            {workshopOrders.length ? (
+              workshopOrders.map((order) => (
+                <article
+                  key={order.id}
+                  className="rounded-2xl border border-border bg-card p-4 shadow-sm"
+                  data-testid={`card-member-workshop-order-${order.id}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-foreground">{order.title}</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {order.modelName || order.specialty} · {order.specialty}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${order.status === "completed" ? "bg-emerald-50 text-emerald-800" : order.priority === "urgent" ? "bg-orange-50 text-orange-800" : "bg-surface text-secondary-foreground"}`}
+                    >
+                      {order.status === "available"
+                        ? "متاحة"
+                        : order.status === "reserved"
+                          ? "محجوزة"
+                          : order.status === "inProgress"
+                            ? "قيد التنفيذ في الورشة"
+                            : "منجزة"}
+                      {order.priority === "urgent" && order.status !== "completed"
+                        ? " · مستعجلة"
+                        : ""}
+                    </span>
                   </div>
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${order.status === "completed" ? "bg-emerald-50 text-emerald-800" : order.priority === "urgent" ? "bg-orange-50 text-orange-800" : "bg-surface text-secondary-foreground"}`}>
-                    {order.status === "available" ? "متاحة" : order.status === "reserved" ? "محجوزة" : order.status === "inProgress" ? "قيد التنفيذ في الورشة" : "منجزة"}
-                    {order.priority === "urgent" && order.status !== "completed" ? " · مستعجلة" : ""}
-                  </span>
-                </div>
-                <p className="mt-2 text-[11px] text-muted-foreground">
-                  {order.workshopName}
-                  {order.status === "available" ? ` · لديك ${activeWorkCount(state?.profile?.id ?? null, order.workshopId)} طلبيات نشطة` : ""}
-                </p>
-                <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-secondary-foreground">
-                  <Package className="size-3.5" />
-                  الكمية المطلوبة: {quantityLabel(order.quantity ?? 1)} {order.productUnit || "قطعة"}
-                </p>
-                {order.status === "inProgress" && (
-                  <label className="mt-3 block text-xs font-semibold text-muted-foreground">
-                    الكمية المنجزة
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={producedQuantities[order.id] ?? String(order.quantity ?? 1)}
-                      onChange={(event) =>
-                        setProducedQuantities((current) => ({
-                          ...current,
-                          [order.id]: event.target.value,
-                        }))
-                      }
-                      className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
-                    />
-                  </label>
-                )}
-                {order.status === "completed" && (
-                  <p className="mt-2 text-xs font-semibold text-emerald-800">
-                    الكمية المضافة للمنتجات الجاهزة:{" "}
-                    {quantityLabel(order.producedQuantity ?? order.quantity ?? 1)}{" "}
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    {order.workshopName}
+                    {order.status === "available"
+                      ? ` · لديك ${activeWorkCount(state?.profile?.id ?? null, order.workshopId)} طلبيات نشطة`
+                      : ""}
+                  </p>
+                  <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-secondary-foreground">
+                    <Package className="size-3.5" />
+                    الكمية المطلوبة: {quantityLabel(order.quantity ?? 1)}{" "}
                     {order.productUnit || "قطعة"}
                   </p>
-                )}
-                {order.notes && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-secondary-foreground">{order.notes}</p>}
-                {order.deliveryDate && <p className="mt-2 text-xs text-muted-foreground">موعد التسليم: {formatWorkDate(order.deliveryDate)}</p>}
-                <section className="mt-3 border-t border-border pt-3">
-                  <h4 className="inline-flex items-center gap-1.5 text-xs font-bold">
-                    <Package className="size-3.5" /> المواد المطلوبة
-                  </h4>
-                  {order.materials?.length ? (
-                    <ul className="mt-2 space-y-1.5">
-                      {order.materials.map((material, index) => (
-                        <li
-                          key={`${material.inventoryItemId}-${index}`}
-                          className="flex items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-xs"
-                        >
-                          <span className="font-semibold">{material.itemName}</span>
-                          <span className={`shrink-0 text-[11px] ${material.deducted ? "text-emerald-800" : Number(material.availableQuantity ?? 0) >= Number(material.quantity) ? "text-emerald-800" : "text-amber-800"}`}>
-                            {quantityLabel(material.quantity)} {inventoryUnitLabel(material.unit)}
-                            {material.deducted
-                              ? " · تم الصرف"
-                              : Number(material.availableQuantity ?? 0) >= Number(material.quantity)
-                                ? ` · متوفر ${quantityLabel(material.availableQuantity ?? 0)}`
-                                : ` · غير كافٍ، المتوفر ${quantityLabel(material.availableQuantity ?? 0)}`}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-2 text-xs text-muted-foreground">لم تُحدد مواد لهذه الطلبية.</p>
+                  {order.status === "inProgress" && (
+                    <label className="mt-3 block text-xs font-semibold text-muted-foreground">
+                      الكمية المنجزة
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={producedQuantities[order.id] ?? String(order.quantity ?? 1)}
+                        onChange={(event) =>
+                          setProducedQuantities((current) => ({
+                            ...current,
+                            [order.id]: event.target.value,
+                          }))
+                        }
+                        className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                        data-testid={`input-member-produced-${order.id}`}
+                      />
+                    </label>
                   )}
-                </section>
-                <details className="mt-3 border-t border-border pt-3">
-                  <summary className="cursor-pointer list-none text-xs font-bold">
-                    <span className="inline-flex items-center gap-1.5">
-                      <ClipboardList className="size-3.5" />
-                      سجل تقدم الطلبية ({order.events?.length ?? 0})
-                    </span>
-                  </summary>
-                  {order.events?.length ? (
-                    <ol className="mt-3 space-y-3 border-s-2 border-border ps-3">
-                      {[...order.events].reverse().map((event, index) => (
-                        <li key={event.id || `${event.createdAt}-${index}`} className="relative">
-                          <span className="absolute -start-[17px] top-1 size-2 rounded-full bg-primary" />
-                          <p className="text-xs font-bold">
-                            {event.status === "available" ? "متاحة" : event.status === "reserved" ? "محجوزة" : event.status === "inProgress" ? "قيد التنفيذ في الورشة" : event.status === "completed" ? "منجزة" : event.status}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">
-                            {event.actorName} · {eventDateLabel(event.createdAt)}
-                          </p>
-                          {event.note && <p className="mt-1 text-xs leading-5 text-secondary-foreground">{event.note}</p>}
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <p className="mt-2 text-xs text-muted-foreground">سيظهر سجل التقدم عند تحديث الحالة.</p>
+                  {order.status === "completed" && (
+                    <p className="mt-2 text-xs font-semibold text-emerald-800">
+                      الكمية المضافة للمنتجات الجاهزة:{" "}
+                      {quantityLabel(order.producedQuantity ?? order.quantity ?? 1)}{" "}
+                      {order.productUnit || "قطعة"}
+                    </p>
                   )}
-                </details>
-                {order.status === "available" ? (
-                  <button type="button" onClick={() => void updateWorkshopOrder(order, "reserved")} disabled={action.isPending}
-                    className="mt-3 w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:opacity-50">
-                    حجز للعمل في الورشة
-                  </button>
-                ) : order.workerId === state?.profile?.id && order.status === "reserved" ? (
-                  <button type="button" onClick={() => void updateWorkshopOrder(order, "inProgress")} disabled={action.isPending}
-                    className="mt-3 w-full rounded-xl border border-border py-3 text-sm font-bold disabled:opacity-50">بدء التنفيذ في الورشة</button>
-                ) : order.workerId === state?.profile?.id && order.status === "inProgress" ? (
-                  <button type="button" onClick={() => void updateWorkshopOrder(order, "completed")} disabled={action.isPending}
-                    className="mt-3 w-full rounded-xl bg-emerald-700 py-3 text-sm font-bold text-white disabled:opacity-50">تسجيل الطلبية كمنجزة</button>
-                ) : order.workerId === state?.profile?.id ? (
-                  <p className="mt-3 text-xs font-semibold text-emerald-800">أنجزت هذه الطلبية.</p>
-                ) : null}
-              </article>
-            )) : (
-              <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">لا توجد طلبيات متاحة أو مسندة إليك حالياً.</p>
+                  {order.notes && (
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-secondary-foreground">
+                      {order.notes}
+                    </p>
+                  )}
+                  {order.deliveryDate && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      موعد التسليم: {formatWorkDate(order.deliveryDate)}
+                    </p>
+                  )}
+                  <section className="mt-3 border-t border-border pt-3">
+                    <h4 className="inline-flex items-center gap-1.5 text-xs font-bold">
+                      <Package className="size-3.5" /> المواد المطلوبة
+                    </h4>
+                    {order.materials?.length ? (
+                      <ul className="mt-2 space-y-1.5">
+                        {order.materials.map((material, index) => (
+                          <li
+                            key={`${material.inventoryItemId}-${index}`}
+                            className="flex items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 text-xs"
+                          >
+                            <span className="font-semibold">{material.itemName}</span>
+                            <span className="shrink-0 text-[11px] text-secondary-foreground">
+                              {quantityLabel(material.quantity)} {inventoryUnitLabel(material.unit)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        لم تُحدد مواد لهذه الطلبية.
+                      </p>
+                    )}
+                  </section>
+                  <details className="mt-3 border-t border-border pt-3">
+                    <summary className="cursor-pointer list-none text-xs font-bold">
+                      <span className="inline-flex items-center gap-1.5">
+                        <ClipboardList className="size-3.5" />
+                        سجل تقدم الطلبية ({order.events?.length ?? 0})
+                      </span>
+                    </summary>
+                    {order.events?.length ? (
+                      <ol className="mt-3 space-y-3 border-s-2 border-border ps-3">
+                        {[...order.events].reverse().map((event, index) => (
+                          <li key={event.id || `${event.createdAt}-${index}`} className="relative">
+                            <span className="absolute -start-[17px] top-1 size-2 rounded-full bg-primary" />
+                            <p className="text-xs font-bold">
+                              {event.status === "available"
+                                ? "متاحة"
+                                : event.status === "reserved"
+                                  ? "محجوزة"
+                                  : event.status === "inProgress"
+                                    ? "قيد التنفيذ في الورشة"
+                                    : event.status === "completed"
+                                      ? "منجزة"
+                                      : event.status}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {event.actorName} · {eventDateLabel(event.createdAt)}
+                            </p>
+                            {event.note && (
+                              <p className="mt-1 text-xs leading-5 text-secondary-foreground">
+                                {event.note}
+                              </p>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        سيظهر سجل التقدم عند تحديث الحالة.
+                      </p>
+                    )}
+                  </details>
+                  {order.status === "available" ? (
+                    <button
+                      type="button"
+                      onClick={() => void updateWorkshopOrder(order, "reserved")}
+                      disabled={action.isPending}
+                      className="mt-3 w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:opacity-50"
+                      data-testid={`button-member-book-order-${order.id}`}
+                    >
+                      حجز للعمل في الورشة
+                    </button>
+                  ) : order.workerId === state?.profile?.id && order.status === "reserved" ? (
+                    <button
+                      type="button"
+                      onClick={() => void updateWorkshopOrder(order, "inProgress")}
+                      disabled={action.isPending}
+                      className="mt-3 w-full rounded-xl border border-border py-3 text-sm font-bold disabled:opacity-50"
+                      data-testid={`button-member-start-order-${order.id}`}
+                    >
+                      بدء التنفيذ في الورشة
+                    </button>
+                  ) : order.workerId === state?.profile?.id && order.status === "inProgress" ? (
+                    <button
+                      type="button"
+                      onClick={() => void updateWorkshopOrder(order, "completed")}
+                      disabled={action.isPending}
+                      className="mt-3 w-full rounded-xl bg-emerald-700 py-3 text-sm font-bold text-white disabled:opacity-50"
+                      data-testid={`button-member-complete-order-${order.id}`}
+                    >
+                      تسجيل الطلبية كمنجزة
+                    </button>
+                  ) : order.workerId === state?.profile?.id ? (
+                    <p className="mt-3 text-xs font-semibold text-emerald-800">
+                      أنجزت هذه الطلبية.
+                    </p>
+                  ) : null}
+                </article>
+              ))
+            ) : (
+              <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">
+                لا توجد طلبيات متاحة أو مسندة إليك حالياً.
+              </p>
             )}
           </section>
         )}

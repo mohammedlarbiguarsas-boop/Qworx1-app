@@ -1,12 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { ChevronRight, Flame, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronRight, ClipboardList, Flame, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
 import { useQworxFeedFilter } from "@/components/QworxHeader";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
+import { useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
 import { orders, stageColor, stageKey, type Order, type Urgency } from "@/lib/orders";
 
 export const Route = createFileRoute("/")({
@@ -69,7 +70,9 @@ function OrderCard({ order }: { order: Order }) {
               {t(stageKey[order.stage])}
             </span>
             <span>{t(order.dayKey)}</span>
-            {order.daysLeft <= 7 && <span className="font-semibold text-foreground">{remaining}</span>}
+            {order.daysLeft <= 7 && (
+              <span className="font-semibold text-foreground">{remaining}</span>
+            )}
           </div>
         </div>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
@@ -90,18 +93,16 @@ function HomeScreen() {
     if (professionReady && profession === "worker") navigate({ to: "/onboarding" });
   }, [professionReady, profession, navigate]);
 
-  return (
-    profession === "supplier" ? <SupplierHomeFeedScreen /> :
+  return profession === "supplier" ? (
+    <SupplierHomeFeedScreen />
+  ) : profession === "workshopOwner" ? (
+    <WorkshopOwnerHome />
+  ) : (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-32">
         <section className="mt-5">
           <div className="flex items-baseline justify-between">
             <h2 className="text-[17px] font-bold text-foreground">{t("home.orders")}</h2>
-            {profession === "workshopOwner" ? (
-              <Link to="/management/orders" className="text-[13px] font-semibold text-muted-foreground">
-                {t("home.viewAll")}
-              </Link>
-            ) : null}
           </div>
           <div className="mt-4 space-y-2.5">
             {orders.map((order) => (
@@ -113,6 +114,203 @@ function HomeScreen() {
         <ProfessionalFeed hideTitle feedFilter={feedFilter} />
       </main>
 
+      <QworxBottomNav active="home" />
+    </div>
+  );
+}
+
+function WorkshopOwnerHome() {
+  const { dir } = useI18n();
+  const { state, isLoading, isError, refetch } = useQworxState();
+  const [copiedTrackingId, setCopiedTrackingId] = useState("");
+  const [trackingCopyErrorId, setTrackingCopyErrorId] = useState("");
+  const orders = state?.workshopOrders ?? [];
+  const status: Record<QworxWorkshopOrder["status"], string> = {
+    available: "متاحة",
+    reserved: "محجوزة",
+    inProgress: "قيد التنفيذ",
+    completed: "منجزة",
+  };
+  const money = (value: string | number) =>
+    new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+  const copyTracking = async (order: QworxWorkshopOrder) => {
+    if (!order.trackingToken) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/orders/track/${order.trackingToken}`);
+      setCopiedTrackingId(order.id);
+      setTrackingCopyErrorId("");
+      window.setTimeout(() => setCopiedTrackingId(""), 2200);
+    } catch {
+      setTrackingCopyErrorId(order.id);
+      setCopiedTrackingId("");
+      window.setTimeout(() => setTrackingCopyErrorId(""), 3000);
+    }
+  };
+  return (
+    <div dir={dir} className="min-h-[100dvh] bg-background">
+      <main className="mx-auto max-w-2xl px-4 pb-32 pt-5 sm:px-6">
+        <header className="rounded-[1.75rem] bg-primary px-5 py-6 text-primary-foreground">
+          <p className="text-xs font-semibold text-primary-foreground/70">نظرة الورشة اليوم</p>
+          <h1 className="mt-2 text-2xl font-extrabold">{state?.workshop?.name || "ورشتك"}</h1>
+          <div className="mt-5 flex items-end justify-between">
+            <div>
+              <span className="block text-3xl font-extrabold">
+                {orders.filter((order) => order.status !== "completed").length}
+              </span>
+              <span className="text-xs text-primary-foreground/75">طلبات ما زالت مفتوحة</span>
+            </div>
+            <Link
+              to="/management/orders"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-background px-3 text-xs font-bold text-foreground"
+              data-testid="link-home-manage-orders"
+            >
+              إدارة الطلبيات <ChevronRight className="size-4 rtl:rotate-180" />
+            </Link>
+          </div>
+        </header>
+        <section className="mt-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-extrabold">طلبات الورشة</h2>
+            <Link
+              to="/management/orders"
+              className="text-xs font-bold text-primary"
+              data-testid="link-home-all-orders"
+            >
+              عرض الكل
+            </Link>
+          </div>
+          <div className="mt-3 space-y-3">
+            {isLoading ? (
+              <>
+                <div className="h-32 animate-pulse rounded-2xl bg-card" />
+                <div className="h-32 animate-pulse rounded-2xl bg-card" />
+              </>
+            ) : isError ? (
+              <div className="rounded-2xl border border-border bg-card p-5 text-center">
+                <p className="text-sm font-bold">تعذر تحميل طلبات الورشة</p>
+                <button
+                  onClick={() => void refetch()}
+                  className="mt-3 rounded-lg border border-border px-4 py-2 text-xs font-bold"
+                  data-testid="button-home-retry-orders"
+                >
+                  إعادة المحاولة
+                </button>
+              </div>
+            ) : orders.length ? (
+              orders.slice(0, 6).map((order) => (
+                <article
+                  key={order.id}
+                  className="rounded-2xl border border-border bg-card p-4 shadow-sm"
+                  data-testid={`card-home-workshop-order-${order.id}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-extrabold">{order.title}</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {order.customerName} · {order.modelName || order.specialty}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${order.status === "completed" ? "bg-emerald-50 text-emerald-800" : order.priority === "urgent" ? "bg-amber-50 text-amber-900" : "bg-surface text-secondary-foreground"}`}
+                    >
+                      {status[order.status]}
+                      {order.priority === "urgent" && order.status !== "completed"
+                        ? " · عاجلة"
+                        : ""}
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-surface p-3 text-xs">
+                    <span className="text-muted-foreground">الكمية</span>
+                    <strong>
+                      {money(order.quantity)} {order.productUnit || "قطعة"}
+                    </strong>
+                    <span className="text-muted-foreground">الإجمالي</span>
+                    <strong>{money(order.totalAmount || 0)} دج</strong>
+                    <span className="text-muted-foreground">العربون</span>
+                    <strong>{money(order.depositAmount || 0)} دج</strong>
+                    <span className="text-muted-foreground">المتبقي</span>
+                    <strong>
+                      {money(Number(order.totalAmount || 0) - Number(order.depositAmount || 0))} دج
+                    </strong>
+                  </div>
+                  {order.customerPhone && (
+                    <p className="mt-2 text-xs text-muted-foreground" dir="ltr">
+                      {order.customerPhone}
+                    </p>
+                  )}
+                  {order.customerAddress && (
+                    <p className="mt-1 text-xs text-muted-foreground">{order.customerAddress}</p>
+                  )}
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {order.shape || "الشكل غير محدد"}
+                    {order.dimensions ? ` · ${order.dimensions}` : ""} · {order.specialty}
+                  </p>
+                  {order.deliveryDate && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      التسليم:{" "}
+                      {new Intl.DateTimeFormat("ar-DZ", {
+                        dateStyle: "medium",
+                        timeZone: "Africa/Algiers",
+                      }).format(new Date(`${order.deliveryDate}T12:00:00Z`))}
+                    </p>
+                  )}
+                  {order.materials?.length ? (
+                    <ul className="mt-2 space-y-1 border-t border-border pt-2 text-[11px] text-muted-foreground">
+                      {order.materials.map((material, index) => {
+                        const stock = state?.inventory?.find((item) => item.id === material.inventoryItemId);
+                        return (
+                          <li key={`${material.inventoryItemId}-${index}`} className="flex justify-between gap-2">
+                            <span>{material.itemName} · {money(material.quantity)} {material.unit}</span>
+                            <span className={material.deducted ? "font-semibold text-emerald-800" : "text-muted-foreground"}>
+                              {material.deducted ? "تم الصرف" : `متوفر ${money(stock?.quantity ?? 0)}`}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                  {order.notes && (
+                    <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-secondary-foreground">
+                      ملاحظات التنفيذ: {order.notes}
+                    </p>
+                  )}
+                  {order.workerId && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      الحرفي: {state?.relations?.find((relation) => relation.profile?.id === order.workerId)?.profile?.name || "مرتبط بالطلبية"}
+                    </p>
+                  )}
+                  {order.trackingToken && (
+                    <button
+                      type="button"
+                      onClick={() => void copyTracking(order)}
+                      className="mt-3 rounded-lg border border-border px-3 py-2 text-[11px] font-bold"
+                      data-testid={`button-home-copy-tracking-${order.id}`}
+                    >
+                      {copiedTrackingId === order.id
+                        ? "تم نسخ رابط الزبون"
+                        : trackingCopyErrorId === order.id
+                          ? "تعذر النسخ؛ افتح الإدارة لإعادة المحاولة"
+                          : "نسخ رابط تتبع الزبون"}
+                    </button>
+                  )}
+                </article>
+              ))
+            ) : (
+              <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-9 text-center">
+                <ClipboardList className="mx-auto size-7 text-muted-foreground" />
+                <p className="mt-2 text-sm font-bold">لا توجد طلبيات في السجل</p>
+                <Link
+                  to="/management/orders"
+                  className="mt-3 inline-flex rounded-xl bg-foreground px-4 py-2.5 text-xs font-bold text-background"
+                  data-testid="link-home-create-order"
+                >
+                  إضافة أول طلبية
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
       <QworxBottomNav active="home" />
     </div>
   );

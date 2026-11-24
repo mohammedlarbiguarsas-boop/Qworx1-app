@@ -28,3 +28,5 @@ export * from './qworxNotificationList';
 export * from './qworxState';
 export * from './uploadUrlRequest';
 export * from './uploadUrlResponse';
+export * from './workshopOrderTracking';
+export * from './workshopOrderTrackingEventsItem';

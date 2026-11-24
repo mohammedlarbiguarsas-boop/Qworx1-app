@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Boxes,
   Check,
-  ChevronDown,
   CircleDollarSign,
   Pencil,
   Plus,
@@ -45,6 +44,10 @@ const sofaTypes: Array<{ value: ModelType; label: string }> = [
   { value: "6-seat", label: "6 مقاعد" },
   { value: "L", label: "زاوية L" },
   { value: "U", label: "زاوية U" },
+  { value: "طاولة و6 كراسي", label: "طاولة و6 كراسي" },
+  { value: "بوف", label: "بوف" },
+  { value: "طابل باز", label: "طابل باز" },
+  { value: "قطعة مفردة", label: "قطعة مفردة" },
 ];
 const modelFields = sofaMaterials.map(({ field, key: material, label }) => ({
   key: field,
@@ -359,22 +362,22 @@ function ModelForm({
           />
         </label>
         <label className={label}>
-          نوع الصالون
-          <span className="relative block">
-            <select
-              name="sofaType"
-              defaultValue={model?.sofaType ?? "7-seat"}
-              className={`${input} appearance-none pe-9`}
-              data-testid="select-model-type"
-            >
+          نوع المنتج أو التركيبة
+          <input
+            name="sofaType"
+            list="workshop-model-types"
+            required
+            maxLength={40}
+            defaultValue={model?.sofaType ?? "7-seat"}
+            placeholder="مثال: طاولة و6 كراسي"
+            className={input}
+            data-testid="input-model-type"
+          />
+          <datalist id="workshop-model-types">
               {sofaTypes.map((type) => (
-                <option key={type.value} value={type.value}>
-                  {type.label}
-                </option>
+                <option key={type.value} value={type.value}>{type.label}</option>
               ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute end-3 top-4 size-4 text-[#78827b]" />
-          </span>
+          </datalist>
         </label>
         <label className={label}>
           الطول القياسي (سم)
@@ -504,6 +507,7 @@ function ModelCard({
   onDelete: () => void;
 }) {
   const type = sofaTypes.find((entry) => entry.value === model.sofaType)?.label ?? model.sofaType;
+  const unitCount = /seat|مقاعد/.test(model.sofaType) ? `${model.seatCount} مقاعد` : `${model.seatCount} وحدة معيارية`;
   const materialTotal = modelFields.reduce((sum, field) => {
     const cost = costs.find((row) => row.materialKey === field.material);
     return sum + numeric(model[field.key]) * numeric(cost?.unitCost);
@@ -524,7 +528,7 @@ function ModelCard({
           <div className="min-w-0">
             <h3 className="truncate font-extrabold">{model.name}</h3>
             <p className="mt-1 text-xs text-[#77817b]">
-              {type} · {model.seatCount} مقاعد
+              {type} · {unitCount}
             </p>
           </div>
         </div>

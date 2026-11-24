@@ -106,6 +106,24 @@ export interface QworxActionResult {
 
 export interface QworxState { [key: string]: unknown }
 
+export type WorkshopOrderTrackingEventsItem = {
+  status: string;
+  createdAt: string;
+};
+
+export interface WorkshopOrderTracking {
+  modelName: string;
+  shape: string;
+  dimensions: string;
+  quantity: string;
+  productUnit: string;
+  totalAmount: string;
+  depositAmount: string;
+  remainingAmount: string;
+  status: string;
+  events: WorkshopOrderTrackingEventsItem[];
+}
+
 export interface QworxNotification {
   id: string;
   actorName: string;

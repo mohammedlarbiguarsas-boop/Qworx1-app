@@ -42,7 +42,16 @@ export type QworxWorkshopOrder = {
   workshopId: string;
   workshopName: string;
   title: string;
-  source: "facebook" | "instagram" | "tiktok" | "direct";
+  customerName?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  totalAmount?: string;
+  depositAmount?: string;
+  workshopModelId?: string | null;
+  modelName?: string;
+  shape?: string;
+  dimensions?: string;
+  trackingToken?: string | null;
   specialty: string;
   notes: string;
   deliveryDate: string | null;
@@ -59,7 +68,7 @@ export type QworxWorkshopOrder = {
     category: string;
     unit: string;
     quantity: string;
-    availableQuantity: string | null;
+    availableQuantity?: string | null;
     deducted: boolean;
   }>;
   events: Array<{
@@ -259,7 +268,7 @@ export type QworxWorkshopModel = {
   id: string;
   workshopId: string;
   name: string;
-  sofaType: "7-seat" | "6-seat" | "L" | "U";
+  sofaType: string;
   standardLengthCm: number;
   standardWidthCm: number;
   seatCount: number;

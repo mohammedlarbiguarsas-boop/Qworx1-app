@@ -42,7 +42,13 @@ import {
   qworxWorkshopOrderMaterials,
   qworxWorkshopOrderEvents,
 } from "@workspace/db";
-import { QworxActionBody, QworxActionResponse, GetQworxStateResponse } from "@workspace/api-zod";
+import {
+  GetWorkshopOrderTrackingParams,
+  GetWorkshopOrderTrackingResponse,
+  QworxActionBody,
+  QworxActionResponse,
+  GetQworxStateResponse,
+} from "@workspace/api-zod";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 
 const router: IRouter = Router();
@@ -50,6 +56,28 @@ const objectStorage = new ObjectStorageService();
 const stages = new Set(["carcass", "foam", "upholstery", "assembly", "ready"]);
 const text = (value: unknown, max = 200) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
+type WorkshopOrderRow = typeof qworxWorkshopOrders.$inferSelect & { workshopName?: string };
+const workerWorkshopOrderView = (order: WorkshopOrderRow) => ({
+  id: order.id,
+  workshopId: order.workshopId,
+  workshopName: order.workshopName,
+  title: order.title,
+  modelName: order.modelName,
+  shape: order.shape,
+  dimensions: order.dimensions,
+  specialty: order.specialty,
+  notes: order.notes,
+  deliveryDate: order.deliveryDate,
+  priority: order.priority,
+  assignmentMode: order.assignmentMode,
+  status: order.status,
+  workerId: order.workerId,
+  quantity: order.quantity,
+  productUnit: order.productUnit,
+  producedQuantity: order.producedQuantity,
+  createdAt: order.createdAt,
+  updatedAt: order.updatedAt,
+});
 const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const supplierOfferCategory = (value: string) => {
@@ -1037,6 +1065,53 @@ async function sharedPosts(viewerId: string, filters: { profileId?: string; auth
   ).limit(100);
 }
 
+router.get("/qworx/workshop-orders/tracking/:token", async (req, res): Promise<void> => {
+  const parsed = GetWorkshopOrderTrackingParams.safeParse(req.params);
+  if (!parsed.success || !/^[A-Za-z0-9_-]{43}$/.test(parsed.data.token)) {
+    res.status(404).json({ error: "Tracking link not found" });
+    return;
+  }
+  res.set("Cache-Control", "private, no-store");
+  const [order] = await db.select({
+    title: qworxWorkshopOrders.title,
+    modelName: qworxWorkshopOrders.modelName,
+    shape: qworxWorkshopOrders.shape,
+    dimensions: qworxWorkshopOrders.dimensions,
+    quantity: qworxWorkshopOrders.quantity,
+    productUnit: qworxWorkshopOrders.productUnit,
+    totalAmount: qworxWorkshopOrders.totalAmount,
+    depositAmount: qworxWorkshopOrders.depositAmount,
+    status: qworxWorkshopOrders.status,
+    id: qworxWorkshopOrders.id,
+  }).from(qworxWorkshopOrders)
+    .where(eq(qworxWorkshopOrders.trackingToken, parsed.data.token))
+    .limit(1);
+  if (!order) {
+    res.status(404).json({ error: "Tracking link not found" });
+    return;
+  }
+  const events = await db.select({
+    status: qworxWorkshopOrderEvents.status,
+    createdAt: qworxWorkshopOrderEvents.createdAt,
+  }).from(qworxWorkshopOrderEvents)
+    .where(eq(qworxWorkshopOrderEvents.orderId, order.id))
+    .orderBy(asc(qworxWorkshopOrderEvents.createdAt));
+  const totalAmount = Number(order.totalAmount);
+  const depositAmount = Number(order.depositAmount);
+  res.json(GetWorkshopOrderTrackingResponse.parse({
+    modelName: order.modelName || order.title,
+    shape: order.shape,
+    dimensions: order.dimensions,
+    quantity: order.quantity,
+    productUnit: order.productUnit,
+    totalAmount: order.totalAmount,
+    depositAmount: order.depositAmount,
+    remainingAmount: Math.max(0, totalAmount - depositAmount).toFixed(2),
+    status: order.status,
+    events,
+  }));
+});
+
 router.get("/qworx/state", async (req, res): Promise<void> => {
   const userId = getAuth(req).userId;
   if (!userId) {
@@ -1178,7 +1253,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   const workerTasks = profile?.role === "worker"
     ? await db.select().from(qworxTasks).where(eq(qworxTasks.workerId, userId)).orderBy(desc(qworxTasks.createdAt))
     : [];
-  const workshopOrders = profile?.role === "workshopOwner" && workshop
+  let workshopOrders = profile?.role === "workshopOwner" && workshop
     ? await db.select({
         ...getTableColumns(qworxWorkshopOrders),
         workshopName: qworxWorkshops.name,
@@ -1201,6 +1276,20 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           ))
           .orderBy(desc(qworxWorkshopOrders.createdAt))
       : [];
+  if (profile?.role === "workshopOwner" && workshop) {
+    workshopOrders = await Promise.all(workshopOrders.map(async (order) => {
+      if (order.trackingToken) return order;
+      const candidate = randomBytes(32).toString("base64url");
+      const [saved] = await db.update(qworxWorkshopOrders)
+        .set({ trackingToken: candidate })
+        .where(and(eq(qworxWorkshopOrders.id, order.id), isNull(qworxWorkshopOrders.trackingToken)))
+        .returning({ trackingToken: qworxWorkshopOrders.trackingToken });
+      if (saved) return { ...order, trackingToken: saved.trackingToken };
+      const [latest] = await db.select({ trackingToken: qworxWorkshopOrders.trackingToken })
+        .from(qworxWorkshopOrders).where(eq(qworxWorkshopOrders.id, order.id));
+      return { ...order, trackingToken: latest?.trackingToken ?? null };
+    }));
+  }
   const workshopOrderIds = workshopOrders.map((order) => order.id);
   const workshopOrderMaterials = workshopOrderIds.length
     ? await db.select({
@@ -1247,6 +1336,31 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         createdAt: event.createdAt,
       })),
   }));
+  const visibleWorkshopOrders = profile?.role === "worker"
+    ? enrichedWorkshopOrders.map((order) => ({
+        id: order.id,
+        workshopId: order.workshopId,
+        workshopName: order.workshopName,
+        title: order.title,
+        modelName: order.modelName,
+        shape: order.shape,
+        dimensions: order.dimensions,
+        specialty: order.specialty,
+        notes: order.notes,
+        deliveryDate: order.deliveryDate,
+        priority: order.priority,
+        assignmentMode: order.assignmentMode,
+        status: order.status,
+        workerId: order.workerId,
+        quantity: order.quantity,
+        productUnit: order.productUnit,
+        producedQuantity: order.producedQuantity,
+        createdAt: order.createdAt,
+        updatedAt: order.updatedAt,
+        materials: order.materials.map(({ availableQuantity: _available, ...material }) => material),
+        events: order.events,
+      }))
+    : enrichedWorkshopOrders;
   const activeWorkCounts = memberWorkshopIds.length || workshop
     ? await db.select({
         workshopId: qworxWorkshopOrders.workshopId,
@@ -1283,6 +1397,15 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   );
   const inventory = workshop
     ? await db.select().from(qworxInventoryItems).where(eq(qworxInventoryItems.workshopId, workshop.id))
+    : [];
+  const workshopModels = workshop
+    ? await db.select().from(qworxWorkshopModels)
+        .where(eq(qworxWorkshopModels.workshopId, workshop.id))
+        .orderBy(asc(qworxWorkshopModels.name))
+    : [];
+  const materialCosts = workshop
+    ? await db.select().from(qworxWorkshopMaterialCosts)
+        .where(eq(qworxWorkshopMaterialCosts.workshopId, workshop.id))
     : [];
   const inventoryMovements = workshop
     ? await db.select().from(qworxInventoryMovements).where(eq(qworxInventoryMovements.workshopId, workshop.id))
@@ -1489,7 +1612,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     relations,
     tasks: profile?.role === "workshopOwner" ? ownTasks : workerTasks,
     availableTasks,
-    workshopOrders: enrichedWorkshopOrders,
+    workshopOrders: visibleWorkshopOrders,
+    workshopModels,
+    materialCosts,
     activeWorkCounts,
     applications,
     posts,
@@ -1935,7 +2060,14 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const [actor] = await db.select({ name: qworxProfiles.name })
       .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
     const title = text(data.title, 140);
-    const source = text(data.source, 20) || "direct";
+    const customerName = text(data.customerName, 120);
+    const customerPhone = text(data.customerPhone, 40);
+    const customerAddress = text(data.customerAddress, 240);
+    const totalAmount = Number(data.totalAmount ?? 0);
+    const depositAmount = Number(data.depositAmount ?? 0);
+    const workshopModelId = text(data.workshopModelId, 36);
+    const shape = text(data.shape, 80);
+    const dimensions = text(data.dimensions, 120);
     const specialty = text(data.specialty, 60);
     const notes = text(data.notes, 500);
     const deliveryDate = text(data.deliveryDate, 10) || null;
@@ -1963,12 +2095,14 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       deliveryDateValue.toISOString().slice(0, 10) === deliveryDate
     );
     if (!workshop || !title || !specialty ||
-      !["facebook", "instagram", "tiktok", "direct"].includes(source) ||
       !["normal", "urgent"].includes(priority) ||
       !["open", "direct"].includes(assignmentMode) ||
       (assignmentMode === "direct" && !workerId) ||
       (assignmentMode === "open" && workerId) ||
       !Number.isFinite(quantity) || quantity < 0.01 || quantity > 100_000 ||
+      !Number.isFinite(totalAmount) || totalAmount < 0 || totalAmount > 1_000_000_000 ||
+      !Number.isFinite(depositAmount) || depositAmount < 0 || depositAmount > totalAmount ||
+      (workshopModelId !== "" && !isUuid(workshopModelId)) ||
       !productUnit || hasInvalidMaterialPayload || hasDuplicateMaterials ||
       materialInputs.length > 100 ||
       materialInputs.some((material) =>
@@ -1980,6 +2114,16 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       !validDate
     ) {
       res.status(400).json({ error: "Valid workshop order details are required" });
+      return;
+    }
+    const [selectedModel] = workshopModelId
+      ? await db.select().from(qworxWorkshopModels).where(and(
+          eq(qworxWorkshopModels.id, workshopModelId),
+          eq(qworxWorkshopModels.workshopId, workshop.id),
+        ))
+      : [];
+    if (workshopModelId && !selectedModel) {
+      res.status(400).json({ error: "Selected model does not belong to this workshop" });
       return;
     }
     const [worker] = workerId
@@ -2010,7 +2154,19 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       const [created] = await tx.insert(qworxWorkshopOrders).values({
         workshopId: workshop.id,
         title,
-        source,
+        source: "direct",
+        customerName,
+        customerPhone,
+        customerAddress,
+        totalAmount: totalAmount.toFixed(2),
+        depositAmount: depositAmount.toFixed(2),
+        workshopModelId: selectedModel?.id ?? null,
+        modelName: selectedModel?.name ?? (text(data.modelName, 140) || title),
+        shape: shape || selectedModel?.sofaType || "",
+        dimensions: dimensions || (selectedModel
+          ? `${selectedModel.standardLengthCm}×${selectedModel.standardWidthCm} سم`
+          : ""),
+        trackingToken: randomBytes(32).toString("base64url"),
         specialty,
         notes,
         deliveryDate,
@@ -2178,7 +2334,12 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(409).json({ error: "This order was already booked" });
       return;
     }
-    result = { order: { ...booked.order, workshopName: booked.workshopName } };
+    result = {
+      order: workerWorkshopOrderView({
+        ...booked.order,
+        workshopName: booked.workshopName,
+      }),
+    };
   } else if (action === "updateWorkshopOrderStatus") {
     const orderId = text(data.orderId, 36);
     const nextStatus = text(data.status, 20);
@@ -2254,7 +2415,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
             : [];
         });
         if (insufficientMaterials.length) {
-          return { insufficientMaterials };
+          return { insufficientMaterials, isOwner };
         }
         for (const requirement of requiredMaterials) {
           if (!requirement.inventoryItemId) {
@@ -2349,7 +2510,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           href: "/management/orders",
         });
       }
-      return { order: updated, workshopName: order.workshopName };
+      return { order: updated, workshopName: order.workshopName, isOwner };
     });
     if (!changed) {
       res.status(404).json({ error: "Order not found" });
@@ -2364,14 +2525,26 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return;
     }
     if ("insufficientMaterials" in changed) {
-      res.status(409).json({
-        error: "Insufficient workshop materials",
-        code: "INSUFFICIENT_WORKSHOP_MATERIALS",
-        materials: changed.insufficientMaterials,
-      });
+      res.status(409).json(changed.isOwner
+        ? {
+            error: "Insufficient workshop materials",
+            code: "INSUFFICIENT_WORKSHOP_MATERIALS",
+            materials: changed.insufficientMaterials,
+          }
+        : {
+            error: "The workshop cannot start this order yet",
+            code: "INSUFFICIENT_WORKSHOP_MATERIALS",
+          });
       return;
     }
-    result = { order: { ...changed.order, workshopName: changed.workshopName } };
+    result = {
+      order: changed.isOwner
+        ? { ...changed.order, workshopName: changed.workshopName }
+        : workerWorkshopOrderView({
+            ...changed.order,
+            workshopName: changed.workshopName,
+          }),
+    };
   } else if (action === "createTask") {
     const workshop = await workshopForOwner(userId);
     const title = text(data.title, 140);
@@ -2975,7 +3148,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const workshop = await workshopForOwner(userId);
     const modelId = text(data.modelId, 50);
     const name = text(data.name, 80);
-    const sofaType = text(data.sofaType, 20);
+    const sofaType = text(data.sofaType, 40);
     const standardLengthCm = Number(data.standardLengthCm);
     const standardWidthCm = Number(data.standardWidthCm);
     const seatCount = Number(data.seatCount);
@@ -2995,7 +3168,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     if (
       !workshop ||
       !name ||
-      !["7-seat", "6-seat", "L", "U"].includes(sofaType) ||
+      !sofaType ||
       !Number.isInteger(standardLengthCm) ||
       standardLengthCm < 50 ||
       standardLengthCm > 2000 ||

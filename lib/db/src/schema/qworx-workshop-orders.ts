@@ -10,25 +10,40 @@ import {
 } from "drizzle-orm/pg-core";
 import { qworxProfiles, qworxWorkshops } from "./qworx";
 import { qworxInventoryItems } from "./qworx-inventory";
+import { qworxWorkshopModels } from "./qworx-workshop-models";
 
-export const qworxWorkshopOrders = pgTable("qworx_workshop_orders", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
-  title: text("title").notNull(),
-  source: text("source").notNull().default("direct"),
-  specialty: text("specialty").notNull(),
-  notes: text("notes").notNull().default(""),
-  deliveryDate: date("delivery_date", { mode: "string" }),
-  priority: text("priority").notNull().default("normal"),
-  assignmentMode: text("assignment_mode").notNull().default("open"),
-  status: text("status").notNull().default("available"),
-  workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "set null" }),
-  quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("1"),
-  productUnit: text("product_unit").notNull().default("قطعة"),
-  producedQuantity: numeric("produced_quantity", { precision: 12, scale: 2 }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const qworxWorkshopOrders = pgTable(
+  "qworx_workshop_orders",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    source: text("source").notNull().default("direct"),
+    customerName: text("customer_name").notNull().default(""),
+    customerPhone: text("customer_phone").notNull().default(""),
+    customerAddress: text("customer_address").notNull().default(""),
+    totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+    depositAmount: numeric("deposit_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+    workshopModelId: uuid("workshop_model_id").references(() => qworxWorkshopModels.id, { onDelete: "set null" }),
+    modelName: text("model_name").notNull().default(""),
+    shape: text("shape").notNull().default(""),
+    dimensions: text("dimensions").notNull().default(""),
+    trackingToken: text("tracking_token"),
+    specialty: text("specialty").notNull(),
+    notes: text("notes").notNull().default(""),
+    deliveryDate: date("delivery_date", { mode: "string" }),
+    priority: text("priority").notNull().default("normal"),
+    assignmentMode: text("assignment_mode").notNull().default("open"),
+    status: text("status").notNull().default("available"),
+    workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "set null" }),
+    quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("1"),
+    productUnit: text("product_unit").notNull().default("قطعة"),
+    producedQuantity: numeric("produced_quantity", { precision: 12, scale: 2 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("qworx_workshop_orders_tracking_token_unique").on(table.trackingToken)],
+);
 
 export const qworxWorkshopOrderMaterials = pgTable(
   "qworx_workshop_order_materials",

@@ -34,7 +34,8 @@ import type {
   QworxNotificationList,
   QworxState,
   UploadUrlRequest,
-  UploadUrlResponse
+  UploadUrlResponse,
+  WorkshopOrderTracking
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -296,6 +297,83 @@ export const useQworxAction = <TError = ErrorType<void>,
       > => {
       return useMutation(getQworxActionMutationOptions(options));
     }
+
+export const getGetWorkshopOrderTrackingUrl = (token: string,) => {
+
+
+
+
+  return `/api/qworx/workshop-orders/tracking/${token}`
+}
+
+/**
+ * @summary Read a public, privacy-limited production status page
+ */
+export const getWorkshopOrderTracking = async (token: string, options?: Parameters<typeof customFetch>[1]): Promise<WorkshopOrderTracking> => {
+
+  return customFetch<WorkshopOrderTracking>(getGetWorkshopOrderTrackingUrl(token),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWorkshopOrderTrackingQueryKey = (token: string,) => {
+    return [
+    `/api/qworx/workshop-orders/tracking/${token}`
+    ] as const;
+    }
+
+
+export const getGetWorkshopOrderTrackingQueryOptions = <TData = Awaited<ReturnType<typeof getWorkshopOrderTracking>>, TError = ErrorType<void>>(token: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWorkshopOrderTracking>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWorkshopOrderTrackingQueryKey(token);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWorkshopOrderTracking>>> = ({ signal }) => getWorkshopOrderTracking(token, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: token !== null && token !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWorkshopOrderTracking>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetWorkshopOrderTrackingQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkshopOrderTracking>>>
+export type GetWorkshopOrderTrackingQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read a public, privacy-limited production status page
+ */
+
+export function useGetWorkshopOrderTracking<TData = Awaited<ReturnType<typeof getWorkshopOrderTracking>>, TError = ErrorType<void>>(
+ token: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWorkshopOrderTracking>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetWorkshopOrderTrackingQueryOptions(token,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetQworxNotificationsUrl = () => {
 
