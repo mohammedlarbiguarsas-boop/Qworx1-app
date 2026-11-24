@@ -16,3 +16,9 @@ Production material quantities are totals for the entire order, not quantities p
 **Why:** The user allowed consumption at reservation or execution; execution avoids removing stock for work that has only been booked. Explicit total requirements avoid accidentally multiplying material use by the number of pieces.
 
 **How to apply:** Label this timing and quantity scope clearly in forms. Keep status changes, inventory effects, and progress records in one transaction, and reject repeated transitions rather than recording another stock movement.
+
+Public customer tracking links are unguessable bearer tokens and must expose only the order model, dimensions, payment summary, and status history. Worker-facing order data must be allowlisted at every API response boundary, including mutation and error responses; customer contact/payment details and live inventory balances remain owner-only.
+
+**Why:** Hiding fields in the interface is not authorization; action responses and shared tracking URLs can bypass the normal role-based screen.
+
+**How to apply:** Return explicit public/worker projections instead of raw order rows, avoid shared caching for token pages, and keep tracking URLs out of worker state.

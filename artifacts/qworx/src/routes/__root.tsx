@@ -160,7 +160,13 @@ function RootComponent() {
             <ClerkQueryClientCacheInvalidator />
             <CloudRoleSync />
             <QworxHeaderProvider>
-              <QworxHeader hidden={pathname === "/reels" || pathname === "/search"} />
+              <QworxHeader
+                hidden={
+                  pathname === "/reels" ||
+                  pathname === "/search" ||
+                  pathname.startsWith("/orders/track/")
+                }
+              />
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
             </QworxHeaderProvider>

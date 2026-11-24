@@ -59,8 +59,8 @@ function PublicOrderTracking() {
         </header>
         {query.isLoading ? (
           <section className="mt-5 space-y-3" aria-label="جارٍ تحميل حالة الطلبية">
-            <div className="h-36 animate-pulse rounded-2xl bg-card" />
-            <div className="h-48 animate-pulse rounded-2xl bg-card" />
+            <div className="h-36 animate-pulse rounded-2xl bg-muted" />
+            <div className="h-48 animate-pulse rounded-2xl bg-muted" />
           </section>
         ) : query.isError || !order ? (
           <section

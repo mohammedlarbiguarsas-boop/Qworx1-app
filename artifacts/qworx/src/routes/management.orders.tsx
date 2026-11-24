@@ -722,13 +722,13 @@ function WorkshopOrders() {
               )}
             </section>
             <label className="mt-4 block text-xs font-semibold text-muted-foreground">
-              ملاحظات التنفيذ
+              ملاحظات التنفيذ · تظهر للحرفيين
               <textarea
                 maxLength={500}
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="معلومة عملية للفريق"
+                placeholder="تفاصيل العمل فقط، دون بيانات الزبون"
                 className="mt-1 w-full resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
                 data-testid="input-order-notes"
               />
