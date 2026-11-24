@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight, ClipboardList, Flame, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
+import { ArtisanHomeScreen } from "@/components/ArtisanExperience";
 import { useQworxFeedFilter } from "@/components/QworxHeader";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { useI18n } from "@/lib/i18n";
@@ -91,10 +92,14 @@ function HomeScreen() {
     if (professionReady && !profession) navigate({ to: "/onboarding" });
   }, [professionReady, profession, navigate]);
 
+  if (!professionReady) return null;
+
   return profession === "supplier" ? (
     <SupplierHomeFeedScreen />
   ) : profession === "workshopOwner" ? (
     <WorkshopOwnerHome />
+  ) : profession === "worker" ? (
+    <ArtisanHomeScreen />
   ) : (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-32">

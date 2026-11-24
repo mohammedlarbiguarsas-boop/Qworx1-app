@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Check,
@@ -121,6 +121,7 @@ export function QworxPostCard({
   const [hidden, setHidden] = useState(false);
   const [localError, setLocalError] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const owner = currentUserId === post.workerId;
   const roleName =
     post.authorRole === "workshopOwner"
@@ -155,6 +156,26 @@ export function QworxPostCard({
       setLocalError("تعذر نسخ رابط المنشور.");
     }
   };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
 
   if (hidden) return null;
 
@@ -240,7 +261,7 @@ export function QworxPostCard({
           </time>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <div className="relative">
+          <div ref={menuRef} className="relative">
             <button
               type="button"
               aria-label="خيارات المنشور"

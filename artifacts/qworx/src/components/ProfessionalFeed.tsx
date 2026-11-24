@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Heart,
@@ -129,6 +129,27 @@ export function PostCard({ post }: { post: FeedPost; saveAsPost?: boolean }) {
   const [shareCount, setShareCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
   const validImages = post.images.filter(Boolean);
   const images = validImages.length ? validImages : [post.image];
   const caption = post.captionText ?? t(post.captionKey);
@@ -203,7 +224,7 @@ export function PostCard({ post }: { post: FeedPost; saveAsPost?: boolean }) {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <div className="relative">
+          <div ref={menuRef} className="relative">
             <button
               type="button"
               aria-label="خيارات المنشور"
