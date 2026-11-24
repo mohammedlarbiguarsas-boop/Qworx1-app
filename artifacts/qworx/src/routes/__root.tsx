@@ -9,8 +9,10 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, useRef, type ReactNode } from "react";
-import { ClerkProvider, useClerk } from "@clerk/react";
+import { ClerkProvider, useAuth, useClerk } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
+import { Capacitor } from "@capacitor/core";
+import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -19,6 +21,13 @@ import { professions, ProfessionProvider, useProfession, type Profession } from 
 import { useQworxState } from "../lib/qworx";
 import { saveSpecialties } from "../lib/artisan";
 import { QworxHeader, QworxHeaderProvider } from "../components/QworxHeader";
+
+const nativeApiUrl = (
+  import.meta.env["VITE_NATIVE_API_URL"] || "https://qworx-restore.replit.app"
+).replace(/\/+$/, "");
+const isNativeApp = Capacitor.isNativePlatform();
+
+setBaseUrl(isNativeApp ? nativeApiUrl : null);
 
 function NotFoundComponent() {
   return (
@@ -84,12 +93,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      { title: "Qworx" },
+      { name: "description", content: "منصة Qworx لإدارة أعمال الورش والموردين والحرفيين." },
+      { name: "author", content: "Qworx" },
+      { property: "og:title", content: "Qworx" },
+      { property: "og:description", content: "منصة Qworx لإدارة أعمال الورش والموردين والحرفيين." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
@@ -117,7 +126,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="ar" dir="rtl">
       <head>
         <HeadContent />
       </head>
@@ -155,6 +164,7 @@ function RootComponent() {
       }}
     >
       <QueryClientProvider client={queryClient}>
+        <NativeApiAuthentication />
         <I18nProvider>
           <ProfessionProvider>
             <ClerkQueryClientCacheInvalidator />
@@ -175,6 +185,18 @@ function RootComponent() {
       </QueryClientProvider>
     </ClerkProvider>
   );
+}
+
+function NativeApiAuthentication() {
+  const { getToken } = useAuth();
+
+  useEffect(() => {
+    if (!isNativeApp) return;
+    setAuthTokenGetter(() => getToken());
+    return () => setAuthTokenGetter(null);
+  }, [getToken]);
+
+  return null;
 }
 
 function ClerkQueryClientCacheInvalidator() {

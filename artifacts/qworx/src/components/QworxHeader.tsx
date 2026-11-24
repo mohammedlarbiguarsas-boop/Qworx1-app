@@ -115,7 +115,7 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
     <header
       dir="rtl"
       aria-hidden={hidden}
-      className={`${hidden ? "pointer-events-none fixed -top-20 inset-x-0" : "sticky top-0"} z-40 bg-[#FFF7ED] shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-transform duration-200 ${hidden ? "" : visible ? "translate-y-0" : "-translate-y-full"}`}
+      className={`${hidden ? "pointer-events-none fixed -top-20 inset-x-0" : "sticky top-0"} z-40 bg-[#FFF7ED] pt-[env(safe-area-inset-top)] shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-transform duration-200 ${hidden ? "" : visible ? "translate-y-0" : "-translate-y-full"}`}
     >
       <div className="mx-auto max-w-md">
         <div dir="ltr" className="flex h-14 items-center justify-between px-3">

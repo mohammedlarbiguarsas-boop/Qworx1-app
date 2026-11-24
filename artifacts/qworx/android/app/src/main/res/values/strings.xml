@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Qworx</string>
+    <string name="title_activity_main">Qworx</string>
+    <string name="package_name">com.qworx.app</string>
+    <string name="custom_url_scheme">com.qworx.app</string>
+</resources>

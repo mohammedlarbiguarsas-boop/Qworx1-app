@@ -33,7 +33,35 @@ app.use(
   }),
 );
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
-app.use(cors({ credentials: true, origin: true }));
+const nativeAppOrigins = new Set([
+  "capacitor://localhost",
+  "https://localhost",
+  "http://localhost",
+  "ionic://localhost",
+]);
+const publicAppOrigin = new URL(
+  process.env.QWORX_PUBLIC_URL ?? "https://qworx-restore.replit.app",
+).origin;
+
+app.use(
+  cors({
+    credentials: true,
+    origin(origin, callback) {
+      // Local previews are dynamic; production accepts only the published app
+      // and Capacitor WebView origins used by Android and iOS.
+      if (
+        process.env.NODE_ENV !== "production" ||
+        !origin ||
+        origin === publicAppOrigin ||
+        nativeAppOrigins.has(origin)
+      ) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error("Origin is not allowed by CORS"));
+    },
+  }),
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(
