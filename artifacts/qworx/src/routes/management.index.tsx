@@ -24,19 +24,36 @@ function ManagementDashboard() {
   const { dir } = useI18n();
   const { state, action, isLoading } = useQworxState();
   const [inviteUrl, setInviteUrl] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  const [inviteCopyNotice, setInviteCopyNotice] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [inviteWorkerId, setInviteWorkerId] = useState("");
   const [workshopCodeNotice, setWorkshopCodeNotice] = useState("");
   const createInvite = async () => {
+    setInviteError("");
+    setInviteCopyNotice("");
     try {
       const response = await action.mutateAsync({
         data: { action: "createInvite", data: inviteWorkerId ? { workerId: inviteWorkerId } : {} },
       });
       const token = response.result?.["token"];
-      if (typeof token === "string")
+      if (typeof token === "string") {
+        setInviteCode(token);
         setInviteUrl(`${window.location.origin}/artisan/join?token=${token}`);
+      } else {
+        setInviteError("تعذر إنشاء رمز الانضمام. حاول مجدداً.");
+      }
     } catch {
       setInviteError("تعذر إنشاء رمز الانضمام. تأكد من إعداد الورشة.");
+    }
+  };
+  const copyInviteCode = async () => {
+    if (!inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(inviteCode);
+      setInviteCopyNotice("تم النسخ");
+    } catch {
+      setInviteCopyNotice("تعذر النسخ؛ اضغط مطولاً على الكود لتحديده ونسخه.");
     }
   };
   const links = [
@@ -220,13 +237,43 @@ function ManagementDashboard() {
           <div className="relative mt-4 grid justify-items-center gap-3 rounded-xl bg-white p-4">
             <button
               aria-label="إغلاق رمز الدعوة"
-              onClick={() => setInviteUrl("")}
+              onClick={() => {
+                setInviteUrl("");
+                setInviteCode("");
+                setInviteCopyNotice("");
+              }}
               className="absolute end-2 top-2 rounded-full p-1 text-gray-500"
             >
               <X className="size-4" />
             </button>
             <QRCodeSVG value={inviteUrl} size={180} />
-            <p className="break-all text-center text-[10px] text-gray-600">{inviteUrl}</p>
+            <div className="w-full rounded-xl border border-border bg-background p-3" dir="rtl">
+              <p className="text-center text-xs font-bold text-foreground">كود ربط العامل بالورشة</p>
+              <p
+                dir="ltr"
+                data-testid="text-workshop-worker-invite-code"
+                className="mt-2 select-all break-all text-center font-mono text-sm font-extrabold tracking-wide text-foreground"
+              >
+                {inviteCode}
+              </p>
+              <button
+                type="button"
+                onClick={() => void copyInviteCode()}
+                data-testid="button-copy-workshop-worker-invite-code"
+                className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-foreground px-3 text-xs font-bold text-background"
+              >
+                <Copy className="size-4" />
+                نسخ الكود
+              </button>
+              {inviteCopyNotice ? (
+                <p role="status" className="mt-2 text-center text-[11px] font-semibold text-primary">
+                  {inviteCopyNotice}
+                </p>
+              ) : null}
+              <p className="mt-2 text-center text-[10px] leading-5 text-muted-foreground">
+                هذا هو الرمز نفسه الموجود داخل QR. يمكن للعامل لصقه في شاشة ربط الورشة.
+              </p>
+            </div>
           </div>
         )}
       </section>

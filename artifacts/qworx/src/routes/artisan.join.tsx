@@ -100,8 +100,8 @@ function JoinWorkshop() {
       <button type="button" onClick={() => { setError(""); setScanning((value) => !value); }} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card py-3 text-sm font-bold">
         <Camera className="size-4" />{scanning ? "إيقاف المسح" : "مسح QR بالكاميرا"}
       </button>
-      <label className="mt-4 block text-xs font-bold text-muted-foreground">رمز الدعوة
-        <input value={token} onChange={(event) => setToken(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground" placeholder="الصق الرمز هنا" />
+      <label className="mt-4 block text-xs font-bold text-muted-foreground">كود ربط الورشة
+        <input value={token} onChange={(event) => setToken(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground" placeholder="الصق كود الدعوة هنا" />
       </label>
       {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
       {message && <p role="status" className="mt-3 text-sm font-semibold text-emerald-700">{message}</p>}
