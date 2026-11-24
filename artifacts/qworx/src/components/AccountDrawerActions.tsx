@@ -4,19 +4,16 @@ import { LogOut, UsersRound } from "lucide-react";
 export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
 
-  const openProfessionSwitcher = () => {
+  const openAccountSwitcher = () => {
     onClose();
-    void navigate({
-      to: "/onboarding",
-      search: { changeProfession: true },
-    });
+    void navigate({ to: "/account-switcher" });
   };
 
   return (
     <footer className="mt-auto shrink-0 space-y-2 border-t border-border bg-[#FFF7ED] px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
       <button
         type="button"
-        onClick={openProfessionSwitcher}
+        onClick={openAccountSwitcher}
         data-testid="button-switch-account"
         className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold hover:bg-surface"
       >
@@ -25,7 +22,7 @@ export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
       </button>
       <button
         type="button"
-        onClick={openProfessionSwitcher}
+        onClick={openAccountSwitcher}
         data-testid="button-logout"
         className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold text-destructive hover:bg-destructive/5"
       >

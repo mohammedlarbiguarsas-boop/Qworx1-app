@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccountSwitcherRouteImport } from './routes/account-switcher'
 import { Route as ArtisanRouteImport } from './routes/artisan'
 import { Route as ManagementRouteImport } from './routes/management'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
@@ -53,6 +54,11 @@ import { Route as ArtisanOpportunitiesOpportunityIdApplyRouteImport } from './ro
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountSwitcherRoute = AccountSwitcherRouteImport.update({
+  id: '/account-switcher',
+  path: '/account-switcher',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArtisanRoute = ArtisanRouteImport.update({
@@ -258,6 +264,7 @@ const ArtisanOpportunitiesOpportunityIdApplyRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account-switcher': typeof AccountSwitcherRoute
   '/artisan': typeof ArtisanRouteWithChildren
   '/management': typeof ManagementRouteWithChildren
   '/marketplace': typeof MarketplaceRoute
@@ -300,6 +307,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account-switcher': typeof AccountSwitcherRoute
   '/marketplace': typeof MarketplaceRoute
   '/messages': typeof MessagesRoute
   '/notifications': typeof NotificationsRoute
@@ -339,6 +347,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account-switcher': typeof AccountSwitcherRoute
   '/artisan': typeof ArtisanRouteWithChildren
   '/management': typeof ManagementRouteWithChildren
   '/marketplace': typeof MarketplaceRoute
@@ -383,6 +392,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account-switcher'
     | '/artisan'
     | '/management'
     | '/marketplace'
@@ -425,6 +435,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account-switcher'
     | '/marketplace'
     | '/messages'
     | '/notifications'
@@ -463,6 +474,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/account-switcher'
     | '/artisan'
     | '/management'
     | '/marketplace'
@@ -506,6 +518,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountSwitcherRoute: typeof AccountSwitcherRoute
   ArtisanRoute: typeof ArtisanRouteWithChildren
   ManagementRoute: typeof ManagementRouteWithChildren
   MarketplaceRoute: typeof MarketplaceRoute
@@ -533,6 +546,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account-switcher': {
+      id: '/account-switcher'
+      path: '/account-switcher'
+      fullPath: '/account-switcher'
+      preLoaderRoute: typeof AccountSwitcherRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/artisan': {
@@ -907,6 +927,7 @@ const SuppliersSupplierIdRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountSwitcherRoute: AccountSwitcherRoute,
   ArtisanRoute: ArtisanRouteWithChildren,
   ManagementRoute: ManagementRouteWithChildren,
   MarketplaceRoute: MarketplaceRoute,
