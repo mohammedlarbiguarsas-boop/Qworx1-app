@@ -3,32 +3,11 @@ import { ArrowRight, CalendarDays, ClipboardList, Package, Plus, UserRound, X } 
 import { useState, type FormEvent } from "react";
 
 import { useI18n } from "@/lib/i18n";
-import { useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
+import { inventoryUnitLabel, useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
 
 export const Route = createFileRoute("/management/orders")({ component: WorkshopOrders });
 
-type Material = {
-  inventoryItemId: string | null;
-  itemName: string;
-  category: string;
-  unit: string;
-  quantity: number;
-  deducted: boolean;
-};
-type OrderEvent = {
-  actorId: string;
-  actorName: string;
-  status: string;
-  note: string;
-  createdAt: string;
-};
-type ProductionOrder = QworxWorkshopOrder & {
-  quantity?: number;
-  productUnit?: string;
-  producedQuantity?: string | number | null;
-  materials?: Material[];
-  events?: OrderEvent[];
-};
+type ProductionOrder = QworxWorkshopOrder;
 type DraftMaterial = { inventoryItemId: string; quantity: string };
 
 const sourceLabels: Record<QworxWorkshopOrder["source"], string> = {
@@ -355,7 +334,7 @@ function WorkshopOrders() {
               <div>
                 <h3 className="text-sm font-bold">المواد المطلوبة</h3>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  تظهر حالة الرصيد بعد حفظ الطلبية.
+                  كميات إجمالية للطلبية كاملة، تُخصم مرة واحدة عند بدء التنفيذ وليس عند الحجز.
                 </p>
               </div>
               <button
@@ -389,7 +368,7 @@ function WorkshopOrders() {
                       <option value="">اختر من المخزون</option>
                       {inputInventory.map((item) => (
                         <option key={item.id} value={item.id}>
-                          {item.name} · {item.unit}
+                          {item.name} · {inventoryUnitLabel(item.unit)}
                         </option>
                       ))}
                     </select>
@@ -646,8 +625,8 @@ function WorkshopOrders() {
                           : !stock
                             ? "غير مرتبط بالمخزون"
                             : available >= required
-                              ? `متوفر ${numberLabel(available)} ${material.unit}`
-                              : `ناقص · المتوفر ${numberLabel(available)} ${material.unit}`;
+                               ? `متوفر ${numberLabel(available)} ${inventoryUnitLabel(material.unit)}`
+                               : `ناقص · المتوفر ${numberLabel(available)} ${inventoryUnitLabel(material.unit)}`;
                         const stockTone = material.deducted
                           ? "text-emerald-800"
                           : !stock || available < required
@@ -661,7 +640,7 @@ function WorkshopOrders() {
                             <span className="font-semibold">
                               {material.itemName}{" "}
                               <span className="font-normal text-muted-foreground">
-                                · {numberLabel(required)} {material.unit}
+                                 · {numberLabel(required)} {inventoryUnitLabel(material.unit)}
                               </span>
                             </span>
                             <span className={`text-[10px] font-bold ${stockTone}`}>

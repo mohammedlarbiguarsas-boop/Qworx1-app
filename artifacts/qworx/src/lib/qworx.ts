@@ -50,9 +50,37 @@ export type QworxWorkshopOrder = {
   assignmentMode: "open" | "direct";
   status: "available" | "reserved" | "inProgress" | "completed";
   workerId: string | null;
+  quantity: string;
+  productUnit: string;
+  producedQuantity: string | null;
+  materials: Array<{
+    inventoryItemId: string | null;
+    itemName: string;
+    category: string;
+    unit: string;
+    quantity: string;
+    availableQuantity: string | null;
+    deducted: boolean;
+  }>;
+  events: Array<{
+    id: string;
+    actorId: string;
+    actorName: string;
+    status: string;
+    note: string;
+    createdAt: string;
+  }>;
   createdAt: string;
   updatedAt: string;
 };
+
+export function inventoryUnitLabel(unit: string) {
+  const labels: Record<string, string> = {
+    meter: "متر", board: "لوح", box: "علبة", piece: "قطعة",
+    kg: "كغ", bag: "كيس", liter: "لتر", roll: "لفة",
+  };
+  return labels[unit] ?? unit;
+}
 
 export type QworxInventoryItem = {
   id: string;

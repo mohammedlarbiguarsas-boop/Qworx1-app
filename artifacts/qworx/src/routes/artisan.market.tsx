@@ -4,32 +4,11 @@ import { useState } from "react";
 
 import { ArtisanNav } from "@/components/ArtisanExperience";
 import { useI18n } from "@/lib/i18n";
-import { useQworxState, type QworxTask, type QworxWorkshopOrder } from "@/lib/qworx";
+import { inventoryUnitLabel, useQworxState, type QworxTask, type QworxWorkshopOrder } from "@/lib/qworx";
 
 export const Route = createFileRoute("/artisan/market")({ component: LegacyWorkshopMarketRedirect });
 
-type ProductionOrder = QworxWorkshopOrder & {
-  quantity?: number | string;
-  productUnit?: string;
-  producedQuantity?: number | string | null;
-  materials?: Array<{
-    inventoryItemId: string;
-    itemName: string;
-    category: string;
-    unit: string;
-    quantity: number | string;
-    availableQuantity: number | string | null;
-    deducted: boolean;
-  }>;
-  events?: Array<{
-    id: string;
-    actorId: string;
-    actorName: string;
-    status: string;
-    note: string;
-    createdAt: string;
-  }>;
-};
+type ProductionOrder = QworxWorkshopOrder;
 
 const quantityLabel = (value: string | number) =>
   new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
@@ -241,7 +220,7 @@ export function WorkerMarket() {
                         >
                           <span className="font-semibold">{material.itemName}</span>
                           <span className={`shrink-0 text-[11px] ${material.deducted ? "text-emerald-800" : Number(material.availableQuantity ?? 0) >= Number(material.quantity) ? "text-emerald-800" : "text-amber-800"}`}>
-                            {quantityLabel(material.quantity)} {material.unit}
+                            {quantityLabel(material.quantity)} {inventoryUnitLabel(material.unit)}
                             {material.deducted
                               ? " · تم الصرف"
                               : Number(material.availableQuantity ?? 0) >= Number(material.quantity)

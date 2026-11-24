@@ -1968,12 +1968,13 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       !["open", "direct"].includes(assignmentMode) ||
       (assignmentMode === "direct" && !workerId) ||
       (assignmentMode === "open" && workerId) ||
-      !Number.isFinite(quantity) || quantity <= 0 || quantity > 100_000 ||
+      !Number.isFinite(quantity) || quantity < 0.01 || quantity > 100_000 ||
       !productUnit || hasInvalidMaterialPayload || hasDuplicateMaterials ||
+      materialInputs.length > 100 ||
       materialInputs.some((material) =>
         !isUuid(material.inventoryItemId) ||
         !Number.isFinite(material.quantity) ||
-        material.quantity <= 0 ||
+        material.quantity < 0.01 ||
         material.quantity > 1_000_000
       ) ||
       !validDate
@@ -2000,6 +2001,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         ? await tx.select().from(qworxInventoryItems).where(and(
             eq(qworxInventoryItems.workshopId, workshop.id),
             inArray(qworxInventoryItems.id, materialItemIds),
+            ne(qworxInventoryItems.category, "منتجات جاهزة"),
           ))
         : [];
       if (materials.length !== materialInputs.length) {
@@ -2189,7 +2191,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     if (nextStatus === "completed" && requestedCompletedQuantity !== null &&
       (!Number.isFinite(requestedCompletedQuantity) ||
-        requestedCompletedQuantity <= 0 ||
+        requestedCompletedQuantity < 0.01 ||
         requestedCompletedQuantity > 100_000)
     ) {
       res.status(400).json({ error: "A positive completed quantity is required" });
