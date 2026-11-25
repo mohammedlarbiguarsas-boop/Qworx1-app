@@ -35,8 +35,6 @@ export const professions: ProfessionInfo[] = [
     descKey: "profession.workshopOwner.desc",
   },
   { id: "sewing", emoji: "🧵", titleKey: "profession.sewing.title", descKey: "profession.sewing.desc" },
-  { id: "wood", emoji: "🪵", titleKey: "profession.wood.title", descKey: "profession.wood.desc" },
-  { id: "metal", emoji: "🪑", titleKey: "profession.metal.title", descKey: "profession.metal.desc" },
   {
     id: "supplier",
     emoji: "🏪",
@@ -58,10 +56,21 @@ export const professions: ProfessionInfo[] = [
   },
 ];
 
+const knownProfessions: Profession[] = [
+  "workshopOwner",
+  "sewing",
+  "wood",
+  "metal",
+  "supplier",
+  "worker",
+  "transporter",
+  "showroom",
+];
+
 const STORAGE_KEY = "qworx.profession";
 
-function isProfession(value: string | null | undefined): value is Profession {
-  return !!value && professions.some((p) => p.id === value);
+export function isKnownProfession(value: string | null | undefined): value is Profession {
+  return !!value && knownProfessions.includes(value as Profession);
 }
 
 type ProfessionValue = {
@@ -79,7 +88,7 @@ export function ProfessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const stored = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-    if (isProfession(stored)) setProfessionState(stored);
+    if (isKnownProfession(stored)) setProfessionState(stored);
     setReady(true);
   }, []);
 
@@ -134,8 +143,8 @@ export const feedPriority: Record<Profession, FeedRole[]> = {
 export const searchSuggestions: Record<Profession, TranslationKey[]> = {
   workshopOwner: ["search.fabric", "search.foam", "search.legs", "search.boucle", "search.tools"],
   sewing: ["search.fabric", "search.boucle", "search.thread", "search.sewing", "search.tools"],
-  wood: ["search.wood", "search.legs", "search.glue", "search.tools", "search.decoration"],
-  metal: ["search.metal", "search.legs", "search.frames", "search.tools", "search.welding"],
+  wood: [],
+  metal: [],
   supplier: ["search.workshops", "search.showrooms", "search.transport", "search.orders", "search.tools"],
   worker: ["search.jobs", "search.workshops", "search.sewing", "search.upholstery", "search.tools"],
   transporter: ["search.trips", "search.workshops", "search.showrooms", "search.orders", "search.fabric"],

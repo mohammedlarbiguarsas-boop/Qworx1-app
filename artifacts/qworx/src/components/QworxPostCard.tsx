@@ -145,7 +145,9 @@ export function QworxPostCard({
       ? "صاحب ورشة"
       : post.authorRole === "worker"
         ? "حرفي"
-        : post.authorRole;
+        : post.authorRole === "wood" || post.authorRole === "metal"
+          ? "محترف"
+          : post.authorRole;
   const authorProfile = {
     to: "/profiles/$profileId" as const,
     params: { profileId: post.workerId },

@@ -36,7 +36,7 @@ import { useQworxState, type QworxProfile, type QworxProfileWork } from "@/lib/q
 type GalleryItem = { id: string; title: string; category: string; image: string };
 const galleryKey = "qworx.workshop.profile.works.v1";
 const defaultGallery: GalleryItem[] = [];
-const publicCatalogRoles = new Set(["workshopOwner", "sewing", "wood", "metal", "showroom"]);
+const publicCatalogRoles = new Set(["workshopOwner", "sewing", "showroom"]);
 
 function readGallery(): GalleryItem[] {
   try {

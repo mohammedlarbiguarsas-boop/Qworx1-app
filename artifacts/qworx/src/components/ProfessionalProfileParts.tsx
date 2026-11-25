@@ -29,8 +29,6 @@ export const roleLabels: Record<string, string> = {
   supplier: "مورد",
   worker: "حرفي",
   sewing: "ورشة خياطة",
-  wood: "متخصص خشب",
-  metal: "متخصص معادن",
   transporter: "ناقل",
   showroom: "معرض أثاث",
 };
@@ -294,7 +292,7 @@ export function ToolsPanel({ profile, state }: { profile: QworxProfile; state: Q
       id: "link-artisan-specialties",
     });
   }
-  if (["sewing", "wood", "metal"].includes(profile.role)) {
+  if (profile.role === "sewing") {
     links.push({
       label: "سوق الأعمال والمواد",
       to: "/marketplace",

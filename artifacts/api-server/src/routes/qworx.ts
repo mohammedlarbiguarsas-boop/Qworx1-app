@@ -131,7 +131,7 @@ const profileDetailsFor = (
     next["experienceYears"] = text(supplied["experienceYears"], 20);
   }
   if (
-    ["workshopOwner", "sewing", "wood", "metal", "showroom"].includes(role) &&
+    ["workshopOwner", "sewing", "showroom"].includes(role) &&
     supplied["publicWorks"] !== undefined
   ) {
     if (!Array.isArray(supplied["publicWorks"])) throw new Error("Invalid public work samples");
@@ -1220,7 +1220,7 @@ router.get("/qworx/public-gallery", async (_req, res): Promise<void> => {
       profileDetails: qworxProfiles.profileDetails,
     })
     .from(qworxProfiles)
-    .where(inArray(qworxProfiles.role, ["workshopOwner", "sewing", "wood", "metal", "showroom"]))
+    .where(inArray(qworxProfiles.role, ["workshopOwner", "sewing", "showroom"]))
     .orderBy(desc(qworxProfiles.updatedAt))
     .limit(500);
   const items = profiles.flatMap((profile) => {
@@ -2078,7 +2078,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
   let result: Record<string, unknown> = {};
 
   if (action === "saveProfile") {
-    const role = ["workshopOwner", "worker", "supplier", "transporter", "showroom", "customer", "sewing", "wood", "metal"]
+    const role = ["workshopOwner", "worker", "supplier", "transporter", "showroom", "customer", "sewing"]
       .includes(String(data.role)) ? String(data.role) : null;
     const name = text(data.name, 100);
     if (!role || !name) {

@@ -17,7 +17,12 @@ import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { I18nProvider } from "../lib/i18n";
-import { professions, ProfessionProvider, useProfession, type Profession } from "../lib/profession";
+import {
+  isKnownProfession,
+  ProfessionProvider,
+  useProfession,
+  type Profession,
+} from "../lib/profession";
 import { useQworxState } from "../lib/qworx";
 import { saveSpecialties } from "../lib/artisan";
 import { QworxHeader, QworxHeaderProvider } from "../components/QworxHeader";
@@ -224,7 +229,7 @@ function CloudRoleSync() {
   const specialties = state?.profile?.specialties;
   const specialtiesKey = specialties?.join(",");
   useEffect(() => {
-    if (professions.some((item) => item.id === role) && role !== profession) {
+    if (isKnownProfession(role) && role !== profession) {
       setProfession(role as Profession);
     }
     if (role === "worker" && specialtiesKey) {

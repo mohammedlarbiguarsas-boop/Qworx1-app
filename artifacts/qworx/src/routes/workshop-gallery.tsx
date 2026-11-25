@@ -22,8 +22,6 @@ const roleLabels: Record<string, string> = {
   workshopOwner: "صاحب ورشة",
   worker: "حرفي",
   sewing: "ورشة خياطة",
-  wood: "متخصص خشب",
-  metal: "متخصص معادن",
   showroom: "معرض أثاث",
 };
 

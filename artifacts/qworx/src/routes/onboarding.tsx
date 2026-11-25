@@ -20,8 +20,7 @@ export const Route = createFileRoute("/onboarding")({
       { title: "Choose Your Profession — Qworx" },
       {
         name: "description",
-        content:
-          "Pick your profession — workshop, sewing, wood, metal, supplier, worker, transporter or showroom — to personalize your Qworx feed, search and notifications.",
+        content: "Select the professional account that best matches your work on Qworx.",
       },
       { property: "og:title", content: "Choose Your Profession — Qworx" },
       {
