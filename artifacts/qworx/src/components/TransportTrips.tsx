@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeftRight, Banknote, Phone, RefreshCw, Truck } from "lucide-react";
 
 import { useQworxState, type QworxTransportTrip } from "@/lib/qworx";
-import { transportStatusLabel } from "@/lib/transport";
+import { TRANSPORT_DIRECTIONS, transportStatusLabel } from "@/lib/transport";
 
 const money = (value: number) => new Intl.NumberFormat("ar-DZ").format(value);
 const statusRank: Record<string, number> = { accepted: 0, ready: 1, pickedUp: 2, delivered: 3 };
@@ -12,13 +12,21 @@ export function TransportTrips({ initialTab }: { initialTab?: "ledger" }) {
   const [tab, setTab] = useState<"market" | "assigned" | "ledger">(initialTab ?? "market");
   const [outcomes, setOutcomes] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState("");
+  const [marketType, setMarketType] = useState<"all" | "daily" | "weekly">("all");
+  const [marketDirection, setMarketDirection] = useState("all");
   useEffect(() => {
     setTab(initialTab ?? "market");
   }, [initialTab]);
   const profile = state?.profile;
   const trips = state?.transportTrips ?? [];
   const assigned = trips.filter((t) => t.transporterId === profile?.id && t.status !== "cancelled");
-  const market = trips.filter((t) => t.status === "available" && !t.transporterId);
+  const market = trips.filter(
+    (t) =>
+      t.status === "available" &&
+      !t.transporterId &&
+      (marketType === "all" || t.requestType === marketType) &&
+      (marketDirection === "all" || t.direction === marketDirection),
+  );
   const done = assigned.filter((t) => t.status === "delivered");
   const visibleTrips =
     tab === "market"
@@ -138,6 +146,39 @@ export function TransportTrips({ initialTab }: { initialTab?: "ledger" }) {
           </button>
         ))}
       </div>
+      {tab === "market" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="grid gap-1 text-[10px] font-bold">
+            نوع الرحلة
+            <select
+              value={marketType}
+              onChange={(event) => setMarketType(event.target.value as typeof marketType)}
+              className="h-10 rounded-xl border border-border bg-background px-3 text-xs"
+              data-testid="select-market-trip-type"
+            >
+              <option value="all">كل الرحلات</option>
+              <option value="daily">نقل يومي سريع</option>
+              <option value="weekly">نقل أسبوعي للصالونات</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-[10px] font-bold">
+            الاتجاه
+            <select
+              value={marketDirection}
+              onChange={(event) => setMarketDirection(event.target.value)}
+              className="h-10 rounded-xl border border-border bg-background px-3 text-xs"
+              data-testid="select-market-trip-direction"
+            >
+              <option value="all">كل الاتجاهات</option>
+              {TRANSPORT_DIRECTIONS.map((direction) => (
+                <option key={direction.value} value={direction.value}>
+                  {direction.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      ) : null}
       {feedback ? (
         <p
           role="alert"
@@ -178,7 +219,7 @@ export function TransportTrips({ initialTab }: { initialTab?: "ledger" }) {
             const requiresOutcome =
               trip.status === "pickedUp" &&
               trip.agreedAmount > 0 &&
-              trip.collectionMethod === "flexible";
+              ["flexible", "cashAtDelivery"].includes(trip.collectionMethod);
             return (
               <TripCard key={trip.id} trip={trip}>
                 {trip.status === "available" ||
@@ -286,6 +327,12 @@ function TripCard({ trip, children }: { trip: QworxTransportTrip; children?: Rea
           {transportStatusLabel(trip.status)}
         </span>
       </div>
+      {trip.requester?.name ? (
+        <p className="text-[10px] text-muted-foreground">
+          طالب النقل: <strong className="text-foreground">{trip.requester.name}</strong>
+          {trip.requester.city ? ` · ${trip.requester.city}` : ""}
+        </p>
+      ) : null}
       <div className="flex items-center gap-2 rounded-xl bg-surface p-3 text-xs font-bold">
         <span className="min-w-0 flex-1 truncate">{trip.originWilaya}</span>
         <ArrowLeftRight className="size-4 shrink-0 text-muted-foreground" />
@@ -306,6 +353,22 @@ function TripCard({ trip, children }: { trip: QworxTransportTrip; children?: Rea
         <span className="text-muted-foreground">المبلغ المتفق عليه</span>
         <strong>{money(trip.agreedAmount)} دج</strong>
       </div>
+      {trip.agreedAmount > 0 ? (
+        <p className="rounded-xl bg-surface px-3 py-2 text-[10px]">
+          <span className="text-muted-foreground">التحصيل: </span>
+          <strong>
+            {trip.collectionMethod === "cash"
+              ? "نقداً"
+              : trip.collectionMethod === "cashAtDelivery"
+                ? "تحصيل نقدي عند التسليم"
+                : trip.collectionMethod === "debt"
+                  ? "يسجل كدين"
+                  : trip.collectionMethod === "none"
+                    ? "بدون تحصيل"
+                    : "يحدد عند التسليم"}
+          </strong>
+        </p>
+      ) : null}
       {progress ? (
         <div className="flex items-center gap-1" aria-label="تقدم الرحلة">
           {["accepted", "ready", "pickedUp", "delivered"].map((step, index) => (
@@ -325,6 +388,16 @@ function TripCard({ trip, children }: { trip: QworxTransportTrip; children?: Rea
               ? "مسجلة كدين"
               : "لا ينطبق التحصيل"}
         </div>
+      ) : null}
+      {trip.events?.length ? (
+        <ol className="space-y-2 border-s border-border ps-3" aria-label="سجل تقدم الرحلة">
+          {trip.events.slice(0, 4).map((event) => (
+            <li key={event.id} className="text-[10px] leading-4">
+              <strong>{event.actorName}</strong>
+              <span className="text-muted-foreground"> · {event.note}</span>
+            </li>
+          ))}
+        </ol>
       ) : null}
       {children}
     </article>

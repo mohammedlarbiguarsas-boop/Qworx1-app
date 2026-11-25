@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { QrCode, RefreshCw } from "lucide-react";
+import { Copy, QrCode, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
 import { useQworxState } from "@/lib/qworx";
@@ -7,6 +7,7 @@ import { useQworxState } from "@/lib/qworx";
 export function TransporterPrivateTools() {
   const { state, action } = useQworxState();
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
   const profile = state?.profile;
   if (profile?.role !== "transporter") return null;
   const details = profile.profileDetails ?? {};
@@ -27,7 +28,7 @@ export function TransporterPrivateTools() {
             coverUrl: profile.coverUrl,
             specialties: profile.specialties ?? [],
             socialLinks: profile.socialLinks ?? {},
-            profileDetails: { ...details, availability: isAvailable ? "unavailable" : "available" },
+            profileDetails: { ...details, availability: isAvailable ? "busy" : "available" },
           },
         },
       });
@@ -38,9 +39,21 @@ export function TransporterPrivateTools() {
   const generateCode = async () => {
     setError("");
     try {
-      await action.mutateAsync({ data: { action: "generateTransporterCode", data: {} } });
+      await action.mutateAsync({
+        data: { action: "generateTransporterCode", data: {} },
+      });
     } catch {
       setError("تعذر إنشاء رمز الناقل. حاول مجدداً.");
+    }
+  };
+  const copyCode = async () => {
+    if (!transporterCode) return;
+    try {
+      await navigator.clipboard.writeText(transporterCode);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setError("تعذر نسخ الرمز؛ حدده وانسخه يدوياً.");
     }
   };
   return (
@@ -62,7 +75,7 @@ export function TransporterPrivateTools() {
           disabled={action.isPending}
           data-testid="switch-transporter-availability"
           className={`relative h-8 w-14 rounded-full transition-colors ${isAvailable ? "bg-primary" : "bg-muted"}`}
-          aria-label="التوفر لاستقبال الرحلات"
+          aria-label="التوفر للنقل"
         >
           <span
             className={`absolute top-1 size-6 rounded-full bg-background transition-transform ${isAvailable ? "start-1" : "start-1 translate-x-6 rtl:-translate-x-6"}`}
@@ -70,7 +83,7 @@ export function TransporterPrivateTools() {
         </button>
       </div>
       <p className="text-[10px] text-muted-foreground">
-        {isAvailable ? "متاح لاستقبال طلبات النقل" : "غير متاح حالياً"}
+        {isAvailable ? "متاح للنقل الآن" : "ممتلئ أو في رحلة حالياً"}
       </p>
       <div className="rounded-2xl bg-surface p-4">
         <div className="flex items-center gap-2">
@@ -93,6 +106,15 @@ export function TransporterPrivateTools() {
               >
                 {transporterCode}
               </code>
+              <button
+                type="button"
+                onClick={() => void copyCode()}
+                className="mt-2 inline-flex min-h-9 items-center gap-2 rounded-xl border border-border bg-background px-3 text-[10px] font-bold"
+                data-testid="button-copy-transporter-code"
+              >
+                <Copy className="size-3.5" />
+                {copied ? "تم النسخ" : "نسخ الرمز"}
+              </button>
             </div>
           </div>
         ) : (
@@ -100,20 +122,18 @@ export function TransporterPrivateTools() {
             أنشئ رمزاً خاصاً لتلقي الطلبات المباشرة. لا يظهر هذا الرمز في ملفك العام.
           </p>
         )}
-        <button
-          type="button"
-          disabled={action.isPending}
-          onClick={() => void generateCode()}
-          data-testid="button-generate-transporter-code"
-          className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-xs font-bold disabled:opacity-50"
-        >
-          <RefreshCw className="size-3.5" />
-          {action.isPending
-            ? "جارٍ التحديث…"
-            : transporterCode
-              ? "إنشاء رمز جديد"
-              : "إنشاء رمز الناقل"}
-        </button>
+        {!transporterCode ? (
+          <button
+            type="button"
+            disabled={action.isPending}
+            onClick={() => void generateCode()}
+            data-testid="button-generate-transporter-code"
+            className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-xs font-bold disabled:opacity-50"
+          >
+            <RefreshCw className="size-3.5" />
+            {action.isPending ? "جارٍ الإنشاء…" : "إنشاء رمز الناقل"}
+          </button>
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="text-xs font-semibold text-destructive">

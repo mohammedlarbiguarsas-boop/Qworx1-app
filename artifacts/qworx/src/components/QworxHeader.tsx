@@ -23,6 +23,7 @@ import {
 import { AccountDrawerActions } from "@/components/AccountDrawerActions";
 import type { FeedFilter } from "@/components/ProfessionalFeed";
 import { QworxContentComposer, type QworxComposerMode } from "@/components/QworxContentComposer";
+import { TransportBooking } from "@/components/TransportBooking";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useScrollVisibility } from "@/hooks/useScrollVisibility";
 import { useI18n } from "@/lib/i18n";
@@ -34,6 +35,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const logoSrc = `${import.meta.env.BASE_URL}qworx-header.svg`;
 const FeedFilterContext = createContext<{
@@ -83,6 +91,7 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const { openDrawer, drawerOpen, setDrawerOpen } = drawerContext;
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<QworxComposerMode | null>(null);
+  const [transportBookingOpen, setTransportBookingOpen] = useState(false);
   const [followedRole, setFollowedRole] = useState("supplier");
   const [showStats, setShowStats] = useState(false);
   const isOwner = state?.profile?.role === "workshopOwner";
@@ -325,14 +334,17 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
             {["supplier", "workshopOwner", "sewing", "showroom"].includes(
               state?.profile?.role ?? "",
             ) ? (
-              <Link
-                to="/transporter/request"
-                onClick={() => setDrawerOpen(false)}
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setTransportBookingOpen(true);
+                }}
                 data-testid="link-drawer-request-transporter"
-                className="mt-5 flex min-h-12 items-center gap-3 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
+                className="mt-5 flex min-h-12 w-full items-center gap-3 rounded-2xl bg-primary px-4 text-start text-sm font-extrabold text-primary-foreground"
               >
                 <Truck className="size-5" /> طلب ناقل
-              </Link>
+              </button>
             ) : null}
 
             {isTransporter ? (
@@ -577,6 +589,17 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
           <AccountDrawerActions onClose={() => setDrawerOpen(false)} />
         </SheetContent>
       </Sheet>
+      <Dialog open={transportBookingOpen} onOpenChange={setTransportBookingOpen}>
+        <DialogContent dir={dir} className="max-h-[90dvh] max-w-md overflow-y-auto rounded-3xl">
+          <DialogHeader className="text-right">
+            <DialogTitle>طلب ناقل</DialogTitle>
+            <DialogDescription>
+              أنشئ طلب نقل يومي أو أسبوعي، أو أرسله مباشرة إلى ناقل موثوق.
+            </DialogDescription>
+          </DialogHeader>
+          <TransportBooking />
+        </DialogContent>
+      </Dialog>
       {composerMode ? (
         <QworxContentComposer
           mode={composerMode}

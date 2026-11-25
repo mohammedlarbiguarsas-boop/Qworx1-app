@@ -212,9 +212,13 @@ export function ProfileHero({
                   className="rounded-full bg-primary/10 px-3 py-1.5 text-[10px] font-bold text-primary"
                 >
                   {profile.profileDetails.availability === "available"
-                    ? "متاح للعمل"
+                    ? profile.role === "transporter"
+                      ? "متاح للنقل الآن"
+                      : "متاح للعمل"
                     : profile.profileDetails.availability === "busy"
-                      ? "مشغول حالياً"
+                      ? profile.role === "transporter"
+                        ? "ممتلئ أو في رحلة حالياً"
+                        : "مشغول حالياً"
                       : "غير متاح"}
                 </span>
               ) : null}

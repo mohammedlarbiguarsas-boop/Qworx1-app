@@ -450,8 +450,12 @@ export function ProfileEditor({
                     className="h-11 rounded-xl border border-border bg-background px-3 text-[12px]"
                     {...form.register("availability")}
                   >
-                    <option value="available">متاح للعمل</option>
-                    <option value="busy">مشغول حالياً</option>
+                    <option value="available">
+                      {profile?.role === "transporter" ? "متاح للنقل الآن" : "متاح للعمل"}
+                    </option>
+                    <option value="busy">
+                      {profile?.role === "transporter" ? "ممتلئ أو في رحلة حالياً" : "مشغول حالياً"}
+                    </option>
                     <option value="unavailable">غير متاح</option>
                   </select>
                 </label>

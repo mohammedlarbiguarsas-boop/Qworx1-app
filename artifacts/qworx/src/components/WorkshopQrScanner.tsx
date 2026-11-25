@@ -7,7 +7,13 @@ type NativeQrDetector = {
 };
 type NativeQrDetectorConstructor = new (options: { formats: string[] }) => NativeQrDetector;
 
-export function WorkshopQrScanner({ onScan }: { onScan: (value: string) => void }) {
+export function WorkshopQrScanner({
+  onScan,
+  label = "مسح كود الورشة",
+}: {
+  onScan: (value: string) => void;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -37,7 +43,7 @@ export function WorkshopQrScanner({ onScan }: { onScan: (value: string) => void 
         }
       ).BarcodeDetector;
       if (!Detector || !navigator.mediaDevices?.getUserMedia) {
-        setError("المسح بالكاميرا غير مدعوم هنا؛ أدخل معرّف الورشة يدوياً.");
+        setError("المسح بالكاميرا غير مدعوم هنا؛ أدخل الكود يدوياً.");
         setOpen(false);
         return;
       }
@@ -70,7 +76,7 @@ export function WorkshopQrScanner({ onScan }: { onScan: (value: string) => void 
         };
         void scanFrame();
       } catch {
-        setError("تعذر تشغيل الكاميرا. تحقق من الإذن أو أدخل المعرّف يدوياً.");
+        setError("تعذر تشغيل الكاميرا. تحقق من الإذن أو أدخل الكود يدوياً.");
         setOpen(false);
       }
     };
@@ -96,7 +102,7 @@ export function WorkshopQrScanner({ onScan }: { onScan: (value: string) => void 
         data-testid="button-scan-workshop-qr"
       >
         {open ? <CameraOff className="size-4" /> : <Camera className="size-4" />}
-        {open ? "إيقاف المسح" : "مسح كود الورشة"}
+        {open ? "إيقاف المسح" : label}
       </button>
       {open ? (
         <video
@@ -105,7 +111,7 @@ export function WorkshopQrScanner({ onScan }: { onScan: (value: string) => void 
           muted
           playsInline
           className="max-h-56 w-full rounded-xl bg-black object-cover"
-          aria-label="كاميرا مسح كود الورشة"
+          aria-label={`كاميرا ${label}`}
         />
       ) : null}
       {error ? (

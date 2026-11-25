@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowLeftRight, CalendarDays, Truck } from "lucide-react";
 
 import { useQworxState } from "@/lib/qworx";
+import { WorkshopQrScanner } from "@/components/WorkshopQrScanner";
 import {
   ALGERIAN_WILAYAS,
   TRANSPORT_DAYS,
@@ -30,6 +31,7 @@ export function TransportBooking({
   const [collectionMethod, setCollection] = useState("flexible");
   const [transporterCode, setCode] = useState(initialCode);
   const [workshopId, setWorkshopId] = useState("");
+  const [workshopOrderId, setWorkshopOrderId] = useState("");
   const [feedback, setFeedback] = useState("");
   const [complete, setComplete] = useState(false);
   const requesterAllowed = ["supplier", "workshopOwner", "sewing", "showroom"].includes(
@@ -63,6 +65,7 @@ export function TransportBooking({
             ...(workshopId.trim() || state?.workshop?.id
               ? { workshopId: workshopId.trim() || state?.workshop?.id }
               : {}),
+            ...(workshopOrderId ? { workshopOrderId } : {}),
           },
         },
       });
@@ -264,10 +267,19 @@ export function TransportBooking({
               className={selectClass}
               data-testid="select-trip-payer"
             >
-              <option value="requester">طالب النقل</option>
-              <option value="receiver">المستلم</option>
-              <option value="supplier">المورد</option>
-              <option value="workshop">الورشة</option>
+              {state?.profile?.role === "supplier" ? (
+                <>
+                  <option value="supplier">المورد طالب النقل</option>
+                  <option value="workshop">الورشة المستلمة</option>
+                </>
+              ) : (
+                <>
+                  <option value="requester">
+                    {state?.profile?.role === "showroom" ? "المعرض طالب النقل" : "الورشة"}
+                  </option>
+                  <option value="receiver">الزبون أو المستلم</option>
+                </>
+              )}
             </select>
           </label>
           <label className={fieldClass}>
@@ -307,14 +319,20 @@ export function TransportBooking({
               : "اترك الكود فارغاً لنشرها في سوق الرحلات، أو أدخل كود ناقل موثوق للإسناد المباشر."}
           </p>
           {!initialTransporterId ? (
-            <input
-              value={transporterCode}
-              onChange={(e) => setCode(e.target.value)}
-              maxLength={80}
-              placeholder="كود الناقل (اختياري)"
-              className={`${selectClass} mt-2`}
-              data-testid="input-trip-transporter-code"
-            />
+            <div className="mt-2 space-y-2">
+              <input
+                value={transporterCode}
+                onChange={(e) => setCode(e.target.value)}
+                maxLength={80}
+                placeholder="كود الناقل (اختياري)"
+                className={selectClass}
+                data-testid="input-trip-transporter-code"
+              />
+              <WorkshopQrScanner
+                label="مسح رمز QR للناقل"
+                onScan={(value) => setCode(value.trim())}
+              />
+            </div>
           ) : null}
         </div>
         {state?.workshop?.id ? (
@@ -336,6 +354,26 @@ export function TransportBooking({
                   {w.name}
                 </option>
               ))}
+            </select>
+          </label>
+        ) : null}
+        {state?.workshopOrders?.length ? (
+          <label className={fieldClass}>
+            ربط بطلبية صالون (اختياري)
+            <select
+              className={selectClass}
+              value={workshopOrderId}
+              onChange={(e) => setWorkshopOrderId(e.target.value)}
+              data-testid="select-trip-workshop-order"
+            >
+              <option value="">بدون ربط بطلبية</option>
+              {state.workshopOrders
+                .filter((order) => !["ready", "completed", "cancelled"].includes(order.status))
+                .map((order) => (
+                  <option key={order.id} value={order.id}>
+                    {order.title || order.modelName}
+                  </option>
+                ))}
             </select>
           </label>
         ) : null}

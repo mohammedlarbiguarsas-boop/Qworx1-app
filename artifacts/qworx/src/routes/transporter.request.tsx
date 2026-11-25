@@ -3,9 +3,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { TransportBooking } from "@/components/TransportBooking";
 
 export const Route = createFileRoute("/transporter/request")({
-  validateSearch: (search: Record<string, unknown>): { transporterCode?: string; transporterId?: string } => ({
-    ...(typeof search["transporterCode"] === "string" ? { transporterCode: search["transporterCode"] } : {}),
-    ...(typeof search["transporterId"] === "string" ? { transporterId: search["transporterId"] } : {}),
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { transporterCode?: string; transporterId?: string } => ({
+    ...(typeof search["transporterCode"] === "string"
+      ? { transporterCode: search["transporterCode"] }
+      : {}),
+    ...(typeof search["transporterId"] === "string"
+      ? { transporterId: search["transporterId"] }
+      : {}),
   }),
   head: () => ({ meta: [{ title: "طلب ناقل — Qworx" }] }),
   component: TransportRequestPage,

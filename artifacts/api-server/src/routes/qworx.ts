@@ -133,7 +133,11 @@ const profileDetailsFor = (
       if (!Array.isArray(values) || values.some((item) => typeof item !== "string")) {
         throw new Error(`Invalid transporter ${key}`);
       }
-      const unique = [...new Set(values.map((item) => text(item, itemLength)).filter(Boolean))];
+      const unique = [...new Set(values.map((item) => text(item, itemLength))
+        .map((item) => key === "transportDirections"
+          ? ({ "شرق": "east", "غرب": "west", "شمال": "north", "جنوب": "south" } as Record<string, string>)[item] ?? item
+          : item)
+        .filter(Boolean))];
       if (unique.length > maximum) throw new Error(`Too many transporter ${key}`);
       if (key === "transportDirections" && unique.some((item) => !validTransportDirections.has(item))) {
         throw new Error("Invalid transporter directions");
@@ -1449,8 +1453,8 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
                   "regularRoutes",
                   "coverageWilayas",
                   "transportDirections",
-                  "serviceTypes",
-                  "workingDays",
+                  "transportServices",
+                  "transportDays",
                   "showroomCategories",
                   "publicWorks",
                 ].includes(key),
@@ -2071,7 +2075,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         eq(qworxTransportTrips.transporterId, userId),
         and(isNull(qworxTransportTrips.transporterId), eq(qworxTransportTrips.status, "available")),
       )).orderBy(desc(qworxTransportTrips.createdAt)).limit(100)
-    : profile && ["supplier", "workshopOwner", "showroom"].includes(profile.role)
+    : profile && ["supplier", "workshopOwner", "sewing", "showroom"].includes(profile.role)
       ? await db.select().from(qworxTransportTrips).where(eq(qworxTransportTrips.requesterId, userId))
           .orderBy(desc(qworxTransportTrips.createdAt)).limit(100)
       : [];
@@ -5958,13 +5962,6 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     let [savedCode] = await db.select().from(qworxTransporterCodes)
       .where(eq(qworxTransporterCodes.transporterId, userId));
-    if (savedCode && data.rotate === true) {
-      const [rotated] = await db.update(qworxTransporterCodes)
-        .set({ code: `TRN-${randomBytes(4).toString("hex").toUpperCase()}` })
-        .where(eq(qworxTransporterCodes.transporterId, userId))
-        .returning();
-      savedCode = rotated ?? savedCode;
-    }
     if (!savedCode) {
       for (let attempt = 0; attempt < 3 && !savedCode; attempt += 1) {
         const code = `TRN-${randomBytes(4).toString("hex").toUpperCase()}`;
@@ -6004,6 +6001,12 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     ) || "1";
     const payer = text(data.payer, 30);
     const collectionMethod = text(data.collectionMethod, 30);
+    const payerAllowed =
+      requester?.role === "supplier"
+        ? ["supplier", "workshop"].includes(payer)
+        : ["workshopOwner", "sewing", "showroom"].includes(requester?.role ?? "")
+          ? ["requester", "receiver"].includes(payer)
+          : false;
     const amount = Number(data.agreedAmount ?? 0);
     const transporterCode = text(data.transporterCode, 40).toUpperCase();
     const requestedTransporterId = text(data.transporterId, 255);
@@ -6012,6 +6015,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     if (
       !requester ||
       !["supplier", "workshopOwner", "sewing", "showroom"].includes(requester.role) ||
+      !payerAllowed ||
       !isUuid(clientRequestId) ||
       !["daily", "weekly"].includes(requestType) ||
       !originWilaya ||
@@ -6105,6 +6109,10 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         linkedWorkshopId = (await workshopForOwner(userId))?.id ?? null;
       } else if (requester.role === "sewing") {
         linkedWorkshopId = (await sewingWorkshopForOwner(userId))?.id ?? null;
+      }
+      if (requester.role === "supplier" && payer === "workshop" && !linkedWorkshopId) {
+        res.status(400).json({ error: "اربط الورشة أولاً لتسجيلها كجهة دفع." });
+        return;
       }
       if (workshopOrderId) {
         if (!isUuid(workshopOrderId) || !linkedWorkshopId) {
@@ -6292,7 +6300,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           kind: `transport_${nextStatus}`,
           title,
           body,
-          href: "/transporter/request",
+          href: notificationRecipientRole === "transporter" ? "/transporter/trips" : "/transporter/request",
         });
       }
       if (nextStatus === "delivered" && Number(trip.agreedAmount) > 0) {
@@ -6306,7 +6314,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         const supplierPays = trip.requesterRole === "supplier" &&
           ["supplier", "requester"].includes(trip.payer);
         const workshopPays = Boolean(trip.workshopId) && (
-          ["workshop", "receiver"].includes(trip.payer) ||
+          trip.payer === "workshop" ||
           (["workshopOwner", "sewing"].includes(trip.requesterRole) && trip.payer === "requester")
         );
         if (supplierPays) {
@@ -6335,6 +6343,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
               name: qworxWorkshops.name,
             }).from(qworxWorkshops).where(eq(qworxWorkshops.id, trip.workshopId));
             if (workshop) {
+                const [workshopOwner] = await tx.select({ role: qworxProfiles.role })
+                  .from(qworxProfiles).where(eq(qworxProfiles.id, workshop.ownerId));
               const invoiceNumber = `TR-${trip.id.slice(0, 8).toUpperCase()}`;
               const [invoice] = await tx.insert(qworxSupplierInvoices).values({
                 supplierId: trip.requesterId,
@@ -6374,7 +6384,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
                   .where(eq(qworxSupplierDebts.id, supplierDebt.id));
                 await tx.insert(qworxNotifications).values({
                   recipientUserId: workshop.ownerId,
-                  recipientRole: "workshopOwner",
+                    recipientRole: workshopOwner?.role ?? "workshopOwner",
                   actorName: "المورد",
                   kind: "transport_invoice",
                   title: "أضيفت تكلفة نقل إلى دفتر المورد",

@@ -37,6 +37,12 @@ import { useQworxState, type QworxProfile, type QworxProfileWork } from "@/lib/q
 
 type GalleryItem = { id: string; title: string; category: string; image: string };
 const galleryKey = "qworx.workshop.profile.works.v1";
+const transportDirectionLabels: Record<string, string> = {
+  east: "شرق",
+  west: "غرب",
+  north: "شمال",
+  south: "جنوب",
+};
 const defaultGallery: GalleryItem[] = [];
 const publicCatalogRoles = new Set(["workshopOwner", "sewing", "showroom"]);
 
@@ -855,6 +861,14 @@ export function ProfessionalProfileSystem({
                       {(profile.profileDetails?.transportServices ?? [])
                         .map((service) => (service === "daily" ? "بضائع يومية" : "أرائك أسبوعية"))
                         .join("، ") || "حسب الاتفاق"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">الاتجاهات</dt>
+                    <dd className="mt-1 font-bold">
+                      {(profile.profileDetails?.transportDirections ?? [])
+                        .map((direction) => transportDirectionLabels[direction] ?? direction)
+                        .join("، ") || "حسب المسار"}
                     </dd>
                   </div>
                   <div>
