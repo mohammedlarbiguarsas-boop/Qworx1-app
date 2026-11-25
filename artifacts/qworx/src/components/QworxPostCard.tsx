@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useUser } from "@clerk/react";
 import { Link } from "@tanstack/react-router";
 import {
   Check,
@@ -22,9 +23,11 @@ import { uploadQworxMedia } from "@/lib/qworx-upload";
 export type SharedPost = NonNullable<QworxState["feedPosts"]>[number];
 
 export function ConnectedPostCard({ post }: { post: SharedPost }) {
-  const { state, action } = useQworxState();
+  const { action } = useQworxState();
+  const { user } = useUser();
   const requestUploadUrl = useRequestUploadUrl();
   const [error, setError] = useState("");
+  const isAuthor = user?.id === post.workerId;
 
   const run = async (
     kind: "togglePostLike" | "updatePost" | "deletePost" | "recordPostShare",
@@ -59,15 +62,22 @@ export function ConnectedPostCard({ post }: { post: SharedPost }) {
   return (
     <QworxPostCard
       post={post}
-      currentUserId={state?.profile?.id}
+      currentUserId={user?.id}
       onLike={() => {
         void run("togglePostLike").catch(() => undefined);
       }}
       onShare={async () => {
-        const url = new URL(`${import.meta.env.BASE_URL}post-comments/${post.id}`, window.location.origin).toString();
+        const url = new URL(
+          `${import.meta.env.BASE_URL}post-comments/${post.id}`,
+          window.location.origin,
+        ).toString();
         if (navigator.share) {
           try {
-            await navigator.share({ title: post.authorName, text: post.caption || "منشور على Qworx", url });
+            await navigator.share({
+              title: post.authorName,
+              text: post.caption || "منشور على Qworx",
+              url,
+            });
           } catch (cause) {
             if ((cause as { name?: string })?.name === "AbortError") return;
             throw cause;
@@ -79,9 +89,16 @@ export function ConnectedPostCard({ post }: { post: SharedPost }) {
         }
         await run("recordPostShare");
       }}
-      onEdit={async (_, caption) => run("updatePost", { caption })}
-      onEditImage={replaceImage}
+      onEdit={async (_, caption) => {
+        if (!isAuthor) throw new Error("Only the post author may edit this post");
+        return run("updatePost", { caption });
+      }}
+      onEditImage={async (file) => {
+        if (!isAuthor) throw new Error("Only the post author may edit this post");
+        return replaceImage(file);
+      }}
       onDelete={(_, mode) => {
+        if (!isAuthor) return;
         if (!window.confirm("هل تريد حذف المنشور بالكامل؟")) return;
         void run("deletePost", { mode }).catch(() => undefined);
       }}
@@ -137,9 +154,13 @@ export function QworxPostCard({
   const words = post.caption.trim().split(/\s+/).filter(Boolean);
   const captionIsLong = words.length > 34;
   const canExpand = captionIsLong;
-  const visibleCaption = expanded || !captionIsLong ? post.caption : `${words.slice(0, 34).join(" ")}…`;
+  const visibleCaption =
+    expanded || !captionIsLong ? post.caption : `${words.slice(0, 34).join(" ")}…`;
   const postUrl = () =>
-    new URL(`${import.meta.env.BASE_URL}post-comments/${post.id}`, window.location.origin).toString();
+    new URL(
+      `${import.meta.env.BASE_URL}post-comments/${post.id}`,
+      window.location.origin,
+    ).toString();
   const share = async () => {
     setLocalError("");
     try {
@@ -176,6 +197,12 @@ export function QworxPostCard({
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [menuOpen]);
+
+  useEffect(() => {
+    if (owner) return;
+    setMenuOpen(false);
+    setEditing(false);
+  }, [owner]);
 
   if (hidden) return null;
 
@@ -247,9 +274,7 @@ export function QworxPostCard({
             data-testid={`text-post-author-details-${post.id}`}
           >
             {roleName}
-            {post.authorSpecialties.length
-              ? ` · ${post.authorSpecialties.join(" · ")}`
-              : ""}
+            {post.authorSpecialties.length ? ` · ${post.authorSpecialties.join(" · ")}` : ""}
             {post.authorCity ? ` · ${post.authorCity}` : ""}
           </p>
           <time
@@ -355,7 +380,7 @@ export function QworxPostCard({
         </div>
       </header>
 
-      {editing ? (
+      {editing && owner ? (
         <div className="space-y-2 px-4 py-3">
           <textarea
             value={caption}
@@ -391,7 +416,10 @@ export function QworxPostCard({
         </div>
       ) : post.caption ? (
         <div className="px-4 pb-3 pt-1">
-          <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#39372f]" data-testid={`text-post-caption-${post.id}`}>
+          <p
+            className="whitespace-pre-wrap break-words text-sm leading-7 text-[#39372f]"
+            data-testid={`text-post-caption-${post.id}`}
+          >
             {visibleCaption}
             {canExpand ? (
               <button
@@ -450,7 +478,7 @@ export function QworxPostCard({
         )
       ) : null}
 
-      {(localError || error) ? (
+      {localError || error ? (
         <p
           role="alert"
           className="px-4 pb-2 text-xs font-semibold text-destructive"
@@ -460,7 +488,10 @@ export function QworxPostCard({
         </p>
       ) : null}
 
-      <div className="flex items-center justify-between px-4 py-2 text-[11px] text-[#81786d]" data-testid={`post-totals-${post.id}`}>
+      <div
+        className="flex items-center justify-between px-4 py-2 text-[11px] text-[#81786d]"
+        data-testid={`post-totals-${post.id}`}
+      >
         <span>{post.likeCount} إعجاب</span>
         <span className="flex items-center gap-3">
           <span>{post.comments.length} تعليق</span>
@@ -475,20 +506,28 @@ export function QworxPostCard({
           disabled={busy}
           data-testid={`button-like-post-${post.id}`}
           onClick={() => onLike(post.id)}
-          className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition-colors active:scale-[0.98] ${
-            post.likedByMe
-              ? "text-[#ad5144]"
-              : "text-[#71685d] hover:bg-[#f5f0e9]"
-          }`}
+          className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition-colors active:scale-[0.98] ${post.likedByMe ? "text-[#ad5144]" : "text-[#71685d] hover:bg-[#f5f0e9]"}`}
         >
           <Heart className={`size-4 ${post.likedByMe ? "fill-current" : ""}`} />
           إعجاب
         </button>
-        <button type="button" onClick={() => setCommentsOpen(true)} aria-haspopup="dialog" data-testid={`button-comments-post-${post.id}`} className="flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9]">
+        <button
+          type="button"
+          onClick={() => setCommentsOpen(true)}
+          aria-haspopup="dialog"
+          data-testid={`button-comments-post-${post.id}`}
+          className="flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9]"
+        >
           <MessageCircle className="size-4" />
           تعليق
         </button>
-        <button type="button" onClick={() => void share()} disabled={busy} data-testid={`button-share-post-${post.id}`} className="flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9] disabled:opacity-50">
+        <button
+          type="button"
+          onClick={() => void share()}
+          disabled={busy}
+          data-testid={`button-share-post-${post.id}`}
+          className="flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold text-[#71685d] transition-colors hover:bg-[#f5f0e9] disabled:opacity-50"
+        >
           <Share2 className="size-4" /> مشاركة
         </button>
       </div>

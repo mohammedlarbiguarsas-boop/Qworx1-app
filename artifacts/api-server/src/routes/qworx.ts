@@ -4063,11 +4063,17 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         const deletesPost = !(mode === "image" ? ownedPost.caption.trim() : ownedPost.mediaUrl);
         if (deletesPost && !(await deleteCommentImages())) return;
         const [post] = deletesPost
-          ? await db.delete(qworxPosts).where(eq(qworxPosts.id, postId)).returning()
+          ? await db.delete(qworxPosts)
+              .where(and(eq(qworxPosts.id, postId), eq(qworxPosts.workerId, userId)))
+              .returning()
           : await db.update(qworxPosts).set(mode === "image"
               ? { mediaUrl: null, mediaType: "photo" }
               : { caption: "" })
-              .where(eq(qworxPosts.id, postId)).returning();
+              .where(and(eq(qworxPosts.id, postId), eq(qworxPosts.workerId, userId))).returning();
+        if (!post) {
+          res.status(404).json({ error: "Post not found or not owned by user" });
+          return;
+        }
         result = { post };
         res.json(QworxActionResponse.parse({ ok: true, result }));
         return;
