@@ -299,6 +299,7 @@ function WorkshopOrders() {
       {owner ? (
         <Link
           to="/sewing"
+          search={{ tab: "orders" }}
           data-testid="link-workshop-sewing-orders"
           className="mt-4 flex min-h-11 items-center justify-between rounded-xl border border-border bg-card px-3 text-xs font-bold"
         >

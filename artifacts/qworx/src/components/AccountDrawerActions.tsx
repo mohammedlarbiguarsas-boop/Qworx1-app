@@ -1,6 +1,6 @@
 import { useClerk } from "@clerk/react";
-import { useNavigate } from "@tanstack/react-router";
-import { LogOut, UsersRound } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { House, LogOut, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import { useProfession } from "@/lib/profession";
@@ -32,6 +32,15 @@ export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
 
   return (
     <footer className="mt-auto shrink-0 space-y-2 border-t border-border bg-[#FFF7ED] px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+      <Link
+        to="/"
+        onClick={onClose}
+        data-testid="link-drawer-home"
+        className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold hover:bg-surface"
+      >
+        <House className="size-4" />
+        العودة إلى الرئيسية
+      </Link>
       <button
         type="button"
         onClick={openProfessionSwitcher}

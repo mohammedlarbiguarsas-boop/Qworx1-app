@@ -1,4 +1,3 @@
-import { useClerk } from "@clerk/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 import {
@@ -11,7 +10,6 @@ import {
   Settings,
   UsersRound,
   Wrench,
-  LogOut,
   Store,
   Image as ImageIcon,
   Trash2,
@@ -33,7 +31,6 @@ import { LanguageSelector } from "@/components/LanguageSelector";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { useI18n } from "@/lib/i18n";
-import { useProfession } from "@/lib/profession";
 import { useQworxState, type QworxProfile, type QworxProfileWork } from "@/lib/qworx";
 
 type GalleryItem = { id: string; title: string; category: string; image: string };
@@ -64,8 +61,6 @@ export function ProfessionalProfileSystem({
     profileId,
     authorRole ? { authorRole } : undefined,
   );
-  const { clearProfession } = useProfession();
-  const { signOut } = useClerk();
   const navigate = useNavigate();
   const [tab, setTab] = useState<ProfileTabKey>("posts");
   const [gallery, setGallery] = useState<GalleryItem[]>(() =>
@@ -210,6 +205,7 @@ export function ProfessionalProfileSystem({
         {own && !publicView && profile.role === "sewing" ? (
           <Link
             to="/sewing"
+            search={{ tab: "orders" }}
             data-testid="link-profile-sewing-dashboard"
             className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
           >
@@ -234,14 +230,23 @@ export function ProfessionalProfileSystem({
         {tab === "works" ? (
           <section data-testid="section-profile-works" className="space-y-3">
             {profile.role === "sewing" ? (
-              <section className="space-y-3 rounded-2xl border border-border bg-card p-4" data-testid="section-sewing-size-catalog">
+              <section
+                className="space-y-3 rounded-2xl border border-border bg-card p-4"
+                data-testid="section-sewing-size-catalog"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-extrabold">كتالوج مقاسات الخياطة</h2>
-                    <p className="mt-1 text-[11px] text-muted-foreground">مقاسات الموديلات وطول القماش ومرحلة التبناج.</p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      مقاسات الموديلات وطول القماش ومرحلة التبناج.
+                    </p>
                   </div>
                   {own && !publicView ? (
-                    <Link to="/sewing" className="shrink-0 rounded-lg bg-primary px-3 py-2 text-[10px] font-bold text-primary-foreground">
+                    <Link
+                      to="/sewing"
+                      search={{ tab: "models" }}
+                      className="shrink-0 rounded-lg bg-primary px-3 py-2 text-[10px] font-bold text-primary-foreground"
+                    >
                       إدارة الكتالوج
                     </Link>
                   ) : null}
@@ -249,11 +254,21 @@ export function ProfessionalProfileSystem({
                 {(state.sewingModels ?? []).length ? (
                   <div className="space-y-2">
                     {(state.sewingModels ?? []).slice(0, 8).map((model) => (
-                      <div key={model.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2.5">
+                      <div
+                        key={model.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2.5"
+                      >
                         <div className="min-w-0">
                           <p className="truncate text-xs font-bold">{model.name}</p>
                           <p className="mt-1 truncate text-[10px] text-muted-foreground">
-                            {[model.shape, model.dimensions, `${model.fabricLengthMeters} م قماش`, model.requiresPadding ? "يتطلب تبناج" : "بدون تبناج"].filter(Boolean).join(" · ")}
+                            {[
+                              model.shape,
+                              model.dimensions,
+                              `${model.fabricLengthMeters} م قماش`,
+                              model.requiresPadding ? "يتطلب تبناج" : "بدون تبناج",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </p>
                         </div>
                       </div>
@@ -262,7 +277,15 @@ export function ProfessionalProfileSystem({
                 ) : (
                   <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center">
                     <p className="text-xs font-bold">الكتالوج فارغ حالياً.</p>
-                    {own && !publicView ? <Link to="/sewing" className="mt-2 inline-flex text-xs font-bold text-primary">إضافة مقاس موديل</Link> : null}
+                    {own && !publicView ? (
+                      <Link
+                        to="/sewing"
+                        search={{ tab: "models" }}
+                        className="mt-2 inline-flex text-xs font-bold text-primary"
+                      >
+                        إضافة مقاس موديل
+                      </Link>
+                    ) : null}
                   </div>
                 )}
               </section>
@@ -799,15 +822,6 @@ export function ProfessionalProfileSystem({
               <LanguageSelector />
             </div>
             <Link
-              to="/onboarding"
-              search={{ changeProfession: true }}
-              data-testid="link-switch-profession"
-              className="flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-card px-4 text-xs font-bold"
-            >
-              <UsersRound className="size-4 text-primary" />
-              تغيير المهنة
-            </Link>
-            <Link
               to="/settings"
               data-testid="link-profile-settings"
               className="flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-card px-4 text-xs font-bold"
@@ -834,15 +848,6 @@ export function ProfessionalProfileSystem({
             >
               <ArrowRight className="size-4 text-primary" />
               العودة للرئيسية
-            </button>
-            <button
-              type="button"
-              onClick={() => void signOut({ redirectUrl: "/onboarding" }).then(clearProfession)}
-              data-testid="button-profile-logout"
-              className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 text-start text-xs font-bold text-destructive"
-            >
-              <LogOut className="size-4" />
-              تسجيل الخروج
             </button>
           </section>
         ) : null}

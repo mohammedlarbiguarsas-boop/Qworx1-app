@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   Check,
@@ -18,7 +18,15 @@ import { WorkshopQrScanner } from "@/components/WorkshopQrScanner";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState, type QworxSewingModel, type QworxSewingOrder } from "@/lib/qworx";
 
+type SewingTab = "orders" | "models" | "team" | "week";
+
 export const Route = createFileRoute("/sewing")({
+  validateSearch: (search: Record<string, unknown>): { tab: SewingTab } => ({
+    tab:
+      search["tab"] === "models" || search["tab"] === "team" || search["tab"] === "week"
+        ? search["tab"]
+        : "orders",
+  }),
   head: () => ({
     meta: [
       { title: "إدارة ورشة الخياطة — Qworx" },
@@ -49,8 +57,9 @@ const dateLabel = (value?: string | null) =>
 
 function SewingWorkshop() {
   const { dir } = useI18n();
+  const navigate = useNavigate();
+  const { tab: activeTab } = Route.useSearch();
   const { state, action, isLoading, isError, refetch } = useQworxState();
-  const [activeTab, setActiveTab] = useState<"orders" | "models" | "team" | "week">("orders");
   const [modelName, setModelName] = useState("");
   const [modelShape, setModelShape] = useState("");
   const [modelDimensions, setModelDimensions] = useState("");
@@ -302,7 +311,7 @@ function SewingWorkshop() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveTab(id as typeof activeTab)}
+                onClick={() => void navigate({ to: "/sewing", search: { tab: id as SewingTab } })}
                 aria-pressed={activeTab === id}
                 className={`shrink-0 rounded-lg px-3 py-2.5 text-[11px] font-bold ${activeTab === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
               >

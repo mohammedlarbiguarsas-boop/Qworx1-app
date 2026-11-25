@@ -15,8 +15,8 @@ import {
   UserRound,
   QrCode,
   ImagePlus,
-  House,
   Scissors,
+  ClipboardList,
 } from "lucide-react";
 
 import { AccountDrawerActions } from "@/components/AccountDrawerActions";
@@ -412,33 +412,45 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                 >
                   <MessageCircle className="size-4" /> الدعم الفني
                 </Link>
-                <Link
-                  to="/artisan"
-                  onClick={() => setDrawerOpen(false)}
-                  data-testid="link-artisan-drawer-home"
-                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
-                >
-                  <House className="size-4" /> العودة إلى الرئيسية
-                </Link>
               </section>
             ) : isSewing ? (
               <section className="mt-6 space-y-1.5">
                 <h2 className="mb-2 text-sm font-extrabold">أدوات ورشة الخياطة</h2>
                 <Link
                   to="/sewing"
+                  search={{ tab: "orders" }}
                   onClick={() => setDrawerOpen(false)}
-                  data-testid="link-sewing-drawer-management"
+                  data-testid="link-sewing-drawer-orders"
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
                 >
-                  <Scissors className="size-4" /> إدارة الخياطة والمراحل
+                  <ShoppingBag className="size-4" /> طلبيات الخياطة / سوق العمل
                 </Link>
                 <Link
                   to="/sewing"
+                  search={{ tab: "models" }}
                   onClick={() => setDrawerOpen(false)}
-                  data-testid="link-sewing-drawer-partners"
+                  data-testid="link-sewing-drawer-catalog"
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
                 >
-                  <Link2 className="size-4" /> ربط ورشة تنجيد
+                  <Scissors className="size-4" /> كتالوج المقاسات
+                </Link>
+                <Link
+                  to="/sewing"
+                  search={{ tab: "team" }}
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-sewing-drawer-team"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <QrCode className="size-4" /> ربط العمال والورشات (QR / كود)
+                </Link>
+                <Link
+                  to="/sewing"
+                  search={{ tab: "week" }}
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-sewing-drawer-weekly"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <ClipboardList className="size-4" /> الجدول الأسبوعي للعمال
                 </Link>
                 <Link
                   to="/settings"
