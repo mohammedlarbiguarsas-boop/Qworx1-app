@@ -207,6 +207,16 @@ export function ProfessionalProfileSystem({
             إدارة الورشة
           </Link>
         ) : null}
+        {own && !publicView && profile.role === "sewing" ? (
+          <Link
+            to="/sewing"
+            data-testid="link-profile-sewing-dashboard"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
+          >
+            <Wrench className="size-4" />
+            إدارة ورشة الخياطة
+          </Link>
+        ) : null}
         <ProfileTabs active={tab} onChange={setTab} role={profile.role} />
         {tab === "posts" ? (
           <section className="space-y-4" data-testid="section-profile-posts">
@@ -223,6 +233,40 @@ export function ProfessionalProfileSystem({
         ) : null}
         {tab === "works" ? (
           <section data-testid="section-profile-works" className="space-y-3">
+            {profile.role === "sewing" ? (
+              <section className="space-y-3 rounded-2xl border border-border bg-card p-4" data-testid="section-sewing-size-catalog">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-extrabold">كتالوج مقاسات الخياطة</h2>
+                    <p className="mt-1 text-[11px] text-muted-foreground">مقاسات الموديلات وطول القماش ومرحلة التبناج.</p>
+                  </div>
+                  {own && !publicView ? (
+                    <Link to="/sewing" className="shrink-0 rounded-lg bg-primary px-3 py-2 text-[10px] font-bold text-primary-foreground">
+                      إدارة الكتالوج
+                    </Link>
+                  ) : null}
+                </div>
+                {(state.sewingModels ?? []).length ? (
+                  <div className="space-y-2">
+                    {(state.sewingModels ?? []).slice(0, 8).map((model) => (
+                      <div key={model.id} className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold">{model.name}</p>
+                          <p className="mt-1 truncate text-[10px] text-muted-foreground">
+                            {[model.shape, model.dimensions, `${model.fabricLengthMeters} م قماش`, model.requiresPadding ? "يتطلب تبناج" : "بدون تبناج"].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center">
+                    <p className="text-xs font-bold">الكتالوج فارغ حالياً.</p>
+                    {own && !publicView ? <Link to="/sewing" className="mt-2 inline-flex text-xs font-bold text-primary">إضافة مقاس موديل</Link> : null}
+                  </div>
+                )}
+              </section>
+            ) : null}
             {publicCatalogRoles.has(profile.role) ? (
               <section
                 className="space-y-3 rounded-2xl border border-border bg-card p-4"

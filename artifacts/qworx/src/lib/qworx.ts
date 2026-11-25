@@ -302,6 +302,64 @@ export type QworxWorkshopModel = {
   updatedAt: string;
 };
 
+export type QworxSewingModel = {
+  id: string;
+  workshopId: string;
+  workshopName?: string;
+  name: string;
+  shape: string;
+  dimensions: string;
+  fabricLengthMeters: string;
+  requiresPadding: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type QworxSewingOrder = {
+  id: string;
+  workshopId: string;
+  workshopName: string;
+  partnerWorkshopId: string | null;
+  modelId: string | null;
+  title: string;
+  modelName: string;
+  shape: string;
+  dimensions: string;
+  quantity: string;
+  fabricLengthMeters: string;
+  requiresPadding: boolean;
+  notes: string;
+  deliveryDate: string | null;
+  currentStage: "cutting" | "padding" | "sewing" | "completed";
+  status: "available" | "reserved" | "completed";
+  workerId: string | null;
+  receivedAt: string | null;
+  receivedBy: string | null;
+  receivedFabricLengthMeters: string | null;
+  createdAt: string;
+  updatedAt: string;
+  steps: Array<{
+    id: string;
+    stage: string;
+    workerId: string | null;
+    workerName: string | null;
+    status: string;
+    completedAt: string | null;
+  }>;
+};
+
+export type QworxSewingWeeklyEntry = {
+  id: string;
+  workshopId: string;
+  orderId: string;
+  workerId: string;
+  workerName: string;
+  stage: string;
+  quantity: string;
+  workDate: string;
+  orderTitle: string;
+};
+
 export type QworxWorkshopMaterialCost = {
   id: string;
   workshopId: string;
@@ -368,11 +426,25 @@ export type QworxState = {
   relations?: Array<{
     profile?: QworxProfile;
     workshop?: { id: string; name: string };
-    membership: { joinedAt: string };
+    membership: {
+      joinedAt: string;
+      sewingRoles?: string[];
+      canConfirmSewingReceipt?: boolean;
+    };
   }>;
   tasks?: QworxTask[];
   availableTasks?: QworxTask[];
   workshopOrders?: QworxWorkshopOrder[];
+  sewingModels?: QworxSewingModel[];
+  sewingOrders?: QworxSewingOrder[];
+  sewingWeeklyEntries?: QworxSewingWeeklyEntry[];
+  sewingPartners?: Array<{
+    workshopId: string;
+    name: string;
+    publicCode: string | null;
+    city: string;
+    linkedAt: string;
+  }>;
   activeWorkCounts?: Array<{
     workshopId: string;
     workshopName: string;

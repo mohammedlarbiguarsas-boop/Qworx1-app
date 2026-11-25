@@ -16,6 +16,7 @@ import {
   QrCode,
   ImagePlus,
   House,
+  Scissors,
 } from "lucide-react";
 
 import { AccountDrawerActions } from "@/components/AccountDrawerActions";
@@ -86,6 +87,7 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const isOwner = state?.profile?.role === "workshopOwner";
   const isSupplier = state?.profile?.role === "supplier";
   const isWorker = state?.profile?.role === "worker";
+  const isSewing = state?.profile?.role === "sewing";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const followedRoles = [
     { id: "supplier", label: "الموردون" },
@@ -417,6 +419,40 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
                 >
                   <House className="size-4" /> العودة إلى الرئيسية
+                </Link>
+              </section>
+            ) : isSewing ? (
+              <section className="mt-6 space-y-1.5">
+                <h2 className="mb-2 text-sm font-extrabold">أدوات ورشة الخياطة</h2>
+                <Link
+                  to="/sewing"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-sewing-drawer-management"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <Scissors className="size-4" /> إدارة الخياطة والمراحل
+                </Link>
+                <Link
+                  to="/sewing"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-sewing-drawer-partners"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <Link2 className="size-4" /> ربط ورشة تنجيد
+                </Link>
+                <Link
+                  to="/settings"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <Settings className="size-4" /> الإعدادات
+                </Link>
+                <Link
+                  to="/support"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <MessageCircle className="size-4" /> الدعم الفني
                 </Link>
               </section>
             ) : isSupplier && state?.profile?.id ? (

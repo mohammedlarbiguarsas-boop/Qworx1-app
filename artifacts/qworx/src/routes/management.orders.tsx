@@ -296,6 +296,16 @@ function WorkshopOrders() {
           </button>
         )}
       </header>
+      {owner ? (
+        <Link
+          to="/sewing"
+          data-testid="link-workshop-sewing-orders"
+          className="mt-4 flex min-h-11 items-center justify-between rounded-xl border border-border bg-card px-3 text-xs font-bold"
+        >
+          <span>طلبات الخياطة من الورش المرتبطة</span>
+          <ArrowRight className="size-4 text-muted-foreground rtl:rotate-180" />
+        </Link>
+      ) : null}
 
       {workers.length > 0 && owner && (
         <section className="mt-5 rounded-2xl border border-border bg-card p-4">

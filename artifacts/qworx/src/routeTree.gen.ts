@@ -21,6 +21,7 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ReelsRouteImport } from './routes/reels'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SewingRouteImport } from './routes/sewing'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as WorkshopGalleryRouteImport } from './routes/workshop-gallery'
 import { Route as WorkshopMarketRouteImport } from './routes/workshop-market'
@@ -111,6 +112,11 @@ const SearchRoute = SearchRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SewingRoute = SewingRouteImport.update({
+  id: '/sewing',
+  path: '/sewing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SupportRoute = SupportRouteImport.update({
@@ -287,6 +293,7 @@ export interface FileRoutesByFullPath {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/sewing': typeof SewingRoute
   '/support': typeof SupportRoute
   '/workshop-gallery': typeof WorkshopGalleryRoute
   '/workshop-market': typeof WorkshopMarketRoute
@@ -330,6 +337,7 @@ export interface FileRoutesByTo {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/sewing': typeof SewingRoute
   '/support': typeof SupportRoute
   '/workshop-gallery': typeof WorkshopGalleryRoute
   '/workshop-market': typeof WorkshopMarketRoute
@@ -374,6 +382,7 @@ export interface FileRoutesById {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/sewing': typeof SewingRoute
   '/support': typeof SupportRoute
   '/workshop-gallery': typeof WorkshopGalleryRoute
   '/workshop-market': typeof WorkshopMarketRoute
@@ -421,6 +430,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
+    | '/sewing'
     | '/support'
     | '/workshop-gallery'
     | '/workshop-market'
@@ -464,6 +474,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
+    | '/sewing'
     | '/support'
     | '/workshop-gallery'
     | '/workshop-market'
@@ -507,6 +518,7 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
+    | '/sewing'
     | '/support'
     | '/workshop-gallery'
     | '/workshop-market'
@@ -553,6 +565,7 @@ export interface RootRouteChildren {
   ReelsRoute: typeof ReelsRoute
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
+  SewingRoute: typeof SewingRoute
   SupportRoute: typeof SupportRoute
   WorkshopGalleryRoute: typeof WorkshopGalleryRoute
   WorkshopMarketRoute: typeof WorkshopMarketRoute
@@ -649,6 +662,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sewing': {
+      id: '/sewing'
+      path: '/sewing'
+      fullPath: '/sewing'
+      preLoaderRoute: typeof SewingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/support': {
@@ -978,6 +998,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReelsRoute: ReelsRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
+  SewingRoute: SewingRoute,
   SupportRoute: SupportRoute,
   WorkshopGalleryRoute: WorkshopGalleryRoute,
   WorkshopMarketRoute: WorkshopMarketRoute,

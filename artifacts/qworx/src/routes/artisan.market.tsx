@@ -43,6 +43,7 @@ export function WorkerMarket() {
   const { state, action, isLoading } = useQworxState();
   const [warningTask, setWarningTask] = useState<QworxTask | null>(null);
   const [producedQuantities, setProducedQuantities] = useState<Record<string, string>>({});
+  const [sewingReceiptLengths, setSewingReceiptLengths] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const isWorkerAccount = state?.profile?.role === "worker";
   const activeTasks = isWorkerAccount
@@ -55,6 +56,7 @@ export function WorkerMarket() {
     relation.workshop ? [relation.workshop] : [],
   );
   const workshopOrders = (state?.workshopOrders ?? []) as ProductionOrder[];
+  const sewingOrders = state?.sewingOrders ?? [];
   const activeWorkCount = (id: string | null, workshopId?: string) =>
     state?.activeWorkCounts?.find(
       (item) => item.workerId === id && (!workshopId || item.workshopId === workshopId),
@@ -112,6 +114,37 @@ export function WorkerMarket() {
           ? "تعذر حجز الطلبية؛ ربما حجزها حرفي آخر."
           : "تعذر تحديث حالة الطلبية. تحقق من كمية الإنجاز وتوفر المواد في مخزون الورشة.",
       );
+    }
+  };
+
+  const updateSewingOrder = async (orderId: string, currentStatus: string) => {
+    setError("");
+    try {
+      await action.mutateAsync({
+        data: {
+          action: currentStatus === "available" ? "claimSewingStage" : "completeSewingStage",
+          data: { orderId },
+        } as never,
+      });
+    } catch {
+      setError("تعذر تحديث مرحلة الخياطة. تحقق من دورك أو أعد تحميل الصفحة.");
+    }
+  };
+
+  const confirmSewingReceipt = async (orderId: string, defaultLength: string) => {
+    setError("");
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "confirmSewingReceipt",
+          data: {
+            orderId,
+            receivedFabricLengthMeters: Number(sewingReceiptLengths[orderId] ?? defaultLength),
+          },
+        } as never,
+      });
+    } catch {
+      setError("تعذر تأكيد الاستلام. تأكد من أن صاحب الورشة منحك هذه الصلاحية.");
     }
   };
 
@@ -180,8 +213,9 @@ export function WorkerMarket() {
                 </div>
               </div>
             )}
-            {workshopOrders.length ? (
-              workshopOrders.map((order) => (
+            {workshopOrders.length || sewingOrders.length ? (
+              <>
+              {workshopOrders.map((order) => (
                 <article
                   key={order.id}
                   className="rounded-2xl border border-border bg-card p-4 shadow-sm"
@@ -356,7 +390,95 @@ export function WorkerMarket() {
                     </p>
                   ) : null}
                 </article>
-              ))
+              ))}
+              {sewingOrders.map((order) => (
+                (() => {
+                  const canConfirmReceipt = (state?.relations ?? []).some(
+                    (relation) =>
+                      relation.workshop?.id === order.workshopId &&
+                      relation.membership.canConfirmSewingReceipt,
+                  );
+                  return (
+                <article
+                  key={`sewing-${order.id}`}
+                  className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm"
+                  data-testid={`card-sewing-order-${order.id}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-foreground">{order.title}</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">{order.workshopName} · {order.modelName}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-[10px] font-bold">
+                      {order.currentStage === "cutting"
+                        ? "التفصيل"
+                        : order.currentStage === "padding"
+                          ? "التبناج / البلاّكاج"
+                          : order.currentStage === "sewing"
+                            ? "الخياطة"
+                            : "جاهز"}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-5 text-secondary-foreground">
+                    {order.shape || "الشكل غير محدد"} · {order.dimensions || "المقاس غير محدد"} · {quantityLabel(order.quantity)} قطعة
+                  </p>
+                  {order.notes ? <p className="rounded-xl bg-surface p-3 text-xs leading-5">{order.notes}</p> : null}
+                  <p className="text-[11px] text-muted-foreground">التسليم: {formatWorkDate(order.deliveryDate)}</p>
+                  {canConfirmReceipt && !order.receivedAt ? (
+                    <div className="flex items-end gap-2 border-t border-border pt-3">
+                      <label className="min-w-0 flex-1 text-[10px] font-semibold text-muted-foreground">
+                        القماش المستلم (متر)
+                        <input
+                          value={sewingReceiptLengths[order.id] ?? order.fabricLengthMeters}
+                          onChange={(event) => setSewingReceiptLengths((current) => ({ ...current, [order.id]: event.target.value }))}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-2 text-xs"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void confirmSewingReceipt(order.id, order.fabricLengthMeters)}
+                        disabled={action.isPending}
+                        className="min-h-10 shrink-0 rounded-lg bg-surface px-3 text-[10px] font-bold disabled:opacity-50"
+                      >
+                        تأكيد الاستلام
+                      </button>
+                    </div>
+                  ) : canConfirmReceipt && order.receivedAt ? (
+                    <p className="rounded-lg bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-800">
+                      تم تأكيد استلام {quantityLabel(order.receivedFabricLengthMeters ?? "0")} متر.
+                    </p>
+                  ) : null}
+                  {order.status === "available" ? (
+                    <button
+                      type="button"
+                      onClick={() => void updateSewingOrder(order.id, "available")}
+                      disabled={action.isPending}
+                      className="w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:opacity-50"
+                    >
+                      حجز مرحلة {order.currentStage === "cutting" ? "التفصيل" : order.currentStage === "padding" ? "التبناج" : "الخياطة"}
+                    </button>
+                  ) : order.workerId === state?.profile?.id && order.status === "reserved" ? (
+                    <button
+                      type="button"
+                      onClick={() => void updateSewingOrder(order.id, "reserved")}
+                      disabled={action.isPending}
+                      className="w-full rounded-xl bg-emerald-700 py-3 text-sm font-bold text-white disabled:opacity-50"
+                    >
+                      تم {order.currentStage === "cutting" ? "التفصيل" : order.currentStage === "padding" ? "التبناج" : "الخياطة"}
+                    </button>
+                  ) : order.status === "completed" ? (
+                    <p className="text-xs font-bold text-emerald-800">اكتملت الخياطة وأصبحت جاهزة للاستلام.</p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">حجزها عامل آخر في الفريق.</p>
+                  )}
+                </article>
+                  );
+                })()
+              ))}
+              </>
             ) : (
               <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">
                 لا توجد طلبيات متاحة أو مسندة إليك حالياً.

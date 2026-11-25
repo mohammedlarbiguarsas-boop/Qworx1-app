@@ -22,3 +22,9 @@ Public customer tracking links are unguessable bearer tokens and must expose onl
 **Why:** Hiding fields in the interface is not authorization; action responses and shared tracking URLs can bypass the normal role-based screen.
 
 **How to apply:** Return explicit public/worker projections instead of raw order rows, avoid shared caching for token pages, and keep tracking URLs out of worker state.
+
+Sewing-workshop workflows stay separate from upholstery inventory: use a sewing model/size catalog, linked workshop records, stage assignments, receipt confirmations, and weekly completion entries, but do not add or deduct inventory for the sewing workshop.
+
+**Why:** Sewing workshops are service partners in this workflow; the user explicitly deferred inventory for this profession, while linked upholstery workshops retain their own stock records.
+
+**How to apply:** Keep sewing stage transitions and schedules in sewing-specific records. Only send sewing work to a linked upholstery workshop through its existing workshop relationship; never create sewing stock movements.
