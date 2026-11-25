@@ -25,3 +25,4 @@ export * from "./qworx-workshop-models";
 export * from "./qworx-supplier-products";
 export * from "./qworx-supplier-finance";
 export * from "./qworx-workshop-orders";
+export * from "./qworx-sewing";

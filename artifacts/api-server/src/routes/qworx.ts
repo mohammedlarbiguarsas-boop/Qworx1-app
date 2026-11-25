@@ -41,6 +41,11 @@ import {
   qworxWorkshopOrders,
   qworxWorkshopOrderMaterials,
   qworxWorkshopOrderEvents,
+  qworxSewingModels,
+  qworxWorkshopPartners,
+  qworxSewingOrders,
+  qworxSewingOrderSteps,
+  qworxSewingWeeklyEntries,
 } from "@workspace/db";
 import {
   GetWorkshopOrderTrackingParams,
@@ -935,6 +940,38 @@ async function workshopForOwner(ownerId: string) {
   return workshop;
 }
 
+async function sewingWorkshopForOwner(ownerId: string) {
+  const [profile] = await db.select({ role: qworxProfiles.role, name: qworxProfiles.name })
+    .from(qworxProfiles).where(eq(qworxProfiles.id, ownerId));
+  if (profile?.role !== "sewing") return undefined;
+  let [workshop] = await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.ownerId, ownerId));
+  if (!workshop) {
+    const [created] = await db.insert(qworxWorkshops).values({
+      ownerId,
+      name: profile.name,
+      publicCode: `WRK-${randomBytes(5).toString("hex").toUpperCase()}`,
+    }).onConflictDoNothing().returning();
+    workshop = created ?? (await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.ownerId, ownerId)))[0];
+  }
+  if (!workshop || workshop.publicCode) return workshop;
+  const publicCode = `WRK-${randomBytes(5).toString("hex").toUpperCase()}`;
+  const [saved] = await db.update(qworxWorkshops).set({ publicCode })
+    .where(and(eq(qworxWorkshops.id, workshop.id), isNull(qworxWorkshops.publicCode)))
+    .returning();
+  return saved ?? (await db.select().from(qworxWorkshops).where(eq(qworxWorkshops.id, workshop.id)))[0];
+}
+
+function algiersDate() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Algiers",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values["year"]}-${values["month"]}-${values["day"]}`;
+}
+
 function normalizeWorkshopCode(value: unknown) {
   const input = text(value, 500);
   if (!input) return "";
@@ -956,7 +993,9 @@ async function queueDebtDueNotifications(userId: string) {
   if (now - (debtReminderChecks.get(userId) ?? 0) < 30_000) return;
   debtReminderChecks.set(userId, now);
 
-  const workshop = await workshopForOwner(userId);
+  const workshop = profile?.role === "sewing"
+    ? await sewingWorkshopForOwner(userId)
+    : await workshopForOwner(userId);
   if (!workshop) return;
   const today = currentAlgiersDate();
   const reminderThrough = addDateOnlyDays(today, 3);
@@ -1377,7 +1416,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     ? await db.select().from(qworxMemberships).where(eq(qworxMemberships.workerId, userId))
     : [];
   const memberWorkshopIds = memberships.map((item) => item.workshopId);
-  const ownTasks = workshop
+  const ownTasks = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxTasks).where(eq(qworxTasks.workshopId, workshop.id)).orderBy(desc(qworxTasks.createdAt))
     : [];
   const availableTasks = profile?.role === "worker" && memberWorkshopIds.length
@@ -1533,23 +1572,23 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   const payroll = payrollSource.filter((task) =>
     task.status === "completed" && task.completedAt && task.completedAt >= currentWeekStart() && !task.settledAt,
   );
-  const inventory = workshop
+  const inventory = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxInventoryItems).where(eq(qworxInventoryItems.workshopId, workshop.id))
     : [];
-  const workshopModels = workshop
+  const workshopModels = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxWorkshopModels)
         .where(eq(qworxWorkshopModels.workshopId, workshop.id))
         .orderBy(asc(qworxWorkshopModels.name))
     : [];
-  const materialCosts = workshop
+  const materialCosts = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxWorkshopMaterialCosts)
         .where(eq(qworxWorkshopMaterialCosts.workshopId, workshop.id))
     : [];
-  const inventoryMovements = workshop
+  const inventoryMovements = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxInventoryMovements).where(eq(qworxInventoryMovements.workshopId, workshop.id))
       .orderBy(desc(qworxInventoryMovements.createdAt)).limit(30)
     : [];
-  const purchaseOrders = workshop
+  const purchaseOrders = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxPurchaseOrders).where(eq(qworxPurchaseOrders.workshopId, workshop.id)).orderBy(desc(qworxPurchaseOrders.createdAt))
     : [];
   const supplierOrders = profile?.role === "supplier"
@@ -1744,6 +1783,86 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     )
     .limit(40);
 
+  const sewingPartnerLinks = profile?.role === "workshopOwner" && workshop
+    ? await db.select().from(qworxWorkshopPartners)
+        .where(eq(qworxWorkshopPartners.partnerWorkshopId, workshop.id))
+    : [];
+  const sewingOwnedWorkshopIds = profile?.role === "sewing" && workshop
+    ? [workshop.id]
+    : profile?.role === "workshopOwner"
+      ? sewingPartnerLinks.map((link) => link.sewingWorkshopId)
+      : memberWorkshopIds;
+  const sewingModels = sewingOwnedWorkshopIds.length
+    ? await db.select({
+        ...getTableColumns(qworxSewingModels),
+        workshopName: qworxWorkshops.name,
+      }).from(qworxSewingModels)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxSewingModels.workshopId))
+        .where(inArray(qworxSewingModels.workshopId, sewingOwnedWorkshopIds))
+        .orderBy(asc(qworxSewingModels.name))
+    : [];
+  const sewingOrdersRaw = sewingOwnedWorkshopIds.length && ["sewing", "worker", "workshopOwner"].includes(profile?.role ?? "")
+    ? await db.select({
+        ...getTableColumns(qworxSewingOrders),
+        workshopName: qworxWorkshops.name,
+      }).from(qworxSewingOrders)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxSewingOrders.workshopId))
+        .where(profile?.role === "workshopOwner" && workshop
+          ? eq(qworxSewingOrders.partnerWorkshopId, workshop.id)
+          : profile?.role === "worker"
+            ? and(inArray(qworxSewingOrders.workshopId, sewingOwnedWorkshopIds), ne(qworxSewingOrders.status, "completed"))
+            : inArray(qworxSewingOrders.workshopId, sewingOwnedWorkshopIds))
+        .orderBy(desc(qworxSewingOrders.createdAt))
+    : [];
+  const sewingWorkerRoles = new Map(memberships.map((membership) => [
+    membership.workshopId,
+    membership.sewingRoles ?? [],
+  ]));
+  const visibleSewingOrders = profile?.role === "worker"
+    ? sewingOrdersRaw.filter((order) =>
+        order.workerId === userId ||
+        (order.status === "available" && (sewingWorkerRoles.get(order.workshopId) ?? []).includes(order.currentStage)),
+      )
+    : sewingOrdersRaw;
+  const sewingOrderIds = visibleSewingOrders.map((order) => order.id);
+  const sewingSteps = sewingOrderIds.length
+    ? await db.select({
+        ...getTableColumns(qworxSewingOrderSteps),
+        workerName: qworxProfiles.name,
+      }).from(qworxSewingOrderSteps)
+        .leftJoin(qworxProfiles, eq(qworxProfiles.id, qworxSewingOrderSteps.workerId))
+        .where(inArray(qworxSewingOrderSteps.orderId, sewingOrderIds))
+        .orderBy(asc(qworxSewingOrderSteps.createdAt))
+    : [];
+  const sewingOrders = visibleSewingOrders.map((order) => ({
+    ...order,
+    steps: sewingSteps.filter((step) => step.orderId === order.id).map((step) => ({
+      id: step.id,
+      stage: step.stage,
+      workerId: step.workerId,
+      workerName: step.workerName,
+      status: step.status,
+      completedAt: step.completedAt,
+    })),
+  }));
+  const sewingWeeklySource = profile?.role === "sewing" && workshop
+    ? eq(qworxSewingWeeklyEntries.workshopId, workshop.id)
+    : profile?.role === "worker"
+      ? eq(qworxSewingWeeklyEntries.workerId, userId)
+      : null;
+  const sewingWeeklyEntries = sewingWeeklySource
+    ? await db.select({
+        ...getTableColumns(qworxSewingWeeklyEntries),
+        workerName: qworxProfiles.name,
+        orderTitle: qworxSewingOrders.title,
+      }).from(qworxSewingWeeklyEntries)
+        .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxSewingWeeklyEntries.workerId))
+        .innerJoin(qworxSewingOrders, eq(qworxSewingOrders.id, qworxSewingWeeklyEntries.orderId))
+        .where(sewingWeeklySource)
+        .orderBy(desc(qworxSewingWeeklyEntries.workDate), desc(qworxSewingWeeklyEntries.createdAt))
+        .limit(100)
+    : [];
+
   res.json(GetQworxStateResponse.parse({
     profile: profile ?? null,
     workshop: workshop ?? null,
@@ -1751,6 +1870,23 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     tasks: profile?.role === "workshopOwner" ? ownTasks : workerTasks,
     availableTasks,
     workshopOrders: visibleWorkshopOrders,
+    sewingModels: profile?.role === "sewing" || profile?.role === "workshopOwner" ? sewingModels : [],
+    sewingOrders,
+    sewingSteps,
+    sewingWeeklyEntries,
+    sewingPartners: profile?.role === "sewing" && workshop
+      ? await db.select({
+          workshopId: qworxWorkshops.id,
+          name: qworxWorkshops.name,
+          publicCode: qworxWorkshops.publicCode,
+          city: qworxProfiles.city,
+          linkedAt: qworxWorkshopPartners.linkedAt,
+        }).from(qworxWorkshopPartners)
+          .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopPartners.partnerWorkshopId))
+          .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshops.ownerId))
+          .where(eq(qworxWorkshopPartners.sewingWorkshopId, workshop.id))
+          .orderBy(desc(qworxWorkshopPartners.linkedAt))
+      : [],
     workshopModels,
     materialCosts,
     activeWorkCounts,
@@ -1915,7 +2051,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       } : {}),
       updatedAt: new Date(),
     }).where(eq(qworxProfiles.id, userId)).returning();
-    if (profile.role === "workshopOwner") {
+    if (profile.role === "workshopOwner" || profile.role === "sewing") {
       await db.update(qworxWorkshops).set({ name }).where(eq(qworxWorkshops.ownerId, userId));
     }
     if (profile.role === "supplier") {
@@ -1926,8 +2062,8 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     result = { profile: saved };
   } else if (action === "createWorkshop") {
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
-    if (profile?.role !== "workshopOwner") {
-      res.status(403).json({ error: "Workshop owner profile required" });
+    if (!profile || !["workshopOwner", "sewing"].includes(profile.role)) {
+      res.status(403).json({ error: "Workshop profile required" });
       return;
     }
     const name = text(data.name, 120) || profile.name;
@@ -1939,7 +2075,9 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       target: qworxWorkshops.ownerId,
       set: { name },
     }).returning();
-    const workshop = await workshopForOwner(userId) ?? created;
+    const workshop = profile.role === "sewing"
+      ? await sewingWorkshopForOwner(userId) ?? created
+      : await workshopForOwner(userId) ?? created;
     result = { workshop };
   } else if (action === "clearSupplierDemoData") {
     if (process.env.NODE_ENV !== "development") {
@@ -2116,13 +2254,27 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     result = linked;
   } else if (action === "createInvite") {
-    const workshop = await workshopForOwner(userId);
+    const [ownerProfile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const workshop = ownerProfile?.role === "sewing"
+      ? await sewingWorkshopForOwner(userId)
+      : await workshopForOwner(userId);
     if (!workshop) {
       res.status(400).json({ error: "Create a workshop first" });
       return;
     }
     const token = randomBytes(18).toString("base64url");
     const workerId = text(data.workerId, 100) || null;
+    const roleInput = Array.isArray(data.sewingRoles) ? data.sewingRoles : [];
+    const sewingRoles = ownerProfile?.role === "sewing"
+      ? [...new Set(roleInput.filter((role): role is string =>
+          typeof role === "string" && ["cutting", "padding", "sewing"].includes(role),
+        ))]
+      : [];
+    if (ownerProfile?.role === "sewing" && (sewingRoles.length === 0 || roleInput.length !== sewingRoles.length)) {
+      res.status(400).json({ error: "Choose at least one valid sewing role" });
+      return;
+    }
     const [worker] = workerId
       ? await db.select().from(qworxProfiles).where(and(eq(qworxProfiles.id, workerId), eq(qworxProfiles.role, "worker")))
       : [];
@@ -2134,6 +2286,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       token,
       workshopId: workshop.id,
       workerId,
+      sewingRoles,
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     }).returning();
     if (worker) {
@@ -2170,7 +2323,11 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       await tx.insert(qworxProfiles).values({ id: userId, role: "worker", name })
         .onConflictDoUpdate({ target: qworxProfiles.id, set: { role: "worker", name, updatedAt: new Date() } });
       const [membership] = await tx.insert(qworxMemberships)
-        .values({ workshopId: invite.workshopId, workerId: userId })
+        .values({
+          workshopId: invite.workshopId,
+          workerId: userId,
+          sewingRoles: invite.sewingRoles ?? [],
+        })
         .onConflictDoNothing()
         .returning({ workerId: qworxMemberships.workerId });
       await tx.update(qworxInvites).set({ usedBy: userId }).where(eq(qworxInvites.token, token));
