@@ -62,7 +62,9 @@ function activityFor(kind: string): ActivityStyle {
   const value = kind.toLowerCase();
   if (value.includes("debt") || value.includes("reminder")) return activityStyles.reminder;
   if (value.includes("message") || value.includes("conversation")) return activityStyles.message;
-  if (value.includes("order") || value.includes("purchase")) return activityStyles.order;
+  if (value.includes("order") || value.includes("purchase") || value.includes("sewing")) {
+    return activityStyles.order;
+  }
   if (value.includes("task") || value.includes("work") || value.includes("application")) {
     return activityStyles.task;
   }

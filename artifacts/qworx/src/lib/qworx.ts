@@ -331,7 +331,7 @@ export type QworxSewingOrder = {
   notes: string;
   deliveryDate: string | null;
   currentStage: "cutting" | "padding" | "sewing" | "completed";
-  status: "available" | "reserved" | "completed";
+  status: "awaitingAcceptance" | "awaitingFabric" | "available" | "reserved" | "completed";
   workerId: string | null;
   receivedAt: string | null;
   receivedBy: string | null;

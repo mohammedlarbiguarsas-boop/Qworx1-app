@@ -35,6 +35,7 @@ export const QworxActionAction = {
   deleteSewingModel: 'deleteSewingModel',
   linkSewingWorkshop: 'linkSewingWorkshop',
   createSewingOrder: 'createSewingOrder',
+  acceptSewingOrder: 'acceptSewingOrder',
   claimSewingStage: 'claimSewingStage',
   completeSewingStage: 'completeSewingStage',
   setSewingWorkerRoles: 'setSewingWorkerRoles',

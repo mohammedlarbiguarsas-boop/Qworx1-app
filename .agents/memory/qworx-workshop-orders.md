@@ -27,4 +27,4 @@ Sewing-workshop workflows stay separate from upholstery inventory: use a sewing 
 
 **Why:** Sewing workshops are service partners in this workflow; the user explicitly deferred inventory for this profession, while linked upholstery workshops retain their own stock records.
 
-**How to apply:** Keep sewing stage transitions and schedules in sewing-specific records. Only send sewing work to a linked upholstery workshop through its existing workshop relationship; never create sewing stock movements.
+**How to apply:** Keep sewing stage transitions and schedules in sewing-specific records. Only send sewing work to a linked upholstery workshop through its existing workshop relationship; never create sewing stock movements. External requests require sewing-owner approval, and the cutting stage reaches eligible workers only after fabric is confirmed received (or no fabric is required). Notify each participant only for events they need to act on or know about.

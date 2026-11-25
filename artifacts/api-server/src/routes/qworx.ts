@@ -1845,7 +1845,8 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     ? sewingOrdersRaw.filter((order) =>
         order.workerId === userId ||
         ((sewingWorkerRoles.get(order.workshopId)?.roles ?? []).includes(order.currentStage) && order.status === "available") ||
-        (Boolean(sewingWorkerRoles.get(order.workshopId)?.canConfirmReceipt) && !order.receivedAt),
+        (Boolean(sewingWorkerRoles.get(order.workshopId)?.canConfirmReceipt) &&
+          order.status === "awaitingFabric" && !order.receivedAt),
       )
     : sewingOrdersRaw;
   const sewingOrderIds = visibleSewingOrders.map((order) => order.id);
@@ -2577,6 +2578,9 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "Valid fabric length is required" });
       return;
     }
+    const initialStatus = profile.role === "workshopOwner"
+      ? "awaitingAcceptance"
+      : fabricLengthMeters > 0 ? "awaitingFabric" : "available";
     const [order] = await db.transaction(async (tx) => {
       const [created] = await tx.insert(qworxSewingOrders).values({
         workshopId: sewingWorkshopId,
@@ -2591,12 +2595,13 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         requiresPadding,
         notes,
         deliveryDate,
+        status: initialStatus,
       }).returning();
       await tx.insert(qworxSewingOrderSteps).values({
         orderId: created.id,
         workshopId: sewingWorkshopId,
         stage: "cutting",
-        status: "available",
+        status: initialStatus === "available" ? "available" : "waiting",
       });
       const [sewingOwner] = await tx.select({ id: qworxWorkshops.ownerId, name: qworxWorkshops.name })
         .from(qworxWorkshops).where(eq(qworxWorkshops.id, sewingWorkshopId));
@@ -2616,7 +2621,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       const cuttersWithRole = recipientIds.filter((id) =>
         (memberRoles.find((member) => member.workerId === id)?.sewingRoles ?? []).includes("cutting"),
       );
-      if (cuttersWithRole.length) {
+      if (initialStatus === "available" && cuttersWithRole.length) {
         await tx.insert(qworxNotifications).values(cuttersWithRole.map((recipientUserId) => ({
           recipientUserId,
           recipientRole: "worker",
@@ -2627,6 +2632,28 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           href: "/workshop-market",
         })));
       }
+      if (profile.role === "sewing" && initialStatus === "awaitingFabric") {
+        const trustedReceivers = await tx.select({
+          workerId: qworxMemberships.workerId,
+        }).from(qworxMemberships)
+          .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxMemberships.workerId))
+          .where(and(
+            eq(qworxMemberships.workshopId, sewingWorkshopId),
+            eq(qworxMemberships.canConfirmSewingReceipt, true),
+            eq(qworxProfiles.role, "worker"),
+          ));
+        if (trustedReceivers.length) {
+          await tx.insert(qworxNotifications).values(trustedReceivers.map(({ workerId }) => ({
+            recipientUserId: workerId,
+            recipientRole: "worker",
+            actorName: profile.name,
+            kind: "sewing_receipt_needed",
+            title: "تأكيد استلام قماش",
+            body: `بانتظار تأكيد استلام القماش للطلب «${title}».`,
+            href: "/workshop-market",
+          })));
+        }
+      }
       if (profile.role === "workshopOwner" && sewingOwner) {
         await tx.insert(qworxNotifications).values({
           recipientUserId: sewingOwner.id,
@@ -2636,6 +2663,15 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           title: "طلب خياطة جديد",
           body: `${modelName} · ${quantity} قطعة`,
           href: "/sewing",
+        });
+        await tx.insert(qworxNotifications).values({
+          recipientUserId: userId,
+          recipientRole: "workshopOwner",
+          actorName: profile.name,
+          kind: "sewing_order_sent",
+          title: "تم إرسال طلب الخياطة",
+          body: `أُرسل طلب «${modelName}» إلى ${sewingOwner.name}.`,
+          href: "/management/orders",
         });
       } else if (profile.role === "sewing" && partnerWorkshopId) {
         const [partnerOwner] = await tx.select({ id: qworxWorkshops.ownerId, name: qworxWorkshops.name })
@@ -2655,6 +2691,110 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       return [created];
     });
     result = { order };
+  } else if (action === "acceptSewingOrder") {
+    const orderId = text(data.orderId, 36);
+    const sewingWorkshop = await sewingWorkshopForOwner(userId);
+    if (!sewingWorkshop || !isUuid(orderId)) {
+      res.status(403).json({ error: "Sewing workshop access required" });
+      return;
+    }
+    const acceptance = await db.transaction(async (tx) => {
+      const [order] = await tx.select().from(qworxSewingOrders)
+        .where(eq(qworxSewingOrders.id, orderId)).for("update");
+      if (!order || order.workshopId !== sewingWorkshop.id || order.status !== "awaitingAcceptance") {
+        return null;
+      }
+      const fabricReady = Boolean(order.receivedAt) || Number(order.fabricLengthMeters) <= 0;
+      const nextStatus = fabricReady ? "available" : "awaitingFabric";
+      const [updated] = await tx.update(qworxSewingOrders).set({
+        status: nextStatus,
+        updatedAt: new Date(),
+      }).where(and(
+        eq(qworxSewingOrders.id, order.id),
+        eq(qworxSewingOrders.status, "awaitingAcceptance"),
+      )).returning();
+      if (!updated) return null;
+      if (fabricReady) {
+        await tx.insert(qworxSewingOrderSteps).values({
+          orderId: order.id,
+          workshopId: order.workshopId,
+          stage: order.currentStage,
+          status: "available",
+        }).onConflictDoUpdate({
+          target: [qworxSewingOrderSteps.orderId, qworxSewingOrderSteps.stage],
+          set: { status: "available" },
+        });
+      }
+      if (order.partnerWorkshopId) {
+        const [partner] = await tx.select({ ownerId: qworxWorkshops.ownerId })
+          .from(qworxWorkshops).where(eq(qworxWorkshops.id, order.partnerWorkshopId));
+        if (partner) {
+          await tx.insert(qworxNotifications).values({
+            recipientUserId: partner.ownerId,
+            recipientRole: "workshopOwner",
+            actorName: sewingWorkshop.name,
+            kind: "sewing_order_accepted",
+            title: "وافقت ورشة الخياطة على الطلب",
+            body: fabricReady
+              ? `طلب «${order.title}» مقبول وبدأت مرحلة التفصيل.`
+              : `طلب «${order.title}» مقبول، ويبدأ التفصيل بعد تأكيد استلام القماش.`,
+            href: "/management/orders",
+          });
+        }
+      }
+      if (fabricReady) {
+        const cutters = await tx.select({
+          workerId: qworxMemberships.workerId,
+          sewingRoles: qworxMemberships.sewingRoles,
+        }).from(qworxMemberships)
+          .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxMemberships.workerId))
+          .where(and(
+            eq(qworxMemberships.workshopId, order.workshopId),
+            eq(qworxProfiles.role, "worker"),
+          ));
+        const recipients = cutters
+          .filter((member) => (member.sewingRoles ?? []).includes(order.currentStage))
+          .map((member) => member.workerId);
+        if (recipients.length) {
+          await tx.insert(qworxNotifications).values(recipients.map((recipientUserId) => ({
+            recipientUserId,
+            recipientRole: "worker",
+            actorName: sewingWorkshop.name,
+            kind: "sewing_stage_available",
+            title: "مرحلة تفصيل متاحة",
+            body: `${order.title} · القماش جاهز للتفصيل.`,
+            href: "/workshop-market",
+          })));
+        }
+      } else {
+        const trustedReceivers = await tx.select({
+          workerId: qworxMemberships.workerId,
+        }).from(qworxMemberships)
+          .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxMemberships.workerId))
+          .where(and(
+            eq(qworxMemberships.workshopId, order.workshopId),
+            eq(qworxMemberships.canConfirmSewingReceipt, true),
+            eq(qworxProfiles.role, "worker"),
+          ));
+        if (trustedReceivers.length) {
+          await tx.insert(qworxNotifications).values(trustedReceivers.map(({ workerId }) => ({
+            recipientUserId: workerId,
+            recipientRole: "worker",
+            actorName: sewingWorkshop.name,
+            kind: "sewing_receipt_needed",
+            title: "تأكيد استلام قماش",
+            body: `طلب «${order.title}» مقبول وبانتظار تأكيد الاستلام.`,
+            href: "/workshop-market",
+          })));
+        }
+      }
+      return updated;
+    });
+    if (!acceptance) {
+      res.status(409).json({ error: "Order is not awaiting acceptance" });
+      return;
+    }
+    result = { order: acceptance };
   } else if (action === "claimSewingStage") {
     const orderId = text(data.orderId, 36);
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
@@ -2796,7 +2936,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
           sewingRoles: qworxMemberships.sewingRoles,
         }).from(qworxMemberships).where(eq(qworxMemberships.workshopId, order.workshopId));
         const eligible = recipients
-          .filter((member) => member.workerId !== userId && (member.sewingRoles ?? []).includes(nextStage))
+          .filter((member) => (member.sewingRoles ?? []).includes(nextStage))
           .map((member) => member.workerId);
         await tx.insert(qworxSewingOrderSteps).values({
           orderId: order.id,
@@ -2875,8 +3015,17 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const receipt = await db.transaction(async (tx) => {
       const [order] = await tx.select().from(qworxSewingOrders)
         .where(eq(qworxSewingOrders.id, orderId)).for("update");
-      if (!order || order.receivedAt) return null;
-      const isOwner = order.workshopId === (await sewingWorkshopForOwner(userId))?.id;
+      if (
+        !order ||
+        order.receivedAt ||
+        !["awaitingAcceptance", "awaitingFabric", "available"].includes(order.status) ||
+        (Number(order.fabricLengthMeters) > 0 && receivedFabricLengthMeters <= 0)
+      ) return null;
+      const [ownerWorkshop] = profile?.role === "sewing"
+        ? await tx.select({ id: qworxWorkshops.id }).from(qworxWorkshops)
+            .where(eq(qworxWorkshops.ownerId, userId))
+        : [];
+      const isOwner = profile?.role === "sewing" && order.workshopId === ownerWorkshop?.id;
       const [membership] = profile?.role === "worker"
         ? await tx.select().from(qworxMemberships).where(and(
             eq(qworxMemberships.workshopId, order.workshopId),
@@ -2888,23 +3037,72 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         receivedAt: new Date(),
         receivedBy: userId,
         receivedFabricLengthMeters: receivedFabricLengthMeters.toFixed(2),
+        status: order.status === "awaitingFabric" ? "available" : order.status,
         updatedAt: new Date(),
       }).where(and(eq(qworxSewingOrders.id, order.id), isNull(qworxSewingOrders.receivedAt)))
         .returning();
       if (!updated) return null;
-      if (!isOwner) {
-        const [owner] = await tx.select({ id: qworxWorkshops.ownerId })
-          .from(qworxWorkshops).where(eq(qworxWorkshops.id, order.workshopId));
-        if (owner) {
+      const [sewingOwner] = await tx.select({ id: qworxWorkshops.ownerId, name: qworxWorkshops.name })
+        .from(qworxWorkshops).where(eq(qworxWorkshops.id, order.workshopId));
+      const receiptBody = `تم تأكيد استلام ${receivedFabricLengthMeters} متر للطلب «${order.title}».`;
+      if (sewingOwner && !isOwner) {
+        await tx.insert(qworxNotifications).values({
+          recipientUserId: sewingOwner.id,
+          recipientRole: "sewing",
+          actorName: profile?.name ?? "عامل الورشة",
+          kind: "sewing_order_received",
+          title: "تم تأكيد استلام القماش",
+          body: receiptBody,
+          href: "/sewing",
+        });
+      }
+      if (order.partnerWorkshopId) {
+        const [partner] = await tx.select({ ownerId: qworxWorkshops.ownerId })
+          .from(qworxWorkshops).where(eq(qworxWorkshops.id, order.partnerWorkshopId));
+        if (partner && partner.ownerId !== userId) {
           await tx.insert(qworxNotifications).values({
-            recipientUserId: owner.id,
-            recipientRole: "sewing",
-            actorName: profile?.name ?? "عامل الورشة",
+            recipientUserId: partner.ownerId,
+            recipientRole: "workshopOwner",
+            actorName: profile?.name ?? "ورشة الخياطة",
             kind: "sewing_order_received",
-            title: "تم تأكيد استلام القماش",
-            body: `تم تأكيد استلام ${receivedFabricLengthMeters} متر للطلب «${order.title}».`,
-            href: "/sewing",
+            title: "تم تأكيد استلام طلب الخياطة",
+            body: receiptBody,
+            href: "/management/orders",
           });
+        }
+      }
+      if (order.status === "awaitingFabric") {
+        await tx.insert(qworxSewingOrderSteps).values({
+          orderId: order.id,
+          workshopId: order.workshopId,
+          stage: order.currentStage,
+          status: "available",
+        }).onConflictDoUpdate({
+          target: [qworxSewingOrderSteps.orderId, qworxSewingOrderSteps.stage],
+          set: { status: "available" },
+        });
+        const cutters = await tx.select({
+          workerId: qworxMemberships.workerId,
+          sewingRoles: qworxMemberships.sewingRoles,
+        }).from(qworxMemberships)
+          .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxMemberships.workerId))
+          .where(and(
+            eq(qworxMemberships.workshopId, order.workshopId),
+            eq(qworxProfiles.role, "worker"),
+          ));
+        const recipients = cutters
+          .filter((member) => (member.sewingRoles ?? []).includes(order.currentStage))
+          .map((member) => member.workerId);
+        if (recipients.length) {
+          await tx.insert(qworxNotifications).values(recipients.map((recipientUserId) => ({
+            recipientUserId,
+            recipientRole: "worker",
+            actorName: sewingOwner?.name ?? "ورشة الخياطة",
+            kind: "sewing_stage_available",
+            title: "مرحلة تفصيل متاحة",
+            body: `${order.title} · تم استلام القماش وأصبحت المرحلة جاهزة.`,
+            href: "/workshop-market",
+          })));
         }
       }
       return updated;

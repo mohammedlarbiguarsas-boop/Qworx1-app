@@ -391,14 +391,22 @@ export function WorkerMarket() {
                   ) : null}
                 </article>
               ))}
-              {sewingOrders.map((order) => (
-                (() => {
-                  const canConfirmReceipt = (state?.relations ?? []).some(
-                    (relation) =>
-                      relation.workshop?.id === order.workshopId &&
-                      relation.membership.canConfirmSewingReceipt,
-                  );
-                  return (
+              {sewingOrders.map((order) => {
+                const canConfirmReceipt = (state?.relations ?? []).some(
+                  (relation) =>
+                    relation.workshop?.id === order.workshopId &&
+                    relation.membership.canConfirmSewingReceipt,
+                );
+                const sewingStatusLabel = order.status === "awaitingAcceptance"
+                  ? "بانتظار موافقة الورشة"
+                  : order.status === "awaitingFabric"
+                    ? "بانتظار استلام القماش"
+                    : order.status === "available"
+                      ? "جاهزة للحجز"
+                      : order.status === "reserved"
+                        ? "قيد التنفيذ"
+                        : "منجزة";
+                return (
                 <article
                   key={`sewing-${order.id}`}
                   className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm"
@@ -410,6 +418,7 @@ export function WorkerMarket() {
                       <p className="mt-1 text-xs text-muted-foreground">{order.workshopName} · {order.modelName}</p>
                     </div>
                     <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-[10px] font-bold">
+                      {sewingStatusLabel} ·{" "}
                       {order.currentStage === "cutting"
                         ? "التفصيل"
                         : order.currentStage === "padding"
@@ -424,7 +433,7 @@ export function WorkerMarket() {
                   </p>
                   {order.notes ? <p className="rounded-xl bg-surface p-3 text-xs leading-5">{order.notes}</p> : null}
                   <p className="text-[11px] text-muted-foreground">التسليم: {formatWorkDate(order.deliveryDate)}</p>
-                  {canConfirmReceipt && !order.receivedAt ? (
+                  {canConfirmReceipt && !order.receivedAt && ["awaitingAcceptance", "awaitingFabric", "available"].includes(order.status) ? (
                     <div className="flex items-end gap-2 border-t border-border pt-3">
                       <label className="min-w-0 flex-1 text-[10px] font-semibold text-muted-foreground">
                         القماش المستلم (متر)
@@ -471,13 +480,16 @@ export function WorkerMarket() {
                     </button>
                   ) : order.status === "completed" ? (
                     <p className="text-xs font-bold text-emerald-800">اكتملت الخياطة وأصبحت جاهزة للاستلام.</p>
+                  ) : order.status === "awaitingAcceptance" ? (
+                    <p className="text-xs text-muted-foreground">تنتظر الطلبية موافقة صاحب ورشة الخياطة.</p>
+                  ) : order.status === "awaitingFabric" ? (
+                    <p className="text-xs text-muted-foreground">قُبلت الطلبية، ويبدأ التفصيل بعد تأكيد استلام القماش.</p>
                   ) : (
                     <p className="text-xs text-muted-foreground">حجزها عامل آخر في الفريق.</p>
                   )}
                 </article>
-                  );
-                })()
-              ))}
+                );
+              })}
               </>
             ) : (
               <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">
