@@ -17,6 +17,7 @@ import {
   ImagePlus,
   Scissors,
   ClipboardList,
+  Truck,
 } from "lucide-react";
 
 import { AccountDrawerActions } from "@/components/AccountDrawerActions";
@@ -88,6 +89,7 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const isSupplier = state?.profile?.role === "supplier";
   const isWorker = state?.profile?.role === "worker";
   const isSewing = state?.profile?.role === "sewing";
+  const isTransporter = state?.profile?.role === "transporter";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const followedRoles = [
     { id: "supplier", label: "الموردون" },
@@ -320,7 +322,73 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
               )}
             </section>
 
-            {isOwner ? (
+            {["supplier", "workshopOwner", "sewing", "showroom"].includes(
+              state?.profile?.role ?? "",
+            ) ? (
+              <Link
+                to="/transporter/request"
+                onClick={() => setDrawerOpen(false)}
+                data-testid="link-drawer-request-transporter"
+                className="mt-5 flex min-h-12 items-center gap-3 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
+              >
+                <Truck className="size-5" /> طلب ناقل
+              </Link>
+            ) : null}
+
+            {isTransporter ? (
+              <section className="mt-6 space-y-1.5" data-testid="section-transporter-drawer">
+                <h2 className="mb-2 text-sm font-extrabold">عمليات النقل</h2>
+                <Link
+                  to="/"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-transporter-drawer-home"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <BriefcaseBusiness className="size-4" /> العودة للرئيسية
+                </Link>
+                <Link
+                  to="/transporter/trips"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-transporter-drawer-market"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <Truck className="size-4" /> سوق الرحلات
+                </Link>
+                <Link
+                  to="/transporter/trips"
+                  search={{ view: "ledger" }}
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-transporter-drawer-ledger"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <BarChart3 className="size-4" /> سجل الرحلات والتحصيل
+                </Link>
+                <Link
+                  to="/profile"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-transporter-drawer-private-code"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <QrCode className="size-4" /> الرمز الخاص والتوفر
+                </Link>
+                <Link
+                  to="/settings"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-transporter-drawer-settings"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <Settings className="size-4" /> الإعدادات
+                </Link>
+                <Link
+                  to="/support"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-transporter-drawer-support"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <MessageCircle className="size-4" /> الدعم
+                </Link>
+              </section>
+            ) : isOwner ? (
               <section className="mt-6 space-y-2">
                 <h2 className="mb-2 text-sm font-extrabold">إدارة الورشة</h2>
                 <Link

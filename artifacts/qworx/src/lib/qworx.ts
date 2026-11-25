@@ -45,9 +45,45 @@ export type QworxProfileDetails = {
   vehicleType?: string;
   loadCapacity?: string;
   regularRoutes?: string[];
+  coverageWilayas?: string[];
+  transportDirections?: Array<"east" | "west" | "north" | "south">;
+  transportServices?: Array<"daily" | "weekly">;
+  transportDays?: string[];
   showroomCategories?: string[];
   experienceYears?: string;
   publicWorks?: QworxProfileWork[];
+};
+
+export type QworxTransportTrip = {
+  id: string;
+  requesterRole: string;
+  requesterName: string;
+  transporterId: string | null;
+  requestType: "daily" | "weekly";
+  originWilaya: string;
+  destinationWilaya: string;
+  direction: "east" | "west" | "north" | "south" | string;
+  scheduledDay: string;
+  scheduledDate: string | null;
+  itemDescription: string;
+  quantity: number;
+  payer: "requester" | "receiver" | "supplier" | "workshop";
+  agreedAmount: number;
+  collectionMethod: "flexible" | "cash" | "cashAtDelivery" | "debt" | "none";
+  collectionStatus: "pending" | "cash_collected" | "debt" | "not_applicable";
+  status: "available" | "requested" | "accepted" | "ready" | "pickedUp" | "delivered" | "cancelled";
+  requester?: { id: string; name: string; avatarUrl?: string; city?: string };
+  transporter?: { id: string; name: string; avatarUrl?: string; city?: string };
+  requesterPhone?: string;
+  events?: Array<{
+    id: string;
+    actorName: string;
+    status: string;
+    note: string;
+    createdAt: string;
+  }>;
+  createdAt: string;
+  deliveredAt?: string | null;
 };
 
 export type QworxTask = {
@@ -109,8 +145,14 @@ export type QworxWorkshopOrder = {
 
 export function inventoryUnitLabel(unit: string) {
   const labels: Record<string, string> = {
-    meter: "متر", board: "لوح", box: "علبة", piece: "قطعة",
-    kg: "كغ", bag: "كيس", liter: "لتر", roll: "لفة",
+    meter: "متر",
+    board: "لوح",
+    box: "علبة",
+    piece: "قطعة",
+    kg: "كغ",
+    bag: "كيس",
+    liter: "لتر",
+    roll: "لفة",
   };
   return labels[unit] ?? unit;
 }
@@ -424,6 +466,8 @@ export type QworxStory = {
 
 export type QworxState = {
   profile?: QworxProfile | null;
+  transporterCode?: string | null;
+  transportTrips?: QworxTransportTrip[];
   workshop?: { id: string; name: string; publicCode?: string | null } | null;
   linkedWorkshops?: QworxLinkedWorkshop[];
   linkedSuppliers?: QworxLinkedSupplier[];
@@ -474,7 +518,20 @@ export type QworxState = {
     createdAt: string;
     likeCount: number;
     likedByMe: boolean;
-    comments: Array<{ id: string; postId: string; userId: string; authorName: string; authorAvatarUrl: string; body: string; mediaUrl: string | null; mediaType?: string | null; parentCommentId?: string | null; likeCount: number; likedByMe: boolean; createdAt: string }>;
+    comments: Array<{
+      id: string;
+      postId: string;
+      userId: string;
+      authorName: string;
+      authorAvatarUrl: string;
+      body: string;
+      mediaUrl: string | null;
+      mediaType?: string | null;
+      parentCommentId?: string | null;
+      likeCount: number;
+      likedByMe: boolean;
+      createdAt: string;
+    }>;
   }>;
   feedPosts?: Array<{
     id: string;
@@ -493,7 +550,20 @@ export type QworxState = {
     authorSpecialties: string[];
     likeCount: number;
     likedByMe: boolean;
-    comments: Array<{ id: string; postId: string; userId: string; authorName: string; authorAvatarUrl: string; body: string; mediaUrl: string | null; mediaType?: string | null; parentCommentId?: string | null; likeCount: number; likedByMe: boolean; createdAt: string }>;
+    comments: Array<{
+      id: string;
+      postId: string;
+      userId: string;
+      authorName: string;
+      authorAvatarUrl: string;
+      body: string;
+      mediaUrl: string | null;
+      mediaType?: string | null;
+      parentCommentId?: string | null;
+      likeCount: number;
+      likedByMe: boolean;
+      createdAt: string;
+    }>;
   }>;
   reviews?: Array<{
     id: string;
@@ -539,7 +609,9 @@ export type QworxState = {
   supplierOrders?: QworxPurchaseOrder[];
   profileDirectory?: QworxDirectoryProfile[];
   savedProfiles?: Array<Pick<QworxDirectoryProfile, "id" | "role" | "name" | "city" | "avatarUrl">>;
-  followingProfiles?: Array<Pick<QworxDirectoryProfile, "id" | "role" | "name" | "city" | "bio" | "avatarUrl">>;
+  followingProfiles?: Array<
+    Pick<QworxDirectoryProfile, "id" | "role" | "name" | "city" | "bio" | "avatarUrl">
+  >;
   activeStories?: QworxStory[];
 };
 
@@ -576,13 +648,13 @@ export function useQworxNotifications() {
   });
   const action = useQworxAction({
     mutation: {
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetQworxNotificationsQueryKey() }),
+      onSuccess: () =>
+        queryClient.invalidateQueries({ queryKey: getGetQworxNotificationsQueryKey() }),
     },
   });
   const notifications = (query.data?.notifications ?? []).filter(
     (notification) =>
-      notification.recipientUserId === user?.id &&
-      notification.recipientRole === profession,
+      notification.recipientUserId === user?.id && notification.recipientRole === profession,
   );
   return { ...query, notifications, action };
 }

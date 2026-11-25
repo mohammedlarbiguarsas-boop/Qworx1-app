@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Bell, Boxes, Clapperboard, House, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, Boxes, Clapperboard, House, Truck, UserRound, type LucideIcon } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import { useQworxNotifications, useQworxState } from "@/lib/qworx";
@@ -13,9 +13,10 @@ type NavPath =
   | "/profile"
   | "/artisan/profile"
   | "/reels";
+type TransportPath = "/transporter/trips";
 type NavItem = {
   id: "home" | "marketplace" | "reels" | "notifications" | "profile";
-  to: NavPath | "/notifications";
+  to: NavPath | TransportPath | "/notifications";
   icon: LucideIcon;
   label: string;
 };
@@ -38,15 +39,23 @@ export function QworxBottomNav({
   const visible = useScrollVisibility();
   const isOwner = state?.profile?.role === "workshopOwner" || state?.profile?.role === "sewing";
   const isSupplier = state?.profile?.role === "supplier";
+  const isTransporter = state?.profile?.role === "transporter";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
-  const items: NavItem[] = [
-    { id: "home", to: homeTo, icon: House, label: t("nav.home") },
-    isOwner
-      ? { id: "reels", to: "/reels", icon: Clapperboard, label: "Reels" }
-      : { id: "marketplace", to: marketplaceTo, icon: Boxes, label: t("nav.marketplace") },
-    { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
-    { id: "profile", to: profileTo, icon: UserRound, label: t("nav.profile") },
-  ];
+  const items: NavItem[] = isTransporter
+    ? [
+        { id: "home", to: "/", icon: House, label: "الرئيسية" },
+        { id: "marketplace", to: "/transporter/trips", icon: Truck, label: "سوق الرحلات" },
+        { id: "notifications", to: "/notifications", icon: Bell, label: "الإشعارات" },
+        { id: "profile", to: "/profile", icon: UserRound, label: "الملف الشخصي" },
+      ]
+    : [
+        { id: "home", to: homeTo, icon: House, label: t("nav.home") },
+        isOwner
+          ? { id: "reels", to: "/reels", icon: Clapperboard, label: "Reels" }
+          : { id: "marketplace", to: marketplaceTo, icon: Boxes, label: t("nav.marketplace") },
+        { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
+        { id: "profile", to: profileTo, icon: UserRound, label: t("nav.profile") },
+      ];
 
   return (
     <nav

@@ -24,6 +24,7 @@ export const qworxWorkshopOrders = pgTable(
     customerAddress: text("customer_address").notNull().default(""),
     totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull().default("0"),
     depositAmount: numeric("deposit_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+    transportCostDzd: numeric("transport_cost_dzd", { precision: 12, scale: 2 }).notNull().default("0"),
     workshopModelId: uuid("workshop_model_id").references(() => qworxWorkshopModels.id, { onDelete: "set null" }),
     modelName: text("model_name").notNull().default(""),
     shape: text("shape").notNull().default(""),

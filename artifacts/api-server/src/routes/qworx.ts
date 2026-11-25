@@ -46,6 +46,9 @@ import {
   qworxSewingOrders,
   qworxSewingOrderSteps,
   qworxSewingWeeklyEntries,
+  qworxTransporterCodes,
+  qworxTransportTrips,
+  qworxTransportTripEvents,
 } from "@workspace/db";
 import {
   GetWorkshopOrderTrackingParams,
@@ -117,6 +120,31 @@ const profileDetailsFor = (
         .map((route) => text(route, 100))
         .filter(Boolean)
         .slice(0, 12);
+    }
+    const listFields = [
+      ["coverageWilayas", 69, 80],
+      ["transportDirections", 4, 20],
+      ["transportServices", 2, 30],
+      ["transportDays", 7, 20],
+    ] as const;
+    for (const [key, maximum, itemLength] of listFields) {
+      if (supplied[key] === undefined) continue;
+      const values = supplied[key];
+      if (!Array.isArray(values) || values.some((item) => typeof item !== "string")) {
+        throw new Error(`Invalid transporter ${key}`);
+      }
+      const unique = [...new Set(values.map((item) => text(item, itemLength)).filter(Boolean))];
+      if (unique.length > maximum) throw new Error(`Too many transporter ${key}`);
+      if (key === "transportDirections" && unique.some((item) => !validTransportDirections.has(item))) {
+        throw new Error("Invalid transporter directions");
+      }
+      if (key === "transportServices" && unique.some((item) => !["daily", "weekly"].includes(item))) {
+        throw new Error("Invalid transporter services");
+      }
+      if (key === "transportDays" && unique.some((item) => !validTransportDays.has(item))) {
+        throw new Error("Invalid transporter work days");
+      }
+      next[key] = unique;
     }
   }
   if (role === "showroom" && supplied["showroomCategories"] !== undefined) {
@@ -922,6 +950,34 @@ function currentAlgiersDate() {
   return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
+const validTransportDirections = new Set(["east", "west", "north", "south"]);
+const validTransportDays = new Set(["السبت", "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"]);
+const validCollectionMethods = new Set(["flexible", "cash", "cashAtDelivery", "debt", "none"]);
+const validPayers = new Set(["requester", "receiver", "supplier", "workshop"]);
+
+function transporterCanServe(
+  profileDetails: Record<string, unknown> | null | undefined,
+  trip: { originWilaya: string; destinationWilaya: string; direction: string },
+) {
+  if (profileDetails?.availability === "busy" || profileDetails?.availability === "unavailable") {
+    return false;
+  }
+  const covered = Array.isArray(profileDetails?.coverageWilayas)
+    ? profileDetails.coverageWilayas.filter((item): item is string => typeof item === "string")
+    : [];
+  const directions = Array.isArray(profileDetails?.transportDirections)
+    ? profileDetails.transportDirections.filter((item): item is string => typeof item === "string")
+    : [];
+  return (
+    (!covered.length || covered.includes(trip.originWilaya) || covered.includes(trip.destinationWilaya)) &&
+    (!directions.length || directions.includes(trip.direction))
+  );
+}
+
+function validDateOnly(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00.000Z`));
+}
+
 function sewingWeekStartDate() {
   const today = currentAlgiersDate();
   const weekday = new Date(`${today}T12:00:00.000Z`).getUTCDay();
@@ -1391,6 +1447,10 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
                   "vehicleType",
                   "loadCapacity",
                   "regularRoutes",
+                  "coverageWilayas",
+                  "transportDirections",
+                  "serviceTypes",
+                  "workingDays",
                   "showroomCategories",
                   "publicWorks",
                 ].includes(key),
@@ -2006,6 +2066,78 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         .orderBy(desc(qworxSewingWeeklyEntries.workDate), desc(qworxSewingWeeklyEntries.createdAt))
         .limit(100)
     : [];
+  const rawTransportTripRows = profile?.role === "transporter"
+    ? await db.select().from(qworxTransportTrips).where(or(
+        eq(qworxTransportTrips.transporterId, userId),
+        and(isNull(qworxTransportTrips.transporterId), eq(qworxTransportTrips.status, "available")),
+      )).orderBy(desc(qworxTransportTrips.createdAt)).limit(100)
+    : profile && ["supplier", "workshopOwner", "showroom"].includes(profile.role)
+      ? await db.select().from(qworxTransportTrips).where(eq(qworxTransportTrips.requesterId, userId))
+          .orderBy(desc(qworxTransportTrips.createdAt)).limit(100)
+      : [];
+  const transportTripRows = profile?.role === "transporter"
+    ? rawTransportTripRows.filter((trip) =>
+        trip.transporterId === userId || transporterCanServe(profile.profileDetails, trip),
+      )
+    : rawTransportTripRows;
+  const transportProfileIds = [...new Set(transportTripRows.flatMap((trip) => [
+    trip.requesterId,
+    ...(trip.transporterId ? [trip.transporterId] : []),
+  ]))];
+  const transportProfiles = transportProfileIds.length
+    ? await db.select({
+        id: qworxProfiles.id,
+        name: qworxProfiles.name,
+        avatarUrl: qworxProfiles.avatarUrl,
+        city: qworxProfiles.city,
+        phone: qworxProfiles.phone,
+      }).from(qworxProfiles).where(inArray(qworxProfiles.id, transportProfileIds))
+    : [];
+  const transportEvents = transportTripRows.length
+    ? await db.select().from(qworxTransportTripEvents)
+        .where(inArray(qworxTransportTripEvents.tripId, transportTripRows.map((trip) => trip.id)))
+        .orderBy(desc(qworxTransportTripEvents.createdAt))
+    : [];
+  const transportProfileById = new Map(transportProfiles.map((item) => [item.id, item]));
+  const transportTrips = transportTripRows.map((trip) => {
+    const requester = transportProfileById.get(trip.requesterId);
+    const transporter = trip.transporterId
+      ? transportProfileById.get(trip.transporterId)
+      : undefined;
+    const {
+      requesterId: _requesterId,
+      clientRequestId: _clientRequestId,
+      workshopId: _workshopId,
+      workshopOrderId: _workshopOrderId,
+      ...publicTrip
+    } = trip;
+    return {
+      ...publicTrip,
+      quantity: Number(trip.quantity),
+      agreedAmount: Number(trip.agreedAmount),
+      requester: requester
+        ? { id: requester.id, name: requester.name, avatarUrl: requester.avatarUrl, city: requester.city }
+        : null,
+      transporter: transporter
+        ? { id: transporter.id, name: transporter.name, avatarUrl: transporter.avatarUrl, city: transporter.city }
+        : null,
+      requesterPhone:
+        profile?.role === "transporter" && trip.transporterId === userId
+          ? requester?.phone ?? ""
+          : "",
+      events: transportEvents.filter((event) => event.tripId === trip.id).map((event) => ({
+        id: event.id,
+        actorName: event.actorName,
+        status: event.status,
+        note: event.note,
+        createdAt: event.createdAt,
+      })),
+    };
+  });
+  const [transporterCodeRow] = profile?.role === "transporter"
+    ? await db.select({ code: qworxTransporterCodes.code })
+        .from(qworxTransporterCodes).where(eq(qworxTransporterCodes.transporterId, userId))
+    : [];
 
   res.json(GetQworxStateResponse.parse({
     profile: profile ?? null,
@@ -2018,6 +2150,8 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     sewingOrders,
     sewingSteps,
     sewingWeeklyEntries,
+    transportTrips,
+    transporterCode: transporterCodeRow?.code ?? null,
     sewingPartners: profile?.role === "sewing" && workshop
       ? await db.select({
           workshopId: qworxWorkshops.id,
@@ -5813,6 +5947,533 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     await db.insert(qworxStoryReports).values({ storyId: story.id, reporterId: userId, reason }).onConflictDoNothing();
     result = { reported: true };
+  } else if (action === "generateTransporterCode") {
+    const [transporter] = await db.select({
+      id: qworxProfiles.id,
+      role: qworxProfiles.role,
+    }).from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (transporter?.role !== "transporter") {
+      res.status(403).json({ error: "Transporter profile required" });
+      return;
+    }
+    let [savedCode] = await db.select().from(qworxTransporterCodes)
+      .where(eq(qworxTransporterCodes.transporterId, userId));
+    if (savedCode && data.rotate === true) {
+      const [rotated] = await db.update(qworxTransporterCodes)
+        .set({ code: `TRN-${randomBytes(4).toString("hex").toUpperCase()}` })
+        .where(eq(qworxTransporterCodes.transporterId, userId))
+        .returning();
+      savedCode = rotated ?? savedCode;
+    }
+    if (!savedCode) {
+      for (let attempt = 0; attempt < 3 && !savedCode; attempt += 1) {
+        const code = `TRN-${randomBytes(4).toString("hex").toUpperCase()}`;
+        [savedCode] = await db.insert(qworxTransporterCodes).values({
+          transporterId: userId,
+          code,
+        }).onConflictDoNothing().returning();
+        if (!savedCode) {
+          [savedCode] = await db.select().from(qworxTransporterCodes)
+            .where(eq(qworxTransporterCodes.transporterId, userId));
+        }
+      }
+    }
+    if (!savedCode) {
+      res.status(503).json({ error: "Could not create a transporter link code" });
+      return;
+    }
+    result = { transporterCode: savedCode.code };
+  } else if (action === "createTransportTrip") {
+    const [requester] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const clientRequestId = text(data.clientRequestId, 40);
+    const requestType = text(data.requestType, 20);
+    const originWilaya = text(data.originWilaya, 80);
+    const destinationWilaya = text(data.destinationWilaya, 80);
+    const direction = text(data.direction, 20);
+    const requestedDay = text(data.scheduledDay, 20);
+    const scheduledDate = data.scheduledDate == null ? null : text(data.scheduledDate, 10);
+    const scheduledDay = requestType === "daily" && scheduledDate && validDateOnly(scheduledDate)
+      ? ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][
+          new Date(`${scheduledDate}T12:00:00.000Z`).getUTCDay()
+        ]!
+      : requestedDay;
+    const itemDescription = text(data.itemDescription, 500);
+    const quantity = text(
+      typeof data.quantity === "number" ? String(data.quantity) : data.quantity,
+      30,
+    ) || "1";
+    const payer = text(data.payer, 30);
+    const collectionMethod = text(data.collectionMethod, 30);
+    const amount = Number(data.agreedAmount ?? 0);
+    const transporterCode = text(data.transporterCode, 40).toUpperCase();
+    const requestedTransporterId = text(data.transporterId, 255);
+    const workshopIdValue = text(data.workshopId, 40);
+    const workshopOrderId = text(data.workshopOrderId, 40);
+    if (
+      !requester ||
+      !["supplier", "workshopOwner", "sewing", "showroom"].includes(requester.role) ||
+      !isUuid(clientRequestId) ||
+      !["daily", "weekly"].includes(requestType) ||
+      !originWilaya ||
+      !destinationWilaya ||
+      (requestType === "weekly" && originWilaya === destinationWilaya) ||
+      !validTransportDirections.has(direction) ||
+      (requestType === "daily" && (!scheduledDate || !validDateOnly(scheduledDate))) ||
+      (requestType === "weekly" && !validTransportDays.has(scheduledDay)) ||
+      !itemDescription ||
+      !Number.isFinite(Number(quantity)) ||
+      Number(quantity) <= 0 ||
+      !validPayers.has(payer) ||
+      !validCollectionMethods.has(collectionMethod) ||
+      !Number.isFinite(amount) ||
+      amount < 0 ||
+      amount > 100_000_000
+    ) {
+      res.status(400).json({ error: "بيانات طلب النقل غير مكتملة أو غير صالحة." });
+      return;
+    }
+    const existingTrip = await db.select().from(qworxTransportTrips).where(and(
+      eq(qworxTransportTrips.requesterId, userId),
+      eq(qworxTransportTrips.clientRequestId, clientRequestId),
+    ));
+    if (existingTrip[0]) {
+      result = { trip: existingTrip[0], duplicate: true };
+    } else {
+      if (transporterCode && requestedTransporterId) {
+        res.status(400).json({ error: "استخدم كود الربط أو معرّف الناقل، وليس كليهما." });
+        return;
+      }
+      const directCodeRow = transporterCode
+        ? (await db.select().from(qworxTransporterCodes).where(eq(qworxTransporterCodes.code, transporterCode)))[0]
+        : undefined;
+      const directTransporterId = directCodeRow?.transporterId ?? (requestedTransporterId || null);
+      if (transporterCode && !directTransporterId) {
+        res.status(404).json({ error: "كود الناقل غير صحيح." });
+        return;
+      }
+      if (directTransporterId) {
+        const [carrier] = await db.select({
+          role: qworxProfiles.role,
+          profileDetails: qworxProfiles.profileDetails,
+        }).from(qworxProfiles).where(eq(qworxProfiles.id, directTransporterId));
+        if (!carrier) {
+          res.status(404).json({ error: "حساب الناقل غير موجود." });
+          return;
+        }
+        if (carrier.role !== "transporter" || !transporterCanServe(carrier.profileDetails, {
+          originWilaya,
+          destinationWilaya,
+          direction,
+        })) {
+          res.status(409).json({ error: "الناقل غير متاح لاستقبال رحلة مباشرة حالياً." });
+          return;
+        }
+      }
+      let linkedWorkshopId: string | null = null;
+      if (workshopIdValue) {
+        if (!isUuid(workshopIdValue)) {
+          res.status(400).json({ error: "معرّف الورشة غير صالح." });
+          return;
+        }
+        const [workshop] = await db.select().from(qworxWorkshops)
+          .where(eq(qworxWorkshops.id, workshopIdValue));
+        if (!workshop) {
+          res.status(404).json({ error: "الورشة غير موجودة." });
+          return;
+        }
+        if (requester.role === "workshopOwner" && workshop.ownerId !== userId) {
+          res.status(403).json({ error: "لا تملك صلاحية طلب النقل لهذه الورشة." });
+          return;
+        }
+        if (requester.role === "sewing" && (await sewingWorkshopForOwner(userId))?.id !== workshop.id) {
+          res.status(403).json({ error: "لا تملك صلاحية طلب النقل لهذه الورشة." });
+          return;
+        }
+        if (requester.role === "supplier") {
+          const [link] = await db.select({ id: qworxWorkshopSuppliers.id })
+            .from(qworxWorkshopSuppliers).where(and(
+              eq(qworxWorkshopSuppliers.workshopId, workshop.id),
+              eq(qworxWorkshopSuppliers.supplierId, userId),
+            ));
+          if (!link) {
+            res.status(403).json({ error: "اربط الورشة بحساب المورد قبل تسجيلها في الرحلة." });
+            return;
+          }
+        }
+        linkedWorkshopId = workshop.id;
+      } else if (requester.role === "workshopOwner") {
+        linkedWorkshopId = (await workshopForOwner(userId))?.id ?? null;
+      } else if (requester.role === "sewing") {
+        linkedWorkshopId = (await sewingWorkshopForOwner(userId))?.id ?? null;
+      }
+      if (workshopOrderId) {
+        if (!isUuid(workshopOrderId) || !linkedWorkshopId) {
+          res.status(400).json({ error: "اربط الطلبية بورشة صحيحة أولاً." });
+          return;
+        }
+        const [order] = await db.select({ id: qworxWorkshopOrders.id })
+          .from(qworxWorkshopOrders).where(and(
+            eq(qworxWorkshopOrders.id, workshopOrderId),
+            eq(qworxWorkshopOrders.workshopId, linkedWorkshopId),
+          ));
+        if (!order) {
+          res.status(404).json({ error: "الطلبية المرتبطة غير موجودة." });
+          return;
+        }
+      }
+      const [createdTrip] = await db.transaction(async (tx) => {
+        const [trip] = await tx.insert(qworxTransportTrips).values({
+          clientRequestId,
+          requesterId: userId,
+          requesterRole: requester.role,
+          requesterName: requester.storeName || requester.name,
+          transporterId: directTransporterId,
+          workshopId: linkedWorkshopId,
+          requestType,
+          originWilaya,
+          destinationWilaya,
+          direction,
+          scheduledDay,
+          scheduledDate,
+          itemDescription,
+          quantity,
+          payer,
+          agreedAmount: amount.toFixed(2),
+          collectionMethod,
+          collectionStatus: amount > 0 ? "pending" : "not_applicable",
+          status: directTransporterId ? "requested" : "available",
+          workshopOrderId: workshopOrderId || null,
+        }).returning();
+        await tx.insert(qworxTransportTripEvents).values({
+          tripId: trip.id,
+          actorId: userId,
+          actorName: requester.storeName || requester.name,
+          status: trip.status,
+          note: requestType === "daily" ? "طلب نقل سريع" : "طلب نقل أسبوعي للصالون",
+        });
+        if (directTransporterId) {
+          await tx.insert(qworxNotifications).values({
+            recipientUserId: directTransporterId,
+            recipientRole: "transporter",
+            actorName: requester.storeName || requester.name,
+            kind: "transport_request",
+            title: "طلب رحلة مباشرة",
+            body: `${originWilaya} ← ${destinationWilaya} · ${itemDescription}`,
+            href: "/transporter/trips",
+          });
+        }
+        return [trip];
+      });
+      result = { trip: createdTrip, duplicate: false };
+    }
+  } else if (action === "acceptTransportTrip") {
+    const [actor] = await db.select({
+      role: qworxProfiles.role,
+      name: qworxProfiles.name,
+      profileDetails: qworxProfiles.profileDetails,
+    })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const tripId = text(data.tripId, 40);
+    if (actor?.role !== "transporter" || !isUuid(tripId)) {
+      res.status(actor?.role !== "transporter" ? 403 : 400).json({ error: "ناقل ومعرّف رحلة صالحان مطلوبان." });
+      return;
+    }
+    const accepted = await db.transaction(async (tx) => {
+      const [trip] = await tx.select().from(qworxTransportTrips)
+        .where(eq(qworxTransportTrips.id, tripId)).for("update");
+      if (!trip || !(
+        (trip.status === "available" && trip.transporterId === null && transporterCanServe(actor.profileDetails, trip)) ||
+        (trip.status === "requested" && trip.transporterId === userId)
+      )) return null;
+      const [updated] = await tx.update(qworxTransportTrips).set({
+        transporterId: userId,
+        status: "accepted",
+        updatedAt: new Date(),
+      }).where(eq(qworxTransportTrips.id, trip.id)).returning();
+      await tx.insert(qworxTransportTripEvents).values({
+        tripId: trip.id,
+        actorId: userId,
+        actorName: actor.name,
+        status: "accepted",
+        note: "قبل الناقل الرحلة.",
+      });
+      await tx.insert(qworxNotifications).values({
+        recipientUserId: trip.requesterId,
+        recipientRole: trip.requesterRole,
+        actorName: actor.name,
+        kind: "transport_accepted",
+        title: "قبل الناقل طلب الرحلة",
+        body: `${trip.originWilaya} ← ${trip.destinationWilaya}`,
+        href: "/transporter/request",
+      });
+      return updated;
+    });
+    if (!accepted) {
+      res.status(409).json({ error: "لم تعد هذه الرحلة متاحة للقبول." });
+      return;
+    }
+    result = { trip: accepted };
+  } else if (action === "updateTransportTrip") {
+    const tripId = text(data.tripId, 40);
+    const nextStatus = text(data.status, 24);
+    const collectionStatus = text(data.collectionStatus, 24);
+    if (!isUuid(tripId) || !["ready", "pickedUp", "delivered"].includes(nextStatus)) {
+      res.status(400).json({ error: "حالة الرحلة أو معرّفها غير صالح." });
+      return;
+    }
+    const updated = await db.transaction(async (tx) => {
+      const [trip] = await tx.select().from(qworxTransportTrips)
+        .where(eq(qworxTransportTrips.id, tripId)).for("update");
+      const [actor] = await tx.select({
+        role: qworxProfiles.role,
+        name: qworxProfiles.name,
+      }).from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+      if (!trip || !actor) return { kind: "missing" as const };
+      const isAssignedTransporter = actor.role === "transporter" && trip.transporterId === userId;
+      const isRequester = trip.requesterId === userId;
+      const allowedTransition =
+        (isAssignedTransporter && (
+          (trip.status === "accepted" && nextStatus === "ready") ||
+          (trip.status === "ready" && nextStatus === "pickedUp") ||
+          (trip.status === "pickedUp" && nextStatus === "delivered")
+        )) ||
+        (isRequester && trip.status === "pickedUp" && nextStatus === "delivered");
+      if (!allowedTransition) return { kind: "forbidden" as const };
+      let nextCollectionStatus = trip.collectionStatus;
+      if (nextStatus === "delivered") {
+        if (Number(trip.agreedAmount) <= 0 || trip.collectionMethod === "none") {
+          nextCollectionStatus = "not_applicable";
+        } else if (collectionStatus) {
+          if (!["cash_collected", "debt", "not_applicable"].includes(collectionStatus)) {
+            return { kind: "invalid_collection" as const };
+          }
+          nextCollectionStatus = collectionStatus;
+        } else if (trip.collectionMethod === "cash") {
+          nextCollectionStatus = "cash_collected";
+        } else if (trip.collectionMethod === "debt") {
+          nextCollectionStatus = "debt";
+        } else {
+          return { kind: "collection_required" as const };
+        }
+      } else if (collectionStatus) {
+        return { kind: "invalid_collection" as const };
+      }
+      const now = new Date();
+      const [savedTrip] = await tx.update(qworxTransportTrips).set({
+        status: nextStatus,
+        collectionStatus: nextCollectionStatus,
+        deliveredAt: nextStatus === "delivered" ? now : trip.deliveredAt,
+        updatedAt: now,
+      }).where(eq(qworxTransportTrips.id, trip.id)).returning();
+      await tx.insert(qworxTransportTripEvents).values({
+        tripId: trip.id,
+        actorId: userId,
+        actorName: actor.name,
+        status: nextStatus,
+        note: nextStatus === "ready"
+          ? "الحمولة جاهزة للاستلام."
+          : nextStatus === "pickedUp"
+            ? "تم استلام الحمولة."
+            : "تم تأكيد التسليم.",
+      });
+      const notificationRecipientId = isRequester ? trip.transporterId : trip.requesterId;
+      const notificationRecipientRole = isRequester ? "transporter" : trip.requesterRole;
+      if (notificationRecipientId && notificationRecipientId !== userId) {
+        const messages = {
+          ready: ["الطلب جاهز للاستلام", "أكد الناقل جاهزية الحمولة."],
+          pickedUp: ["تم استلام الحمولة", "بدأت الرحلة نحو وجهتها."],
+          delivered: ["اكتمل التسليم", "تم تسليم الحمولة وتحديث سجل الرحلة."],
+        } as const;
+        const [title, body] = messages[nextStatus];
+        await tx.insert(qworxNotifications).values({
+          recipientUserId: notificationRecipientId,
+          recipientRole: notificationRecipientRole,
+          actorName: actor.name,
+          kind: `transport_${nextStatus}`,
+          title,
+          body,
+          href: "/transporter/request",
+        });
+      }
+      if (nextStatus === "delivered" && Number(trip.agreedAmount) > 0) {
+        const amount = Number(trip.agreedAmount).toFixed(2);
+        if (trip.workshopOrderId) {
+          await tx.update(qworxWorkshopOrders).set({
+            transportCostDzd: sql`${qworxWorkshopOrders.transportCostDzd} + ${amount}`,
+            updatedAt: now,
+          }).where(eq(qworxWorkshopOrders.id, trip.workshopOrderId));
+        }
+        const supplierPays = trip.requesterRole === "supplier" &&
+          ["supplier", "requester"].includes(trip.payer);
+        const workshopPays = Boolean(trip.workshopId) && (
+          ["workshop", "receiver"].includes(trip.payer) ||
+          (["workshopOwner", "sewing"].includes(trip.requesterRole) && trip.payer === "requester")
+        );
+        if (supplierPays) {
+          if (nextCollectionStatus === "cash_collected") {
+            await tx.insert(qworxSupplierMoneyMovements).values({
+              supplierId: trip.requesterId,
+              kind: "expense",
+              amount,
+              reason: `تكلفة نقل الرحلة ${trip.id.slice(0, 8)}`,
+              referenceType: "transport_trip",
+              referenceId: trip.id,
+            });
+          } else if (nextCollectionStatus === "debt") {
+            await tx.insert(qworxSupplierPayables).values({
+              supplierId: trip.requesterId,
+              providerName: "ناقل",
+              amount,
+              paidAmount: "0",
+              note: `مستحق نقل الرحلة ${trip.id.slice(0, 8)}`,
+              dueDate: currentAlgiersDate(),
+            });
+          }
+          if (trip.workshopId && nextCollectionStatus !== "not_applicable") {
+            const [workshop] = await tx.select({
+              ownerId: qworxWorkshops.ownerId,
+              name: qworxWorkshops.name,
+            }).from(qworxWorkshops).where(eq(qworxWorkshops.id, trip.workshopId));
+            if (workshop) {
+              const invoiceNumber = `TR-${trip.id.slice(0, 8).toUpperCase()}`;
+              const [invoice] = await tx.insert(qworxSupplierInvoices).values({
+                supplierId: trip.requesterId,
+                workshopId: trip.workshopId,
+                invoiceNumber,
+                idempotencyKey: trip.id,
+                customerName: workshop.name,
+                description: `تكلفة نقل: ${trip.itemDescription}`,
+                totalAmount: amount,
+                paidAmount: "0",
+                paymentMode: "credit",
+                dueDate: currentAlgiersDate(),
+              }).onConflictDoNothing().returning();
+              if (invoice) {
+                const [supplierDebt] = await tx.insert(qworxSupplierDebts).values({
+                  supplierId: trip.requesterId,
+                  workshopId: trip.workshopId,
+                  invoiceId: invoice.id,
+                  amount,
+                  paidAmount: "0",
+                  note: `تكلفة نقل الرحلة ${trip.id.slice(0, 8)}`,
+                  dueDate: currentAlgiersDate(),
+                }).returning();
+                const [workshopDebt] = await tx.insert(qworxWorkshopDebts).values({
+                  workshopId: trip.workshopId,
+                  counterpartyName: "المورد",
+                  counterpartyType: "supplier",
+                  direction: "payable",
+                  supplierDebtId: supplierDebt.id,
+                  invoiceId: invoice.id,
+                  amount,
+                  paidAmount: "0",
+                  dueDate: currentAlgiersDate(),
+                  note: `تكلفة نقل الرحلة ${trip.id.slice(0, 8)}`,
+                }).returning();
+                await tx.update(qworxSupplierDebts).set({ workshopDebtId: workshopDebt.id })
+                  .where(eq(qworxSupplierDebts.id, supplierDebt.id));
+                await tx.insert(qworxNotifications).values({
+                  recipientUserId: workshop.ownerId,
+                  recipientRole: "workshopOwner",
+                  actorName: "المورد",
+                  kind: "transport_invoice",
+                  title: "أضيفت تكلفة نقل إلى دفتر المورد",
+                  body: `فاتورة ${invoiceNumber} · ${amount} دج`,
+                  href: "/management/finance",
+                });
+              }
+            }
+          }
+        } else if (workshopPays && trip.workshopId) {
+          if (nextCollectionStatus === "cash_collected") {
+            await tx.insert(qworxWorkshopMoneyMovements).values({
+              workshopId: trip.workshopId,
+              kind: "expense",
+              amount,
+              reason: `تكلفة نقل الرحلة ${trip.id.slice(0, 8)}`,
+              movementDate: currentAlgiersDate(),
+              sourceType: "transport_trip",
+              sourceId: trip.id,
+            });
+          } else if (nextCollectionStatus === "debt") {
+            await tx.insert(qworxWorkshopDebts).values({
+              workshopId: trip.workshopId,
+              counterpartyName: "ناقل",
+              counterpartyType: "transporter",
+              direction: "payable",
+              amount,
+              paidAmount: "0",
+              dueDate: currentAlgiersDate(),
+              note: `تكلفة نقل الرحلة ${trip.id.slice(0, 8)}`,
+            });
+          }
+        }
+      }
+      return { kind: "updated" as const, trip: savedTrip };
+    });
+    if (updated.kind === "missing") {
+      res.status(404).json({ error: "الرحلة غير موجودة." });
+      return;
+    }
+    if (updated.kind === "forbidden") {
+      res.status(403).json({ error: "لا تملك صلاحية تحديث هذه الرحلة أو انتقالها." });
+      return;
+    }
+    if (updated.kind === "collection_required") {
+      res.status(400).json({ error: "حدد هل تم القبض نقداً أم سُجل المبلغ كدين." });
+      return;
+    }
+    if (updated.kind === "invalid_collection") {
+      res.status(400).json({ error: "حالة التحصيل غير صالحة." });
+      return;
+    }
+    result = { trip: updated.trip };
+  } else if (action === "cancelTransportTrip") {
+    const tripId = text(data.tripId, 40);
+    if (!isUuid(tripId)) {
+      res.status(400).json({ error: "معرّف الرحلة غير صالح." });
+      return;
+    }
+    const cancelled = await db.transaction(async (tx) => {
+      const [trip] = await tx.select().from(qworxTransportTrips)
+        .where(eq(qworxTransportTrips.id, tripId)).for("update");
+      const [actor] = await tx.select({ name: qworxProfiles.name })
+        .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+      if (!trip || trip.requesterId !== userId || !actor) return null;
+      if (["pickedUp", "delivered", "cancelled"].includes(trip.status)) return "conflict" as const;
+      const [savedTrip] = await tx.update(qworxTransportTrips).set({
+        status: "cancelled",
+        updatedAt: new Date(),
+      }).where(eq(qworxTransportTrips.id, trip.id)).returning();
+      await tx.insert(qworxTransportTripEvents).values({
+        tripId: trip.id,
+        actorId: userId,
+        actorName: actor.name,
+        status: "cancelled",
+        note: "ألغى صاحب الطلب الرحلة.",
+      });
+      if (trip.transporterId) {
+        await tx.insert(qworxNotifications).values({
+          recipientUserId: trip.transporterId,
+          recipientRole: "transporter",
+          actorName: actor.name,
+          kind: "transport_cancelled",
+          title: "أُلغيت الرحلة",
+          body: `${trip.originWilaya} ← ${trip.destinationWilaya}`,
+          href: "/transporter/trips",
+        });
+      }
+      return savedTrip;
+    });
+    if (!cancelled) {
+      res.status(404).json({ error: "الرحلة غير موجودة أو لا تملك صلاحية إلغائها." });
+      return;
+    }
+    if (cancelled === "conflict") {
+      res.status(409).json({ error: "لا يمكن إلغاء رحلة بدأ استلامها أو انتهت." });
+      return;
+    }
+    result = { trip: cancelled };
   } else if (action === "createSupportRequest") {
     const body = text(data.body, 2000);
     if (body.length < 10) {

@@ -14,6 +14,7 @@ import {
   Image as ImageIcon,
   Trash2,
   Plus,
+  Truck,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -30,6 +31,7 @@ import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
+import { TransporterPrivateTools } from "@/components/TransporterPrivateTools";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState, type QworxProfile, type QworxProfileWork } from "@/lib/qworx";
 
@@ -208,6 +210,30 @@ export function ProfessionalProfileSystem({
           editable={own && !publicView}
           {...(publicView ? { backTo: "/" as const } : {})}
         />
+        {own && !publicView && profile.role === "transporter" ? (
+          <div className="space-y-3">
+            <Link
+              to="/transporter/trips"
+              data-testid="link-transporter-profile-trips"
+              className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
+            >
+              <Truck className="size-4" /> سوق الرحلات وسجل النقل
+            </Link>
+            <div id="transport-tools">
+              <TransporterPrivateTools />
+            </div>
+          </div>
+        ) : null}
+        {publicView && !own && profile.role === "transporter" ? (
+          <Link
+            to="/transporter/request"
+            search={{ transporterId: profile.id }}
+            data-testid="link-transporter-profile-book"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
+          >
+            <Truck className="size-4" /> طلب رحلة من هذا الناقل
+          </Link>
+        ) : null}
         {own && !publicView && profile.role === "workshopOwner" ? (
           <Link
             to="/management"
@@ -815,6 +841,26 @@ export function ProfessionalProfileSystem({
                       {Array.isArray(profile.profileDetails?.regularRoutes)
                         ? profile.profileDetails.regularRoutes.join("، ")
                         : "تواصل لتحديد المسار"}
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-muted-foreground">الولايات المغطاة</dt>
+                    <dd className="mt-1 font-bold">
+                      {profile.profileDetails?.coverageWilayas?.join("، ") || "تحدد حسب الطلب"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">الخدمات</dt>
+                    <dd className="mt-1 font-bold">
+                      {(profile.profileDetails?.transportServices ?? [])
+                        .map((service) => (service === "daily" ? "بضائع يومية" : "أرائك أسبوعية"))
+                        .join("، ") || "حسب الاتفاق"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">أيام العمل</dt>
+                    <dd className="mt-1 font-bold">
+                      {profile.profileDetails?.transportDays?.join("، ") || "حسب التوفر"}
                     </dd>
                   </div>
                 </dl>

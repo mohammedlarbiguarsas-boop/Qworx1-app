@@ -84,6 +84,11 @@ export const QworxActionAction = {
   recordStoryView: 'recordStoryView',
   reportStory: 'reportStory',
   createSupportRequest: 'createSupportRequest',
+  generateTransporterCode: 'generateTransporterCode',
+  createTransportTrip: 'createTransportTrip',
+  acceptTransportTrip: 'acceptTransportTrip',
+  updateTransportTrip: 'updateTransportTrip',
+  cancelTransportTrip: 'cancelTransportTrip',
 } as const;
 
 export type QworxActionData = { [key: string]: unknown };

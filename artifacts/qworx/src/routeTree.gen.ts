@@ -46,6 +46,8 @@ import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
 import { Route as ProfilesProfileIdRouteImport } from './routes/profiles.$profileId'
 import { Route as SuppliersSupplierIdRouteImport } from './routes/suppliers.$supplierId'
 import { Route as SuppliersFavoritesRouteImport } from './routes/suppliers.favorites'
+import { Route as TransporterRequestRouteImport } from './routes/transporter.request'
+import { Route as TransporterTripsRouteImport } from './routes/transporter.trips'
 import { Route as ArtisanOpportunitiesIndexRouteImport } from './routes/artisan.opportunities.index'
 import { Route as ArtisanOpportunitiesOpportunityIdRouteImport } from './routes/artisan.opportunities.$opportunityId'
 import { Route as ArtisanWorkersWorkerIdRouteImport } from './routes/artisan.workers.$workerId'
@@ -239,6 +241,16 @@ const SuppliersFavoritesRoute = SuppliersFavoritesRouteImport.update({
   path: '/suppliers/favorites',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TransporterRequestRoute = TransporterRequestRouteImport.update({
+  id: '/transporter/request',
+  path: '/transporter/request',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TransporterTripsRoute = TransporterTripsRouteImport.update({
+  id: '/transporter/trips',
+  path: '/transporter/trips',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ArtisanOpportunitiesIndexRoute =
   ArtisanOpportunitiesIndexRouteImport.update({
     id: '/',
@@ -316,6 +328,8 @@ export interface FileRoutesByFullPath {
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
+  '/transporter/request': typeof TransporterRequestRoute
+  '/transporter/trips': typeof TransporterTripsRoute
   '/artisan/': typeof ArtisanIndexRoute
   '/management/': typeof ManagementIndexRoute
   '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRouteWithChildren
@@ -359,6 +373,8 @@ export interface FileRoutesByTo {
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
+  '/transporter/request': typeof TransporterRequestRoute
+  '/transporter/trips': typeof TransporterTripsRoute
   '/artisan': typeof ArtisanIndexRoute
   '/management': typeof ManagementIndexRoute
   '/artisan/workers/$workerId': typeof ArtisanWorkersWorkerIdRoute
@@ -405,6 +421,8 @@ export interface FileRoutesById {
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
+  '/transporter/request': typeof TransporterRequestRoute
+  '/transporter/trips': typeof TransporterTripsRoute
   '/artisan/': typeof ArtisanIndexRoute
   '/management/': typeof ManagementIndexRoute
   '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRouteWithChildren
@@ -453,6 +471,8 @@ export interface FileRouteTypes {
     | '/profiles/$profileId'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
+    | '/transporter/request'
+    | '/transporter/trips'
     | '/artisan/'
     | '/management/'
     | '/artisan/opportunities/$opportunityId'
@@ -496,6 +516,8 @@ export interface FileRouteTypes {
     | '/profiles/$profileId'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
+    | '/transporter/request'
+    | '/transporter/trips'
     | '/artisan'
     | '/management'
     | '/artisan/workers/$workerId'
@@ -541,6 +563,8 @@ export interface FileRouteTypes {
     | '/profiles/$profileId'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
+    | '/transporter/request'
+    | '/transporter/trips'
     | '/artisan/'
     | '/management/'
     | '/artisan/opportunities/$opportunityId'
@@ -575,6 +599,8 @@ export interface RootRouteChildren {
   ProfilesProfileIdRoute: typeof ProfilesProfileIdRoute
   SuppliersSupplierIdRoute: typeof SuppliersSupplierIdRouteWithChildren
   SuppliersFavoritesRoute: typeof SuppliersFavoritesRoute
+  TransporterRequestRoute: typeof TransporterRequestRoute
+  TransporterTripsRoute: typeof TransporterTripsRoute
   OrdersTrackTokenRoute: typeof OrdersTrackTokenRoute
 }
 
@@ -839,6 +865,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuppliersFavoritesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/transporter/request': {
+      id: '/transporter/request'
+      path: '/transporter/request'
+      fullPath: '/transporter/request'
+      preLoaderRoute: typeof TransporterRequestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/transporter/trips': {
+      id: '/transporter/trips'
+      path: '/transporter/trips'
+      fullPath: '/transporter/trips'
+      preLoaderRoute: typeof TransporterTripsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/artisan/opportunities/': {
       id: '/artisan/opportunities/'
       path: '/'
@@ -1008,6 +1048,8 @@ const rootRouteChildren: RootRouteChildren = {
   ProfilesProfileIdRoute: ProfilesProfileIdRoute,
   SuppliersSupplierIdRoute: SuppliersSupplierIdRouteWithChildren,
   SuppliersFavoritesRoute: SuppliersFavoritesRoute,
+  TransporterRequestRoute: TransporterRequestRoute,
+  TransporterTripsRoute: TransporterTripsRoute,
   OrdersTrackTokenRoute: OrdersTrackTokenRoute,
 }
 export const routeTree = rootRouteImport
