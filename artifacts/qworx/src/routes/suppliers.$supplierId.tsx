@@ -12,11 +12,7 @@ import {
   Truck,
 } from "lucide-react";
 
-import {
-  ProfileEditor,
-  ProfileImageQuickEdit,
-  profileImageUrl,
-} from "@/components/ProfileEditor";
+import { ProfileEditor, ProfileImageQuickEdit, profileImageUrl } from "@/components/ProfileEditor";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { PostCard } from "@/components/ProfessionalFeed";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
@@ -66,7 +62,9 @@ function SupplierProfile() {
   const { state: publicState, isLoading, isError, refetch } = useQworxState(supplierId);
   const { state: viewerState, action } = useQworxState();
   const { isFavorite, toggleFavorite, ready: favoritesReady, isSaving } = useSupplierFavorites();
-  const [activeTab, setActiveTab] = useState<"posts" | "store" | "tools" | "relationships">("store");
+  const [activeTab, setActiveTab] = useState<"posts" | "store" | "tools" | "relationships">(
+    "store",
+  );
   const [activeCategory, setActiveCategory] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [notice, setNotice] = useState("");
@@ -96,6 +94,10 @@ function SupplierProfile() {
     avatar;
   const ownProfile =
     viewerState?.profile?.role === "supplier" && viewerState.profile.id === supplierId;
+  const visibleTab = !ownProfile && activeTab === "tools" ? "store" : activeTab;
+  const profileTabs = ownProfile
+    ? (["posts", "store", "tools", "relationships"] as const)
+    : (["posts", "store", "relationships"] as const);
   const favorite = isFavorite(supplierId);
   const apiProducts = (publicState?.supplierProducts ?? [])
     .filter((product) => product.supplierId === supplierId)
@@ -132,7 +134,10 @@ function SupplierProfile() {
     : products;
   const searchedProducts = visibleProducts.filter((product) => {
     const query = productSearch.trim().toLocaleLowerCase();
-    return !query || `${product.name ?? ""} ${product.category ?? ""}`.toLocaleLowerCase().includes(query);
+    return (
+      !query ||
+      `${product.name ?? ""} ${product.category ?? ""}`.toLocaleLowerCase().includes(query)
+    );
   });
 
   if (isManagementPath) return <Outlet />;
@@ -328,7 +333,10 @@ function SupplierProfile() {
               </p>
             ) : null}
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5" data-testid="text-supplier-specialty">
+              <span
+                className="inline-flex items-center gap-1.5"
+                data-testid="text-supplier-specialty"
+              >
                 <PackageCheck className="size-3.5 text-primary" />
                 {categoryLabel}
               </span>
@@ -338,7 +346,10 @@ function SupplierProfile() {
                   {city}
                 </span>
               ) : null}
-              <span className="inline-flex items-center gap-1.5" data-testid="text-supplier-payment-terms">
+              <span
+                className="inline-flex items-center gap-1.5"
+                data-testid="text-supplier-payment-terms"
+              >
                 {paymentTerms.length
                   ? `الدفع: ${paymentTerms
                       .map((term) =>
@@ -392,7 +403,17 @@ function SupplierProfile() {
                       <MessageCircle className="size-4" />
                       اتصل بالمورد
                     </a>
-                  ) : null}
+                  ) : (
+                    <Link
+                      to="/messages"
+                      search={{ profileId: supplierId }}
+                      data-testid="link-contact-supplier-message"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-xs font-bold text-background"
+                    >
+                      <MessageCircle className="size-4" />
+                      طلب تواصل
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
@@ -403,7 +424,7 @@ function SupplierProfile() {
                     disabled={!favoritesReady || isSaving}
                     aria-pressed={favorite}
                     data-testid="button-supplier-favorite"
-                    className={`inline-flex items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold ${!telephone ? "col-span-2" : ""} ${favorite ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"}`}
+                    className={`inline-flex items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold ${favorite ? "bg-primary text-primary-foreground" : "bg-surface text-secondary-foreground"}`}
                   >
                     <Bookmark className={`size-4 ${favorite ? "fill-current" : ""}`} />
                     {favorite ? t("supplier.saved") : t("supplier.save")}
@@ -418,21 +439,27 @@ function SupplierProfile() {
           className="mt-4 flex gap-1 overflow-x-auto rounded-2xl bg-surface p-1"
           data-testid="supplier-profile-tabs"
         >
-          {(["posts", "store", "tools", "relationships"] as const).map((tab) => (
+          {profileTabs.map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setActiveTab(tab)}
-              aria-pressed={activeTab === tab}
+              aria-pressed={visibleTab === tab}
               data-testid={`button-supplier-tab-${tab}`}
-              className={`shrink-0 rounded-xl px-3 py-3 text-[12px] font-bold ${activeTab === tab ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
+              className={`shrink-0 rounded-xl px-3 py-3 text-[12px] font-bold ${visibleTab === tab ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
             >
-              {tab === "store" ? "الكتالوج" : tab === "posts" ? "المنشورات" : tab === "tools" ? "الأدوات" : "العلاقات"}
+              {tab === "store"
+                ? "الكتالوج"
+                : tab === "posts"
+                  ? "المنشورات"
+                  : tab === "tools"
+                    ? "الأدوات"
+                    : "العلاقات"}
             </button>
           ))}
         </div>
 
-        {activeTab === "store" ? (
+        {visibleTab === "store" ? (
           <section className="mt-4" data-testid="section-supplier-store">
             {notice ? (
               <p
@@ -451,46 +478,51 @@ function SupplierProfile() {
                 </div>
                 <div className="space-y-2">
                   {offers.map((offer) => {
-                    const linkedProduct = products.find((product) => product.id === offer.productId);
+                    const linkedProduct = products.find(
+                      (product) => product.id === offer.productId,
+                    );
                     const isSpecialOffer =
                       linkedProduct?.specialOfferPrice != null &&
                       linkedProduct.price != null &&
                       Number(offer.unitPrice) === linkedProduct.specialOfferPrice;
                     return (
-                    <article
-                      key={offer.id}
-                      className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3"
-                      data-testid={`card-supplier-offer-${offer.id}`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <h3 className="truncate text-xs font-bold">{offer.materialName}</h3>
-                        <p className="mt-1 text-[10px] text-muted-foreground">
-                          {offer.category} ·{" "}
-                          {isSpecialOffer && linkedProduct?.price != null ? (
-                            <span className="me-1 line-through">
-                              {new Intl.NumberFormat(locale).format(linkedProduct.price)} دج
-                            </span>
-                          ) : null}
-                          <span className={isSpecialOffer ? "font-extrabold text-primary" : ""}>
-                            {new Intl.NumberFormat(locale).format(Number(offer.unitPrice))} دج
-                          </span>{" "}
-                          /{" "}
-                          {offer.unit} · المتاح {offer.quantity}
-                          {isSpecialOffer ? <span className="ms-1 rounded-full bg-primary/10 px-1.5 py-0.5 font-bold text-primary">عرض خاص</span> : null}
-                        </p>
-                      </div>
-                      {profession === "workshopOwner" && Number(offer.quantity) > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => void placeOrder(offer.id, 1, offer.materialName)}
-                          data-testid={`button-order-supplier-offer-${offer.id}`}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-foreground px-3 py-2.5 text-[10px] font-bold text-background"
-                        >
-                          <ShoppingCart className="size-3.5" />
-                          طلب
-                        </button>
-                      ) : null}
-                    </article>
+                      <article
+                        key={offer.id}
+                        className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3"
+                        data-testid={`card-supplier-offer-${offer.id}`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-xs font-bold">{offer.materialName}</h3>
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            {offer.category} ·{" "}
+                            {isSpecialOffer && linkedProduct?.price != null ? (
+                              <span className="me-1 line-through">
+                                {new Intl.NumberFormat(locale).format(linkedProduct.price)} دج
+                              </span>
+                            ) : null}
+                            <span className={isSpecialOffer ? "font-extrabold text-primary" : ""}>
+                              {new Intl.NumberFormat(locale).format(Number(offer.unitPrice))} دج
+                            </span>{" "}
+                            / {offer.unit} · المتاح {offer.quantity}
+                            {isSpecialOffer ? (
+                              <span className="ms-1 rounded-full bg-primary/10 px-1.5 py-0.5 font-bold text-primary">
+                                عرض خاص
+                              </span>
+                            ) : null}
+                          </p>
+                        </div>
+                        {profession === "workshopOwner" && Number(offer.quantity) > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => void placeOrder(offer.id, 1, offer.materialName)}
+                            data-testid={`button-order-supplier-offer-${offer.id}`}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-foreground px-3 py-2.5 text-[10px] font-bold text-background"
+                          >
+                            <ShoppingCart className="size-3.5" />
+                            طلب
+                          </button>
+                        ) : null}
+                      </article>
                     );
                   })}
                 </div>
@@ -571,7 +603,8 @@ function SupplierProfile() {
                         </div>
                         {typeof product.quantity === "number" ? (
                           <p className="mt-1 text-[9px] text-muted-foreground">
-                            المتاح في المخزون: {new Intl.NumberFormat(locale).format(product.quantity)}
+                            المتاح في المخزون:{" "}
+                            {new Intl.NumberFormat(locale).format(product.quantity)}
                             {product.priceUnit ? ` ${product.priceUnit}` : ""}
                           </p>
                         ) : null}
@@ -580,12 +613,19 @@ function SupplierProfile() {
                             <span className="text-muted-foreground line-through">
                               {new Intl.NumberFormat(locale).format(product.price!)} دج
                             </span>
-                            <span className="rounded-full bg-primary/10 px-2 py-1 font-bold text-primary">عرض خاص</span>
+                            <span className="rounded-full bg-primary/10 px-2 py-1 font-bold text-primary">
+                              عرض خاص
+                            </span>
                           </div>
                         ) : null}
                         {product.description ? (
                           <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed text-secondary-foreground">
                             {product.description}
+                          </p>
+                        ) : null}
+                        {product.details ? (
+                          <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground">
+                            {product.details}
                           </p>
                         ) : null}
                         {ownProfile && offer ? (
@@ -599,7 +639,9 @@ function SupplierProfile() {
                             <ShoppingCart className="size-3.5" />
                             أضف إلى الفاتورة
                           </Link>
-                        ) : profession === "workshopOwner" && offer && Number(offer.quantity) > 0 ? (
+                        ) : profession === "workshopOwner" &&
+                          offer &&
+                          Number(offer.quantity) > 0 ? (
                           <button
                             type="button"
                             onClick={() => void placeOrder(offer.id, 1, product.name ?? "")}
@@ -629,14 +671,16 @@ function SupplierProfile() {
                 data-testid="empty-supplier-products"
               >
                 <PackageCheck className="mx-auto size-7 text-muted-foreground" />
-                <p className="mt-2 text-sm font-bold">{products.length ? "لا توجد مواد مطابقة للبحث" : "لا توجد منتجات منشورة بعد"}</p>
+                <p className="mt-2 text-sm font-bold">
+                  {products.length ? "لا توجد مواد مطابقة للبحث" : "لا توجد منتجات منشورة بعد"}
+                </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   ستظهر المواد المتاحة هنا عند إضافتها إلى المتجر.
                 </p>
               </div>
             )}
           </section>
-        ) : activeTab === "posts" ? (
+        ) : visibleTab === "posts" ? (
           <section className="mt-4 space-y-3" data-testid="section-supplier-shared-posts">
             {sharedPosts.length ? (
               sharedPosts.map((post) => <ConnectedPostCard key={post.id} post={post} />)
@@ -654,7 +698,7 @@ function SupplierProfile() {
               </div>
             )}
           </section>
-        ) : activeTab === "tools" ? (
+        ) : visibleTab === "tools" && ownProfile ? (
           <section className="mt-4 space-y-3" data-testid="section-supplier-tools">
             {ownProfile ? (
               <>
@@ -673,24 +717,79 @@ function SupplierProfile() {
               <div className="rounded-2xl border border-border bg-card p-4">
                 <h2 className="text-sm font-extrabold">التوريد والتواصل</h2>
                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                  {deliveryDetails || (deliveryAvailable ? "التوصيل متاح. تواصل مع المورد لترتيب الطلب." : "تواصل مع المورد لمعرفة خيارات التوريد.")}
+                  {deliveryDetails ||
+                    (deliveryAvailable
+                      ? "التوصيل متاح. تواصل مع المورد لترتيب الطلب."
+                      : "تواصل مع المورد لمعرفة خيارات التوريد.")}
                 </p>
-                {telephone ? <a href={telephone} data-testid="link-supplier-tools-contact" className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-xs font-bold text-background"><MessageCircle className="size-4" />اتصل بالمورد</a> : null}
+                {telephone ? (
+                  <a
+                    href={telephone}
+                    data-testid="link-supplier-tools-contact"
+                    className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-xs font-bold text-background"
+                  >
+                    <MessageCircle className="size-4" />
+                    اتصل بالمورد
+                  </a>
+                ) : null}
               </div>
             )}
           </section>
         ) : (
           <section className="mt-4 space-y-3" data-testid="section-supplier-relationships">
-            {(publicState?.linkedSuppliers ?? []).map((item) => (
-              <article key={item.id} data-testid={`card-supplier-relationship-${item.id}`} className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-                {item.avatarUrl ? <img src={profileImageUrl(item.avatarUrl)} alt="" className="size-10 rounded-xl object-cover" /> : <span className="flex size-10 items-center justify-center rounded-xl bg-surface"><PackageCheck className="size-4" /></span>}
-                <div><p className="text-xs font-bold">{item.name}</p><p className="mt-1 text-[10px] text-muted-foreground">{item.city || "شبكة المورد"}</p></div>
+            {publicState?.reviews?.length ? (
+              <section
+                className="space-y-2 rounded-2xl border border-border bg-card p-4"
+                data-testid="section-supplier-reviews"
+              >
+                <h2 className="text-sm font-extrabold">التقييمات والآراء</h2>
+                {publicState.reviews.map((review) => (
+                  <article key={review.id} className="rounded-xl bg-surface p-3">
+                    <p className="text-xs font-bold">التقييم: {review.rating} من 5</p>
+                    {review.comment ? (
+                      <p className="mt-1 text-xs leading-5 text-secondary-foreground">
+                        {review.comment}
+                      </p>
+                    ) : null}
+                  </article>
+                ))}
+              </section>
+            ) : (
+              <div
+                className="rounded-2xl border border-dashed border-border bg-card px-4 py-5 text-center"
+                data-testid="empty-supplier-reviews"
+              >
+                <p className="text-xs font-semibold text-muted-foreground">
+                  لا توجد تقييمات منشورة لهذا المورد بعد.
+                </p>
+              </div>
+            )}
+            {(publicState?.linkedWorkshops ?? []).map((item) => (
+              <article
+                key={item.id}
+                data-testid={`card-supplier-relationship-${item.id}`}
+                className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3"
+              >
+                <span className="flex size-10 items-center justify-center rounded-xl bg-surface">
+                  <PackageCheck className="size-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-bold">{item.name}</p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {item.city || "ورشة مرتبطة"}
+                  </p>
+                </div>
               </article>
             ))}
-            {!publicState?.linkedSuppliers?.length ? (
-              <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center" data-testid="empty-supplier-relationships">
+            {!publicState?.linkedWorkshops?.length ? (
+              <div
+                className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center"
+                data-testid="empty-supplier-relationships"
+              >
                 <p className="text-sm font-bold">لا توجد علاقات ظاهرة بعد</p>
-                <p className="mt-1 text-xs text-muted-foreground">تظهر هنا علاقات التوريد المرتبطة بالحساب.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  تظهر هنا الورشات المرتبطة بالمورّد.
+                </p>
               </div>
             ) : null}
           </section>

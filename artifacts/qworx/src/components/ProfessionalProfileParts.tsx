@@ -39,12 +39,14 @@ export function ProfileTabs({
   active,
   onChange,
   role,
+  publicView = false,
 }: {
   active: ProfileTabKey;
   onChange: (tab: ProfileTabKey) => void;
   role: string;
+  publicView?: boolean;
 }) {
-  const tabs: Array<{ key: ProfileTabKey; label: string; icon: typeof ImageIcon }> =
+  const roleTabs: Array<{ key: ProfileTabKey; label: string; icon: typeof ImageIcon }> =
     role === "worker"
       ? [
           { key: "works", label: "أعمالي", icon: ImageIcon },
@@ -62,6 +64,8 @@ export function ProfileTabs({
           { key: "tools", label: "الأدوات", icon: Wrench },
           { key: "relationships", label: "العلاقات", icon: UsersRound },
         ];
+  const tabs =
+    publicView && role !== "worker" ? roleTabs.filter((item) => item.key !== "tools") : roleTabs;
   return (
     <div
       className="sticky top-0 z-10 -mx-4 border-y border-border bg-background/95 px-4 backdrop-blur"

@@ -147,6 +147,20 @@ const profileDetailsFor = (
         const category = text(work["category"], 80);
         const mediaUrl = text(work["mediaUrl"], 500);
         const createdAtValue = text(work["createdAt"], 40);
+        const description = text(work["description"], 500);
+        const dimensions = text(work["dimensions"], 120);
+        const suitableFabric = text(work["suitableFabric"], 120);
+        const colorsValue = work["availableColors"];
+        if (colorsValue !== undefined && !Array.isArray(colorsValue)) {
+          throw new Error("Invalid public work colors");
+        }
+        const availableColors = Array.isArray(colorsValue)
+          ? colorsValue
+              .filter((color): color is string => typeof color === "string")
+              .map((color) => text(color, 40))
+              .filter(Boolean)
+              .slice(0, 20)
+          : [];
         const createdAt = Number.isNaN(Date.parse(createdAtValue))
           ? new Date().toISOString()
           : new Date(createdAtValue).toISOString();
@@ -154,7 +168,17 @@ const profileDetailsFor = (
           throw new Error("Public work samples require unique IDs, titles, categories, and stored images");
         }
         seen.add(id);
-        return { id, title, category, mediaUrl, createdAt };
+        return {
+          id,
+          title,
+          category,
+          mediaUrl,
+          createdAt,
+          ...(description ? { description } : {}),
+          ...(dimensions ? { dimensions } : {}),
+          ...(suitableFabric ? { suitableFabric } : {}),
+          ...(availableColors.length ? { availableColors } : {}),
+        };
       })
       .slice(0, 40);
   }
@@ -1354,11 +1378,37 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
       res.status(404).json({ error: "Profile not found for this profession" });
       return;
     }
+    const publicProfile =
+      requestedProfile === userId
+        ? profile
+        : {
+            ...profile,
+            profileDetails: Object.fromEntries(
+              Object.entries(profile.profileDetails ?? {}).filter(([key]) =>
+                [
+                  "availability",
+                  "experienceYears",
+                  "vehicleType",
+                  "loadCapacity",
+                  "regularRoutes",
+                  "showroomCategories",
+                  "publicWorks",
+                ].includes(key),
+              ),
+            ),
+          };
     const postIds = rawPosts.map((post) => post.id);
     const comments = await commentsForPosts(postIds, userId);
     const posts = rawPosts.map((post) => ({ ...post, comments: comments.filter((comment) => comment.postId === post.id) }));
     const reviews = profile.role === "worker"
-      ? await db.select().from(qworxReviews).where(eq(qworxReviews.workerId, requestedProfile)).orderBy(desc(qworxReviews.createdAt))
+      ? await db.select({
+          id: qworxReviews.id,
+          rating: qworxReviews.rating,
+          comment: qworxReviews.comment,
+          createdAt: qworxReviews.createdAt,
+        }).from(qworxReviews)
+          .where(eq(qworxReviews.workerId, requestedProfile))
+          .orderBy(desc(qworxReviews.createdAt))
       : [];
     const supplierProducts = profile.role === "supplier"
       ? await db.select().from(qworxSupplierProducts)
@@ -1371,28 +1421,47 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           .orderBy(desc(qworxSupplierOffers.createdAt))
       : [];
     const memberships = profile.role === "worker"
-      ? await db.select({ workshopId: qworxMemberships.workshopId, joinedAt: qworxMemberships.joinedAt })
+      ? await db.select({
+          workshopId: qworxMemberships.workshopId,
+          joinedAt: qworxMemberships.joinedAt,
+        })
           .from(qworxMemberships).where(eq(qworxMemberships.workerId, requestedProfile))
       : [];
     const workshopIds = memberships.map((item) => item.workshopId);
     const workshops = workshopIds.length
-      ? await db.select().from(qworxWorkshops).where(inArray(qworxWorkshops.id, workshopIds))
+      ? await db.select({
+          id: qworxWorkshops.id,
+          name: qworxWorkshops.name,
+          city: qworxProfiles.city,
+        }).from(qworxWorkshops)
+          .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshops.ownerId))
+          .where(inArray(qworxWorkshops.id, workshopIds))
       : [];
     let sewingModels: Array<typeof qworxSewingModels.$inferSelect & { workshopName?: string }> = [];
+    let sewingPartners: Array<{
+      workshopId: string;
+      name: string;
+      publicCode: null;
+      city: string;
+      linkedAt: Date;
+    }> = [];
+    let linkedWorkshops: Array<{
+      id: string;
+      name: string;
+      publicCode: null;
+      city: string;
+      linkedAt: Date;
+    }> = [];
+    let linkedSuppliers: Array<{
+      id: string;
+      name: string;
+      city: string;
+      avatarUrl: string;
+      linkedAt: Date;
+    }> = [];
     if (profile.role === "sewing") {
       const targetSewingWorkshop = await sewingWorkshopForOwner(requestedProfile);
-      const [viewer] = await db.select({ role: qworxProfiles.role })
-        .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
-      const viewerWorkshop = viewer?.role === "workshopOwner" ? await workshopForOwner(userId) : undefined;
-      const [linked] = targetSewingWorkshop && viewerWorkshop
-        ? await db.select({ sewingWorkshopId: qworxWorkshopPartners.sewingWorkshopId })
-            .from(qworxWorkshopPartners)
-            .where(and(
-              eq(qworxWorkshopPartners.sewingWorkshopId, targetSewingWorkshop.id),
-              eq(qworxWorkshopPartners.partnerWorkshopId, viewerWorkshop.id),
-            ))
-        : [];
-      if (targetSewingWorkshop && (userId === requestedProfile || linked)) {
+      if (targetSewingWorkshop) {
         sewingModels = await db.select({
           ...getTableColumns(qworxSewingModels),
           workshopName: qworxWorkshops.name,
@@ -1400,16 +1469,66 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxSewingModels.workshopId))
           .where(eq(qworxSewingModels.workshopId, targetSewingWorkshop.id))
           .orderBy(asc(qworxSewingModels.name));
+        sewingPartners = await db.select({
+          workshopId: qworxWorkshopPartners.partnerWorkshopId,
+          name: qworxWorkshops.name,
+          publicCode: sql<null>`null`,
+          city: qworxProfiles.city,
+          linkedAt: qworxWorkshopPartners.linkedAt,
+        }).from(qworxWorkshopPartners)
+          .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopPartners.partnerWorkshopId))
+          .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshops.ownerId))
+          .where(eq(qworxWorkshopPartners.sewingWorkshopId, targetSewingWorkshop.id))
+          .orderBy(desc(qworxWorkshopPartners.linkedAt));
       }
     }
+    if (profile.role === "supplier") {
+      linkedWorkshops = await db.select({
+        id: qworxWorkshops.id,
+        name: qworxWorkshops.name,
+        publicCode: sql<null>`null`,
+        city: qworxProfiles.city,
+        linkedAt: qworxWorkshopSuppliers.linkedAt,
+      }).from(qworxWorkshopSuppliers)
+        .innerJoin(qworxWorkshops, eq(qworxWorkshops.id, qworxWorkshopSuppliers.workshopId))
+        .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshops.ownerId))
+        .where(eq(qworxWorkshopSuppliers.supplierId, requestedProfile))
+        .orderBy(desc(qworxWorkshopSuppliers.linkedAt));
+    }
+    if (profile.role === "workshopOwner") {
+      const targetWorkshop = await workshopForOwner(requestedProfile);
+      linkedSuppliers = targetWorkshop
+        ? await db.select({
+            id: qworxProfiles.id,
+            name: sql<string>`coalesce(nullif(${qworxProfiles.storeName}, ''), ${qworxProfiles.name})`,
+            city: qworxProfiles.city,
+            avatarUrl: qworxProfiles.avatarUrl,
+            linkedAt: qworxWorkshopSuppliers.linkedAt,
+          }).from(qworxWorkshopSuppliers)
+            .innerJoin(qworxProfiles, eq(qworxProfiles.id, qworxWorkshopSuppliers.supplierId))
+            .where(eq(qworxWorkshopSuppliers.workshopId, targetWorkshop.id))
+            .orderBy(desc(qworxWorkshopSuppliers.linkedAt))
+        : [];
+    }
     res.json(GetQworxStateResponse.parse({
-      profile,
+      profile: publicProfile,
       posts,
       reviews,
-      relations: workshops,
+      relations: workshops.map((workshop) => ({
+        workshop,
+        membership: {
+          joinedAt:
+            memberships
+              .find((membership) => membership.workshopId === workshop.id)
+              ?.joinedAt.toISOString() ?? "",
+        },
+      })),
+      linkedWorkshops,
+      linkedSuppliers,
       supplierProducts,
       supplierOffers,
       sewingModels,
+      sewingPartners,
     }));
     return;
   }

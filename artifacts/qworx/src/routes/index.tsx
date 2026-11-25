@@ -8,7 +8,7 @@ import { useQworxFeedFilter } from "@/components/QworxHeader";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
-import { useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
+import { useQworxState, type QworxSewingOrder, type QworxWorkshopOrder } from "@/lib/qworx";
 import { orders, stageColor, stageKey, type Order, type Urgency } from "@/lib/orders";
 
 export const Route = createFileRoute("/")({
@@ -98,6 +98,8 @@ function HomeScreen() {
     <SupplierHomeFeedScreen />
   ) : profession === "workshopOwner" ? (
     <WorkshopOwnerHome />
+  ) : profession === "sewing" ? (
+    <SewingWorkshopHome />
   ) : profession === "worker" ? (
     <ArtisanHomeScreen />
   ) : (
@@ -140,7 +142,9 @@ function WorkshopOwnerHome() {
   const copyTracking = async (order: QworxWorkshopOrder) => {
     if (!order.trackingToken) return;
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/orders/track/${order.trackingToken}`);
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/orders/track/${order.trackingToken}`,
+      );
       setCopiedTrackingId(order.id);
       setTrackingCopyErrorId("");
       window.setTimeout(() => setCopiedTrackingId(""), 2200);
@@ -261,12 +265,27 @@ function WorkshopOwnerHome() {
                   {order.materials?.length ? (
                     <ul className="mt-2 space-y-1 border-t border-border pt-2 text-[11px] text-muted-foreground">
                       {order.materials.map((material, index) => {
-                        const stock = state?.inventory?.find((item) => item.id === material.inventoryItemId);
+                        const stock = state?.inventory?.find(
+                          (item) => item.id === material.inventoryItemId,
+                        );
                         return (
-                          <li key={`${material.inventoryItemId}-${index}`} className="flex justify-between gap-2">
-                            <span>{material.itemName} · {money(material.quantity)} {material.unit}</span>
-                            <span className={material.deducted ? "font-semibold text-emerald-800" : "text-muted-foreground"}>
-                              {material.deducted ? "تم الصرف" : `متوفر ${money(stock?.quantity ?? 0)}`}
+                          <li
+                            key={`${material.inventoryItemId}-${index}`}
+                            className="flex justify-between gap-2"
+                          >
+                            <span>
+                              {material.itemName} · {money(material.quantity)} {material.unit}
+                            </span>
+                            <span
+                              className={
+                                material.deducted
+                                  ? "font-semibold text-emerald-800"
+                                  : "text-muted-foreground"
+                              }
+                            >
+                              {material.deducted
+                                ? "تم الصرف"
+                                : `متوفر ${money(stock?.quantity ?? 0)}`}
                             </span>
                           </li>
                         );
@@ -280,7 +299,9 @@ function WorkshopOwnerHome() {
                   )}
                   {order.workerId && (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      الحرفي: {state?.relations?.find((relation) => relation.profile?.id === order.workerId)?.profile?.name || "مرتبط بالطلبية"}
+                      الحرفي:{" "}
+                      {state?.relations?.find((relation) => relation.profile?.id === order.workerId)
+                        ?.profile?.name || "مرتبط بالطلبية"}
                     </p>
                   )}
                   {order.trackingToken && (
@@ -314,6 +335,182 @@ function WorkshopOwnerHome() {
             )}
           </div>
         </section>
+        <ProfessionalFeed feedFilter={feedFilter} />
+      </main>
+      <QworxBottomNav active="home" />
+    </div>
+  );
+}
+
+function SewingWorkshopHome() {
+  const { dir } = useI18n();
+  const { feedFilter } = useQworxFeedFilter();
+  const { state, isLoading, isError, refetch } = useQworxState();
+  const orders = state?.sewingOrders ?? [];
+  const formatDate = (value: string | null) =>
+    value
+      ? new Intl.DateTimeFormat("ar-DZ", {
+          dateStyle: "medium",
+          timeZone: "Africa/Algiers",
+        }).format(new Date(`${value}T12:00:00Z`))
+      : "غير محدد";
+
+  const stageLabel = (order: QworxSewingOrder) => {
+    if (order.status === "completed" || order.currentStage === "completed") {
+      return "جاهز للتسليم";
+    }
+    if (order.status === "awaitingAcceptance") return "بانتظار موافقة ورشة الخياطة";
+    if (order.status === "awaitingFabric") return "بانتظار استلام القماش";
+    if (order.currentStage === "cutting") return "المرحلة 1 · التفصيل (الفصّال)";
+    if (order.currentStage === "padding" && order.requiresPadding) {
+      return "المرحلة 2 · التبناج / البلاكاج (عامل التبناج)";
+    }
+    return "المرحلة 3 · الخياطة (الخياط)";
+  };
+
+  const statusLabel = (order: QworxSewingOrder) => {
+    if (order.status === "completed" || order.currentStage === "completed") {
+      return "جاهز للتسليم";
+    }
+    if (order.status === "awaitingAcceptance") return "بانتظار الموافقة";
+    if (order.status === "awaitingFabric") return "بانتظار القماش";
+    return order.status === "reserved" ? "قيد التنفيذ" : "متاحة للحجز";
+  };
+
+  const currentWorker = (order: QworxSewingOrder) =>
+    order.steps.find(
+      (step) =>
+        step.stage === order.currentStage && step.status === "reserved" && Boolean(step.workerName),
+    )?.workerName ??
+    order.steps.find((step) => step.stage === order.currentStage && Boolean(step.workerName))
+      ?.workerName;
+
+  return (
+    <div dir={dir} className="min-h-[100dvh] bg-background">
+      <main className="mx-auto max-w-2xl space-y-5 px-4 pb-32 pt-5 sm:px-6">
+        <header className="rounded-[1.75rem] bg-primary px-5 py-6 text-primary-foreground">
+          <p className="text-xs font-semibold text-primary-foreground/70">
+            نظرة ورشة الخياطة اليوم
+          </p>
+          <h1 className="mt-2 text-2xl font-extrabold">
+            {state?.workshop?.name || state?.profile?.storeName || state?.profile?.name || "ورشتك"}
+          </h1>
+          <p className="mt-3 text-sm text-primary-foreground/80">
+            {orders.filter((order) => order.status !== "completed").length} طلبيات قيد المتابعة
+          </p>
+        </header>
+
+        <section data-testid="section-home-sewing-orders">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-extrabold">طلبيات الخياطة</h2>
+            <Link
+              to="/sewing"
+              search={{ tab: "orders" }}
+              className="text-xs font-bold text-primary"
+              data-testid="link-home-sewing-orders"
+            >
+              إدارة الطلبيات
+            </Link>
+          </div>
+
+          <div className="mt-3 space-y-3">
+            {isLoading ? (
+              <>
+                <div className="h-36 animate-pulse rounded-2xl bg-card" />
+                <div className="h-36 animate-pulse rounded-2xl bg-card" />
+              </>
+            ) : isError ? (
+              <div className="rounded-2xl border border-border bg-card p-5 text-center">
+                <p className="text-sm font-bold">تعذر تحميل طلبيات الخياطة</p>
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="mt-3 rounded-lg border border-border px-4 py-2 text-xs font-bold"
+                  data-testid="button-home-sewing-retry"
+                >
+                  إعادة المحاولة
+                </button>
+              </div>
+            ) : orders.length ? (
+              orders.slice(0, 6).map((order) => {
+                const worker = order.status === "reserved" ? currentWorker(order) : undefined;
+                return (
+                  <article
+                    key={order.id}
+                    className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm"
+                    data-testid={`card-home-sewing-order-${order.id}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-extrabold">
+                          {order.modelName || order.title}
+                        </h3>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {order.shape || "الشكل غير محدد"} ·{" "}
+                          {order.dimensions || "المقاس غير محدد"} · {order.quantity} قطعة
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                          order.status === "completed"
+                            ? "bg-emerald-50 text-emerald-800"
+                            : order.status === "awaitingAcceptance" ||
+                                order.status === "awaitingFabric"
+                              ? "bg-amber-50 text-amber-900"
+                              : "bg-surface text-secondary-foreground"
+                        }`}
+                      >
+                        {statusLabel(order)}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-lg bg-primary/10 px-2.5 py-1.5 font-bold text-primary">
+                        {stageLabel(order)}
+                      </span>
+                      {worker ? (
+                        <span
+                          className="rounded-lg bg-surface px-2.5 py-1.5 font-semibold"
+                          data-testid={`text-home-sewing-worker-${order.id}`}
+                        >
+                          حجزها: {worker}
+                        </span>
+                      ) : order.status === "available" ? (
+                        <span className="text-muted-foreground">
+                          لم يحجز المرحلة الحالية أحد بعد
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-2 text-[10px] text-muted-foreground">
+                      <span>
+                        {order.requiresPadding
+                          ? "المراحل: التفصيل (الفصّال) ← التبناج / البلاكاج (العامل) ← الخياطة (الخياط)"
+                          : "المراحل: التفصيل (الفصّال) ← الخياطة (الخياط)"}
+                      </span>
+                      {order.deliveryDate ? (
+                        <span>التسليم: {formatDate(order.deliveryDate)}</span>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })
+            ) : (
+              <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center">
+                <ClipboardList className="mx-auto size-7 text-muted-foreground" />
+                <p className="mt-2 text-sm font-bold">لا توجد طلبيات خياطة بعد</p>
+                <Link
+                  to="/sewing"
+                  search={{ tab: "orders" }}
+                  className="mt-3 inline-flex rounded-xl bg-foreground px-4 py-2.5 text-xs font-bold text-background"
+                >
+                  فتح طلبيات الخياطة
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
+
         <ProfessionalFeed feedFilter={feedFilter} />
       </main>
       <QworxBottomNav active="home" />

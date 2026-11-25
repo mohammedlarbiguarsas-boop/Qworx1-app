@@ -73,11 +73,16 @@ export function ProfessionalProfileSystem({
   const [galleryError, setGalleryError] = useState("");
   const [publicTitle, setPublicTitle] = useState("");
   const [publicCategory, setPublicCategory] = useState("");
+  const [publicDescription, setPublicDescription] = useState("");
+  const [publicDimensions, setPublicDimensions] = useState("");
+  const [publicFabric, setPublicFabric] = useState("");
+  const [publicColors, setPublicColors] = useState("");
   const [publicFile, setPublicFile] = useState<File | null>(null);
   const [publicError, setPublicError] = useState("");
   const [publicSaving, setPublicSaving] = useState(false);
   const upload = useRequestUploadUrl();
   const profile = state?.profile;
+  const displayedTab = publicView && profile?.role !== "worker" && tab === "tools" ? "posts" : tab;
   const posts = state?.posts ?? [];
   const own = !profileId || Boolean(state?.profile?.id && state.profile.id === profileId);
   const relations = state?.relations ?? [];
@@ -111,7 +116,17 @@ export function ProfessionalProfileSystem({
     });
   };
 
-  const addPublicWork = async (title: string, category: string, file: File) => {
+  const addPublicWork = async (
+    title: string,
+    category: string,
+    file: File,
+    details: {
+      description: string;
+      dimensions: string;
+      suitableFabric: string;
+      availableColors: string[];
+    },
+  ) => {
     if (!profile) return;
     const current = profile.profileDetails?.publicWorks ?? [];
     const { uploadURL, objectPath } = await upload.mutateAsync({
@@ -129,6 +144,7 @@ export function ProfessionalProfileSystem({
       category: category.trim(),
       mediaUrl: objectPath,
       createdAt: new Date().toISOString(),
+      ...details,
     };
     await savePublicWorks([work, ...current]);
   };
@@ -213,8 +229,13 @@ export function ProfessionalProfileSystem({
             إدارة ورشة الخياطة
           </Link>
         ) : null}
-        <ProfileTabs active={tab} onChange={setTab} role={profile.role} />
-        {tab === "posts" ? (
+        <ProfileTabs
+          active={displayedTab}
+          onChange={setTab}
+          role={profile.role}
+          publicView={publicView}
+        />
+        {displayedTab === "posts" ? (
           <section className="space-y-4" data-testid="section-profile-posts">
             {own && !publicView ? <FeedComposer /> : null}
             {posts.length ? (
@@ -227,7 +248,7 @@ export function ProfessionalProfileSystem({
             )}
           </section>
         ) : null}
-        {tab === "works" ? (
+        {displayedTab === "works" ? (
           <section data-testid="section-profile-works" className="space-y-3">
             {profile.role === "sewing" ? (
               <section
@@ -319,10 +340,23 @@ export function ProfessionalProfileSystem({
                       }
                       setPublicSaving(true);
                       setPublicError("");
-                      void addPublicWork(publicTitle, publicCategory, publicFile)
+                      void addPublicWork(publicTitle, publicCategory, publicFile, {
+                        description: publicDescription.trim(),
+                        dimensions: publicDimensions.trim(),
+                        suitableFabric: publicFabric.trim(),
+                        availableColors: publicColors
+                          .split(/[،,]/)
+                          .map((color) => color.trim())
+                          .filter(Boolean)
+                          .slice(0, 20),
+                      })
                         .then(() => {
                           setPublicTitle("");
                           setPublicCategory("");
+                          setPublicDescription("");
+                          setPublicDimensions("");
+                          setPublicFabric("");
+                          setPublicColors("");
                           setPublicFile(null);
                           const input = document.querySelector<HTMLInputElement>(
                             '[data-testid="input-profile-public-work-image"]',
@@ -355,6 +389,40 @@ export function ProfessionalProfileSystem({
                         className="h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-xs"
                       />
                     </div>
+                    <textarea
+                      value={publicDescription}
+                      onChange={(event) => setPublicDescription(event.target.value)}
+                      maxLength={500}
+                      placeholder="وصف مختصر أو تفاصيل الموديل"
+                      data-testid="input-profile-public-work-description"
+                      className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-xs"
+                    />
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        value={publicDimensions}
+                        onChange={(event) => setPublicDimensions(event.target.value)}
+                        maxLength={120}
+                        placeholder="المقاسات"
+                        data-testid="input-profile-public-work-dimensions"
+                        className="h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-xs"
+                      />
+                      <input
+                        value={publicFabric}
+                        onChange={(event) => setPublicFabric(event.target.value)}
+                        maxLength={120}
+                        placeholder="القماش المناسب"
+                        data-testid="input-profile-public-work-fabric"
+                        className="h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-xs"
+                      />
+                    </div>
+                    <input
+                      value={publicColors}
+                      onChange={(event) => setPublicColors(event.target.value)}
+                      maxLength={300}
+                      placeholder="الألوان المتوفرة، مفصولة بفاصلة"
+                      data-testid="input-profile-public-work-colors"
+                      className="h-11 w-full rounded-xl border border-border bg-background px-3 text-xs"
+                    />
                     <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-border bg-background px-3 text-xs text-muted-foreground">
                       <ImageIcon className="size-4 shrink-0 text-primary" />
                       <span className="min-w-0 flex-1 truncate">
@@ -407,6 +475,37 @@ export function ProfessionalProfileSystem({
                             <p className="mt-1 truncate text-[10px] text-muted-foreground">
                               {work.category}
                             </p>
+                            {work.description ? (
+                              <p className="mt-2 line-clamp-2 text-[10px] leading-4 text-secondary-foreground">
+                                {work.description}
+                              </p>
+                            ) : null}
+                            {work.dimensions ||
+                            work.suitableFabric ||
+                            work.availableColors?.length ? (
+                              <dl className="mt-2 space-y-1 rounded-lg bg-surface p-2 text-[9px]">
+                                {work.dimensions ? (
+                                  <div className="flex gap-1">
+                                    <dt className="font-semibold text-muted-foreground">المقاس:</dt>
+                                    <dd>{work.dimensions}</dd>
+                                  </div>
+                                ) : null}
+                                {work.suitableFabric ? (
+                                  <div className="flex gap-1">
+                                    <dt className="font-semibold text-muted-foreground">القماش:</dt>
+                                    <dd>{work.suitableFabric}</dd>
+                                  </div>
+                                ) : null}
+                                {work.availableColors?.length ? (
+                                  <div className="flex gap-1">
+                                    <dt className="font-semibold text-muted-foreground">
+                                      الألوان:
+                                    </dt>
+                                    <dd>{work.availableColors.join("، ")}</dd>
+                                  </div>
+                                ) : null}
+                              </dl>
+                            ) : null}
                           </div>
                           {own && !publicView ? (
                             <button
@@ -457,6 +556,11 @@ export function ProfessionalProfileSystem({
                       <div className="p-3">
                         <p className="truncate text-xs font-bold">{item.name}</p>
                         <p className="mt-1 text-[10px] text-muted-foreground">{item.category}</p>
+                        {item.description || item.details ? (
+                          <p className="mt-2 line-clamp-3 text-[10px] leading-4 text-secondary-foreground">
+                            {[item.description, item.details].filter(Boolean).join(" · ")}
+                          </p>
+                        ) : null}
                       </div>
                     </article>
                   ))}
@@ -516,7 +620,7 @@ export function ProfessionalProfileSystem({
                   </div>
                 )}
               </div>
-            ) : profile.role === "workshopOwner" ? (
+            ) : profile.role === "workshopOwner" && !publicView ? (
               <div className="space-y-3">
                 <div className="flex items-end justify-between">
                   <div>
@@ -686,6 +790,35 @@ export function ProfessionalProfileSystem({
                   </div>
                 )}
               </div>
+            ) : profile.role === "transporter" ? (
+              <div
+                className="rounded-2xl border border-border bg-card p-4"
+                data-testid="section-profile-transporter-public-details"
+              >
+                <h2 className="text-sm font-extrabold">معلومات النقل والرحلات</h2>
+                <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <dt className="text-muted-foreground">نوع المركبة</dt>
+                    <dd className="mt-1 font-bold">
+                      {String(profile.profileDetails?.vehicleType || "غير محدد")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">سعة التحميل</dt>
+                    <dd className="mt-1 font-bold">
+                      {String(profile.profileDetails?.loadCapacity || "غير محددة")}
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-muted-foreground">خطوط السير المعتادة</dt>
+                    <dd className="mt-1 font-bold">
+                      {Array.isArray(profile.profileDetails?.regularRoutes)
+                        ? profile.profileDetails.regularRoutes.join("، ")
+                        : "تواصل لتحديد المسار"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
             ) : profile.role === "showroom" ? (
               <div className="rounded-2xl border border-border bg-card p-4">
                 <h2 className="text-sm font-extrabold">مجموعة المعرض</h2>
@@ -716,10 +849,60 @@ export function ProfessionalProfileSystem({
             )}
           </section>
         ) : null}
-        {tab === "tools" ? <ToolsPanel profile={profile} state={state} /> : null}
-        {tab === "relationships" ? (
+        {!publicView && displayedTab === "tools" ? (
+          <ToolsPanel profile={profile} state={state} />
+        ) : null}
+        {displayedTab === "relationships" ? (
           <section className="space-y-3" data-testid="section-profile-relationships">
-            {profile.role === "worker" ? (
+            {publicView && !own ? (
+              <Link
+                to="/messages"
+                search={{ profileId: profile.id }}
+                data-testid="link-public-profile-contact"
+                className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-foreground px-4 text-xs font-bold text-background"
+              >
+                <MessageCircle className="size-4" />
+                طلب تواصل
+              </Link>
+            ) : null}
+            {state.reviews?.length ? (
+              <section
+                className="space-y-2 rounded-2xl border border-border bg-card p-4"
+                data-testid="section-public-profile-reviews"
+              >
+                <h2 className="text-sm font-extrabold">التقييمات والآراء</h2>
+                {state.reviews.map((review) => (
+                  <article
+                    key={review.id}
+                    className="rounded-xl bg-surface p-3"
+                    data-testid={`card-profile-review-${review.id}`}
+                  >
+                    <p className="text-xs font-bold">التقييم: {review.rating} من 5</p>
+                    {review.comment ? (
+                      <p className="mt-1 text-xs leading-5 text-secondary-foreground">
+                        {review.comment}
+                      </p>
+                    ) : null}
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      {new Intl.DateTimeFormat("ar-DZ", {
+                        dateStyle: "medium",
+                        timeZone: "Africa/Algiers",
+                      }).format(new Date(review.createdAt))}
+                    </p>
+                  </article>
+                ))}
+              </section>
+            ) : publicView ? (
+              <div
+                className="rounded-2xl border border-dashed border-border bg-card px-4 py-5 text-center"
+                data-testid="empty-public-profile-reviews"
+              >
+                <p className="text-xs font-semibold text-muted-foreground">
+                  لا توجد تقييمات منشورة لهذا الحساب بعد.
+                </p>
+              </div>
+            ) : null}
+            {profile.role === "worker" && !publicView ? (
               <div className="grid grid-cols-2 gap-2">
                 <Link
                   to="/artisan/connections"
@@ -811,6 +994,18 @@ export function ProfessionalProfileSystem({
               <article key={supplier.id} className="rounded-2xl border border-border bg-card p-3">
                 <p className="text-xs font-bold">{supplier.name}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground">{supplier.city}</p>
+              </article>
+            ))}
+            {(state.sewingPartners ?? []).map((partner) => (
+              <article
+                key={partner.workshopId}
+                className="rounded-2xl border border-border bg-card p-3"
+                data-testid={`card-profile-sewing-partner-${partner.workshopId}`}
+              >
+                <p className="text-xs font-bold">{partner.name}</p>
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  {partner.city || "ورشة مرتبطة"}
+                </p>
               </article>
             ))}
           </section>

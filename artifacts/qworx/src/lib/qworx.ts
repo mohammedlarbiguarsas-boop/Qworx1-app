@@ -34,6 +34,10 @@ export type QworxProfileWork = {
   category: string;
   mediaUrl: string;
   createdAt: string;
+  description?: string;
+  dimensions?: string;
+  suitableFabric?: string;
+  availableColors?: string[];
 };
 
 export type QworxProfileDetails = {
@@ -425,7 +429,7 @@ export type QworxState = {
   linkedSuppliers?: QworxLinkedSupplier[];
   relations?: Array<{
     profile?: QworxProfile;
-    workshop?: { id: string; name: string };
+    workshop?: { id: string; name: string; city?: string };
     membership: {
       joinedAt: string;
       sewingRoles?: string[];
@@ -491,7 +495,13 @@ export type QworxState = {
     likedByMe: boolean;
     comments: Array<{ id: string; postId: string; userId: string; authorName: string; authorAvatarUrl: string; body: string; mediaUrl: string | null; mediaType?: string | null; parentCommentId?: string | null; likeCount: number; likedByMe: boolean; createdAt: string }>;
   }>;
-  reviews?: Array<{ id: string; rating: number; comment: string; reviewerId: string; createdAt: string }>;
+  reviews?: Array<{
+    id: string;
+    rating: number;
+    comment: string;
+    reviewerId?: string;
+    createdAt: string;
+  }>;
   payroll?: QworxTask[];
   workerDirectory?: Array<{ id: string; name: string }>;
   inventory?: QworxInventoryItem[];
