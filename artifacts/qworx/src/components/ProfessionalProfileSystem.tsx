@@ -7,7 +7,6 @@ import {
   Boxes,
   MessageCircle,
   PackageCheck,
-  Settings,
   UsersRound,
   Wrench,
   Store,
@@ -28,7 +27,6 @@ import {
   type ProfileTabKey,
 } from "@/components/ProfessionalProfileParts";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
-import { LanguageSelector } from "@/components/LanguageSelector";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { TransporterPrivateTools } from "@/components/TransporterPrivateTools";
@@ -91,7 +89,7 @@ export function ProfessionalProfileSystem({
   const upload = useRequestUploadUrl();
   const profile = state?.profile;
   const displayedTab = publicView && profile?.role !== "worker" && tab === "tools" ? "posts" : tab;
-  const posts = state?.posts ?? [];
+  const posts = (state?.posts ?? []).filter((post) => post.workerId === profile?.id);
   const own = !profileId || Boolean(state?.profile?.id && state.profile.id === profileId);
   const relations = state?.relations ?? [];
 
@@ -216,20 +214,6 @@ export function ProfessionalProfileSystem({
           editable={own && !publicView}
           {...(publicView ? { backTo: "/" as const } : {})}
         />
-        {own && !publicView && profile.role === "transporter" ? (
-          <div className="space-y-3">
-            <Link
-              to="/transporter/trips"
-              data-testid="link-transporter-profile-trips"
-              className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
-            >
-              <Truck className="size-4" /> سوق الرحلات وسجل النقل
-            </Link>
-            <div id="transport-tools">
-              <TransporterPrivateTools />
-            </div>
-          </div>
-        ) : null}
         {publicView && !own && profile.role === "transporter" ? (
           <Link
             to="/transporter/request"
@@ -910,7 +894,10 @@ export function ProfessionalProfileSystem({
           </section>
         ) : null}
         {!publicView && displayedTab === "tools" ? (
-          <ToolsPanel profile={profile} state={state} />
+          <section className="space-y-4">
+            {own && profile.role === "transporter" ? <TransporterPrivateTools /> : null}
+            <ToolsPanel profile={profile} state={state} />
+          </section>
         ) : null}
         {displayedTab === "relationships" ? (
           <section className="space-y-3" data-testid="section-profile-relationships">
@@ -1072,18 +1059,6 @@ export function ProfessionalProfileSystem({
         ) : null}
         {own && !publicView ? (
           <section className="space-y-2 border-t border-border pt-4">
-            <div className="rounded-2xl border border-border bg-card p-4">
-              <p className="mb-3 text-xs font-extrabold">لغة التطبيق</p>
-              <LanguageSelector />
-            </div>
-            <Link
-              to="/settings"
-              data-testid="link-profile-settings"
-              className="flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-card px-4 text-xs font-bold"
-            >
-              <Settings className="size-4 text-primary" />
-              الإعدادات
-            </Link>
             {profile.role === "supplier" ? (
               <Link
                 to="/suppliers/$supplierId"

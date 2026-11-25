@@ -368,33 +368,6 @@ export function ToolsPanel({ profile, state }: { profile: QworxProfile; state: Q
               <ArrowLeft className="ms-auto size-4 rtl:rotate-180" />
             </Link>
           ))}
-      {profile.role === "transporter" ? (
-        <div
-          className="rounded-2xl border border-border bg-card p-4"
-          data-testid="section-transporter-details"
-        >
-          <h2 className="flex items-center gap-2 text-sm font-extrabold">
-            <Truck className="size-4 text-primary" />
-            معلومات النقل والرحلات
-          </h2>
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <dt className="text-muted-foreground">نوع المركبة</dt>
-              <dd className="mt-1 font-bold">{details?.vehicleType || "غير محدد"}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">الحمولة</dt>
-              <dd className="mt-1 font-bold">{details?.loadCapacity || "غير محددة"}</dd>
-            </div>
-            <div className="col-span-2">
-              <dt className="text-muted-foreground">المسارات المعتادة</dt>
-              <dd className="mt-1 font-bold">
-                {details?.regularRoutes?.join("، ") || "تواصل لتحديد المسار"}
-              </dd>
-            </div>
-          </dl>
-        </div>
-      ) : null}
       {profile.role === "showroom" ? (
         <div
           className="rounded-2xl border border-border bg-card p-4"

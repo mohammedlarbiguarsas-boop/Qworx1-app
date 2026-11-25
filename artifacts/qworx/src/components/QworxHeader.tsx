@@ -376,14 +376,6 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                   <QrCode className="size-4" /> الرمز الخاص والتوفر
                 </Link>
                 <Link
-                  to="/settings"
-                  onClick={() => setDrawerOpen(false)}
-                  data-testid="link-transporter-drawer-settings"
-                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
-                >
-                  <Settings className="size-4" /> الإعدادات
-                </Link>
-                <Link
                   to="/support"
                   onClick={() => setDrawerOpen(false)}
                   data-testid="link-transporter-drawer-support"
@@ -444,14 +436,6 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
             ) : isWorker ? (
               <section className="mt-6 space-y-1.5">
                 <h2 className="mb-2 text-sm font-extrabold">أدوات الحرفي</h2>
-                <Link
-                  to="/settings"
-                  onClick={() => setDrawerOpen(false)}
-                  data-testid="link-artisan-drawer-settings"
-                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
-                >
-                  <Settings className="size-4" /> الإعدادات
-                </Link>
                 <Link
                   to="/workshop-market"
                   onClick={() => setDrawerOpen(false)}
@@ -525,13 +509,6 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                   <ClipboardList className="size-4" /> الجدول الأسبوعي للعمال
                 </Link>
                 <Link
-                  to="/settings"
-                  onClick={() => setDrawerOpen(false)}
-                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
-                >
-                  <Settings className="size-4" /> الإعدادات
-                </Link>
-                <Link
                   to="/support"
                   onClick={() => setDrawerOpen(false)}
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
@@ -577,6 +554,14 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                 <MessageCircle className="size-4" /> الدعم الفني
               </Link>
             )}
+            <Link
+              to="/settings"
+              onClick={() => setDrawerOpen(false)}
+              data-testid="link-drawer-settings"
+              className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+            >
+              <Settings className="size-4" /> الإعدادات
+            </Link>
           </div>
           <AccountDrawerActions onClose={() => setDrawerOpen(false)} />
         </SheetContent>

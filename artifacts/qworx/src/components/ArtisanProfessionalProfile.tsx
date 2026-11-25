@@ -225,8 +225,10 @@ export function ArtisanProfessionalProfile({
         {tab === "posts" ? (
           <section className="space-y-4" data-testid="section-artisan-profile-posts">
             {canEdit ? <FeedComposer /> : null}
-            {profileState?.posts?.length ? (
-              profileState.posts.map((post) => <ConnectedPostCard key={post.id} post={post} />)
+            {profileState?.posts?.filter((post) => post.workerId === profile.id).length ? (
+              profileState.posts
+                .filter((post) => post.workerId === profile.id)
+                .map((post) => <ConnectedPostCard key={post.id} post={post} />)
             ) : (
               <EmptyProfilePanel icon={UsersRound} text="لا توجد منشورات مهنية بعد." />
             )}
