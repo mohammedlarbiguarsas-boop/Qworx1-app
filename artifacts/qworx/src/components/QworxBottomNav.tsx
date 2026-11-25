@@ -13,10 +13,9 @@ type NavPath =
   | "/profile"
   | "/artisan/profile"
   | "/reels";
-type TransportPath = "/transporter/trips";
 type NavItem = {
-  id: "home" | "marketplace" | "reels" | "notifications" | "profile";
-  to: NavPath | TransportPath | "/notifications";
+  id: "home" | "marketplace" | "ledger" | "reels" | "notifications" | "profile";
+  to: NavPath | "/transporter/trips" | "/notifications";
   icon: LucideIcon;
   label: string;
 };
@@ -43,8 +42,8 @@ export function QworxBottomNav({
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const items: NavItem[] = isTransporter
     ? [
-        { id: "home", to: "/", icon: House, label: "الرئيسية" },
         { id: "marketplace", to: "/transporter/trips", icon: Truck, label: "سوق الرحلات" },
+        { id: "ledger", to: "/transporter/trips", icon: Boxes, label: "دفتر الرحلات" },
         { id: "notifications", to: "/notifications", icon: Bell, label: "الإشعارات" },
         { id: "profile", to: "/profile", icon: UserRound, label: "الملف الشخصي" },
       ]
@@ -73,6 +72,10 @@ export function QworxBottomNav({
                   to: "/suppliers/$supplierId",
                   params: { supplierId: state.profile.id },
                 });
+                return;
+              }
+              if (id === "ledger" && isTransporter) {
+                void navigate({ to: "/transporter/trips", search: { view: "ledger" } });
                 return;
               }
               void navigate({ to });

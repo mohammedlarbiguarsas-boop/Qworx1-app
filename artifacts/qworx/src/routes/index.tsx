@@ -89,10 +89,13 @@ function HomeScreen() {
   const { feedFilter } = useQworxFeedFilter();
 
   useEffect(() => {
-    if (professionReady && !profession) navigate({ to: "/onboarding" });
+    if (!professionReady) return;
+    if (!profession) navigate({ to: "/onboarding" });
+    else if (profession === "transporter") navigate({ to: "/transporter/trips" });
   }, [professionReady, profession, navigate]);
 
   if (!professionReady) return null;
+  if (profession === "transporter") return null;
 
   return profession === "supplier" ? (
     <SupplierHomeFeedScreen />

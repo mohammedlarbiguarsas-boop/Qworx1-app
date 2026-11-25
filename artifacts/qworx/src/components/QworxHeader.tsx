@@ -351,20 +351,12 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
               <section className="mt-6 space-y-1.5" data-testid="section-transporter-drawer">
                 <h2 className="mb-2 text-sm font-extrabold">عمليات النقل</h2>
                 <Link
-                  to="/"
+                  to="/transporter/trips"
                   onClick={() => setDrawerOpen(false)}
                   data-testid="link-transporter-drawer-home"
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
                 >
-                  <BriefcaseBusiness className="size-4" /> العودة للرئيسية
-                </Link>
-                <Link
-                  to="/transporter/trips"
-                  onClick={() => setDrawerOpen(false)}
-                  data-testid="link-transporter-drawer-market"
-                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
-                >
-                  <Truck className="size-4" /> سوق الرحلات
+                  <Truck className="size-4" /> الرئيسية · سوق الرحلات
                 </Link>
                 <Link
                   to="/transporter/trips"

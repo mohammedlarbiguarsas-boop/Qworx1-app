@@ -18,11 +18,11 @@ function TransportTripsPage() {
     <div dir="rtl" className="min-h-[100dvh] bg-background pb-24">
       <main className="mx-auto max-w-2xl space-y-4 px-4 pb-8 pt-4 sm:px-6">
         <header>
-          <p className="text-[10px] font-extrabold uppercase tracking-[.14em] text-primary">
-            Qworx / النقل
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold">سوق الرحلات</h1>
-          <p className="mt-1 text-xs text-muted-foreground">فرص نقل يومية وأسبوعية وسجل عملياتك.</p>
+          {view === "ledger" ? null : (
+            <p className="text-xs text-muted-foreground">
+              رحلاتك النشطة والطلبات اليومية والأسبوعية في شاشة واحدة.
+            </p>
+          )}
         </header>
         {isLoading && !state ? (
           <div className="space-y-3">
@@ -33,7 +33,7 @@ function TransportTripsPage() {
           <TransportTrips {...(view === "ledger" ? { initialTab: "ledger" as const } : {})} />
         )}
       </main>
-      <QworxBottomNav active="marketplace" />
+      <QworxBottomNav active={view === "ledger" ? "ledger" : "marketplace"} />
     </div>
   );
 }
