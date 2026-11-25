@@ -42,6 +42,7 @@ const professionalReelRoles = new Set([
   "supplier",
   "worker",
   "workshopOwner",
+  "sewing",
   "workshop",
   "showroom",
   "transporter",
@@ -52,6 +53,7 @@ const roleLabels: Record<string, string> = {
   supplier: "مورد",
   showroom: "معرض",
   workshopOwner: "صاحب ورشة",
+  sewing: "ورشة خياطة",
   workshop: "ورشة",
   customer: "زبون",
 };

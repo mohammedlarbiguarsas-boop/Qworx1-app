@@ -36,7 +36,7 @@ export function QworxBottomNav({
   const { notifications } = useQworxNotifications();
   const { state } = useQworxState();
   const visible = useScrollVisibility();
-  const isOwner = state?.profile?.role === "workshopOwner";
+  const isOwner = state?.profile?.role === "workshopOwner" || state?.profile?.role === "sewing";
   const isSupplier = state?.profile?.role === "supplier";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const items: NavItem[] = [
