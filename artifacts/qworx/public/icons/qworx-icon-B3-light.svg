@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#F5F0E6"/>
+
+  
+  <line x1="256" y1="0" x2="256" y2="62" stroke="#4A3C31" stroke-width="8"/>
+  <path d="M222 118 L238 64 H274 L290 118 Z" fill="#D79A5B" stroke="#4A3C31" stroke-width="6" stroke-linejoin="round"/>
+  <circle cx="256" cy="124" r="8" fill="#F5F0E6" stroke="#4A3C31" stroke-width="5"/>
+
+  
+  <rect x="58" y="338" width="396" height="58" rx="29" fill="#E9DCC3" stroke="#4A3C31" stroke-width="7"/>
+  <rect x="80" y="351" width="352" height="32" rx="16" fill="none" stroke="#D79A5B" stroke-width="6"/>
+
+  
+  <g transform="translate(256 264) scale(0.9) translate(-256 -262)">
+    <g fill="none" stroke="#4A3C31" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="50" y="150" width="176" height="190" rx="60" stroke-width="28"/>
+      <line x1="138" y1="176" x2="138" y2="314" stroke-width="10"/>
+      <g transform="translate(362 246) scale(1.7) translate(-280 -157)">
+        <path d="M226 98 V170 Q226 184 240 184 H266 Q280 184 280 170 V128 V170 Q280 184 294 184 H320 Q334 184 334 170 V98" stroke-width="16"/>
+        <line x1="244" y1="198" x2="240" y2="216" stroke="#4A3C31" stroke-width="12"/>
+        <line x1="316" y1="198" x2="320" y2="216" stroke="#D79A5B" stroke-width="12"/>
+      </g>
+    </g>
+    <circle cx="122" cy="246" r="9" fill="#D79A5B"/>
+    <circle cx="154" cy="246" r="9" fill="#D79A5B"/>
+    <line x1="196" y1="340" x2="228" y2="372" stroke="#D79A5B" stroke-width="28" stroke-linecap="round"/>
+  </g>
+</svg>

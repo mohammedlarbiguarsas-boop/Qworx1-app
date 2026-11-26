@@ -100,6 +100,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Qworx" },
+      { name: "theme-color", content: "#F5F0E6" },
+      { name: "background-color", content: "#F5F0E6" },
       { name: "description", content: "منصة Qworx لإدارة أعمال الورش والموردين والحرفيين." },
       { name: "author", content: "Qworx" },
       { property: "og:title", content: "Qworx" },
@@ -119,7 +121,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "manifest", href: "/manifest.json" },
+      {
+        rel: "icon",
+        href: "/icons/qworx-icon-B3-light.svg",
+        type: "image/svg+xml",
+      },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
     ],
 
   }),

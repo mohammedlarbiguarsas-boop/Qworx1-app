@@ -144,6 +144,13 @@ function OnboardingScreen() {
   return (
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-16 pt-14">
+        <img
+          src="/qworx-icon-B2-scene.svg"
+          alt=""
+          width={220}
+          height={220}
+          className="mx-auto mb-8 block h-auto w-[220px]"
+        />
         <h1 className="text-[28px] font-extrabold leading-tight tracking-tight text-foreground">
           {t("onboarding.title")}
         </h1>
