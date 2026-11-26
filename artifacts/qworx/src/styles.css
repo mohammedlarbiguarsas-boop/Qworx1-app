@@ -181,4 +181,20 @@
   h1, h2, h3 {
     letter-spacing: -0.03em;
   }
+
+  button:not(:disabled) {
+    transition:
+      transform 120ms ease,
+      opacity 120ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled) {
+    transition: none;
+  }
 }

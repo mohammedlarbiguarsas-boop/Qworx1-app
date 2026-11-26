@@ -699,24 +699,25 @@ export function useQworxNotifications() {
   const { isLoaded, isSignedIn, user } = useUser();
   const { profession } = useProfession();
   const queryClient = useQueryClient();
+  const notificationQueryKey = [
+    ...getGetQworxNotificationsQueryKey(),
+    "recipient",
+    user?.id ?? "anonymous",
+    "role",
+    profession ?? "unknown",
+  ];
   const query = useGetQworxNotifications({
     query: {
       enabled: isLoaded && !!isSignedIn && !!profession,
-      queryKey: [
-        ...getGetQworxNotificationsQueryKey(),
-        "recipient",
-        user?.id ?? "anonymous",
-        "role",
-        profession ?? "unknown",
-      ],
-      refetchInterval: 4_000,
-      refetchOnWindowFocus: true,
+      queryKey: notificationQueryKey,
+      refetchInterval: 15_000,
+      refetchOnMount: true,
+      refetchOnWindowFocus: false,
     },
   });
   const action = useQworxAction({
     mutation: {
-      onSuccess: () =>
-        queryClient.invalidateQueries({ queryKey: getGetQworxNotificationsQueryKey() }),
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationQueryKey, exact: true }),
     },
   });
   const notifications = (query.data?.notifications ?? []).filter(
@@ -744,7 +745,9 @@ export function useQworxState(
       enabled: isLoaded && !!isSignedIn,
       queryKey: [...getGetQworxStateQueryKey(params), user?.id],
       refetchInterval:
-        options?.includeFinance || options?.includeWorkshopCalculator ? 30_000 : 4_000,
+        options?.includeFinance || options?.includeWorkshopCalculator ? 60_000 : 30_000,
+      refetchOnMount: true,
+      refetchOnWindowFocus: false,
     },
   });
   const action = useQworxAction({

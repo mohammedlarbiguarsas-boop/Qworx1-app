@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ChevronRight, ClipboardList, Flame, Store, TriangleAlert } from "lucide-react";
+import { ChevronRight, ClipboardList, Flame, LoaderCircle, Store, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
 import { ArtisanHomeScreen } from "@/components/ArtisanExperience";
@@ -95,7 +95,16 @@ function HomeScreen() {
     else if (profession === "transporter") navigate({ to: "/transporter/trips" });
   }, [professionReady, profession, navigate]);
 
-  if (!professionReady) return null;
+  if (!professionReady) {
+    return (
+      <div dir={dir} className="flex min-h-[70dvh] items-center justify-center bg-background">
+        <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <LoaderCircle className="size-4 animate-spin" />
+          <span>جارٍ تجهيز الصفحة...</span>
+        </div>
+      </div>
+    );
+  }
   if (profession === "transporter") return null;
 
   return profession === "supplier" ? (

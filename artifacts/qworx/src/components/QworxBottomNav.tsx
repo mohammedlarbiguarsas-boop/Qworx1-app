@@ -106,7 +106,7 @@ export function QworxBottomNav({
             data-testid={`link-qworx-nav-${id}`}
             className={`flex min-h-10 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 ${
               active === id ? "text-foreground" : "text-muted-foreground"
-            }`}
+            } transition-transform duration-100 active:scale-[0.96]`}
           >
             <span
               className={`relative flex size-6 items-center justify-center rounded-lg ${active === id ? "bg-foreground text-background" : ""}`}

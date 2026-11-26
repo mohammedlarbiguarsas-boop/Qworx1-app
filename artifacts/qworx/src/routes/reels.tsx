@@ -144,6 +144,15 @@ function ReelsPage() {
     else video.pause();
   }, [activeId, playing, muted]);
 
+  useEffect(() => {
+    return () => {
+      for (const video of videoRefs.current.values()) {
+        video.pause();
+      }
+      videoRefs.current.clear();
+    };
+  }, []);
+
   const toggleLike = async (reel: Reel) => {
     setFeedback("");
     try {

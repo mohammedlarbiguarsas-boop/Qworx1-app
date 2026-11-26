@@ -38,10 +38,24 @@ function MessagesPage() {
   const latestMessageRef = useRef<HTMLDivElement>(null);
 
   const conversationsQuery = useGetQworxConversations({
-    query: { queryKey: [...getGetQworxConversationsQueryKey(), user?.id], enabled: isLoaded && !!isSignedIn, refetchInterval: 4_000, refetchOnWindowFocus: true },
+    query: {
+      queryKey: [...getGetQworxConversationsQueryKey(), user?.id],
+      enabled: isLoaded && !!isSignedIn,
+      staleTime: 10_000,
+      refetchInterval: 10_000,
+      refetchOnMount: true,
+      refetchOnWindowFocus: false,
+    },
   });
   const messagesQuery = useGetQworxConversationMessages(conversationId ?? "", {
-    query: { queryKey: [...getGetQworxConversationMessagesQueryKey(conversationId ?? ""), user?.id], enabled: isLoaded && !!isSignedIn && !!conversationId, refetchInterval: 2_000, refetchOnWindowFocus: true },
+    query: {
+      queryKey: [...getGetQworxConversationMessagesQueryKey(conversationId ?? ""), user?.id],
+      enabled: isLoaded && !!isSignedIn && !!conversationId,
+      staleTime: 0,
+      refetchInterval: 2_000,
+      refetchOnMount: "always",
+      refetchOnWindowFocus: false,
+    },
   });
   const createConversation = useCreateQworxConversation({
     mutation: {

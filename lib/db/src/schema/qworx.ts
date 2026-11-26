@@ -13,25 +13,29 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
-export const qworxProfiles = pgTable("qworx_profiles", {
-  id: text("id").primaryKey(),
-  role: text("role").notNull(),
-  name: text("name").notNull(),
-  bio: text("bio").notNull().default(""),
-  city: text("city").notNull().default(""),
-  phone: text("phone").notNull().default(""),
-  avatarUrl: text("avatar_url").notNull().default(""),
-  coverUrl: text("cover_url").notNull().default(""),
-  specialties: jsonb("specialties").$type<string[]>().notNull().default([]),
-  socialLinks: jsonb("social_links").$type<Record<string, string>>().notNull().default({}),
-  storeName: text("store_name").notNull().default(""),
-  supplierCategory: text("supplier_category").notNull().default("general"),
-  supplierPaymentTerms: jsonb("supplier_payment_terms").$type<string[]>().notNull().default([]),
-  supplierDeliveryAvailable: boolean("supplier_delivery_available").notNull().default(false),
-  supplierDeliveryDetails: text("supplier_delivery_details").notNull().default(""),
-  profileDetails: jsonb("profile_details").$type<Record<string, unknown>>().notNull().default({}),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const qworxProfiles = pgTable(
+  "qworx_profiles",
+  {
+    id: text("id").primaryKey(),
+    role: text("role").notNull(),
+    name: text("name").notNull(),
+    bio: text("bio").notNull().default(""),
+    city: text("city").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    avatarUrl: text("avatar_url").notNull().default(""),
+    coverUrl: text("cover_url").notNull().default(""),
+    specialties: jsonb("specialties").$type<string[]>().notNull().default([]),
+    socialLinks: jsonb("social_links").$type<Record<string, string>>().notNull().default({}),
+    storeName: text("store_name").notNull().default(""),
+    supplierCategory: text("supplier_category").notNull().default("general"),
+    supplierPaymentTerms: jsonb("supplier_payment_terms").$type<string[]>().notNull().default([]),
+    supplierDeliveryAvailable: boolean("supplier_delivery_available").notNull().default(false),
+    supplierDeliveryDetails: text("supplier_delivery_details").notNull().default(""),
+    profileDetails: jsonb("profile_details").$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("qworx_profiles_role_updated_idx").on(table.role, table.updatedAt)],
+);
 
 export const qworxWorkshops = pgTable(
   "qworx_workshops",
@@ -94,22 +98,28 @@ export const qworxApplications = pgTable("qworx_applications", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex("qworx_applications_worker_opportunity_unique").on(table.workerId, table.opportunityId)]);
 
-export const qworxPosts = pgTable("qworx_posts", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  workerId: text("worker_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
-  authorName: text("author_name").notNull().default(""),
-  authorRole: text("author_role").notNull().default("worker"),
-  authorSpecialties: jsonb("author_specialties").$type<string[]>().notNull().default([]),
-  authorAvatarUrl: text("author_avatar_url").notNull().default(""),
-  authorPhone: text("author_phone").notNull().default(""),
-  authorCity: text("author_city").notNull().default(""),
-  caption: text("caption").notNull().default(""),
-  mediaUrl: text("media_url"),
-  mediaType: text("media_type").notNull().default("photo"),
-  shareCount: integer("share_count").notNull().default(0),
-  isSponsored: boolean("is_sponsored").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const qworxPosts = pgTable(
+  "qworx_posts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workerId: text("worker_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    authorName: text("author_name").notNull().default(""),
+    authorRole: text("author_role").notNull().default("worker"),
+    authorSpecialties: jsonb("author_specialties").$type<string[]>().notNull().default([]),
+    authorAvatarUrl: text("author_avatar_url").notNull().default(""),
+    authorPhone: text("author_phone").notNull().default(""),
+    authorCity: text("author_city").notNull().default(""),
+    caption: text("caption").notNull().default(""),
+    mediaUrl: text("media_url"),
+    mediaType: text("media_type").notNull().default("photo"),
+    shareCount: integer("share_count").notNull().default(0),
+    isSponsored: boolean("is_sponsored").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("qworx_posts_worker_role_created_idx").on(table.workerId, table.authorRole, table.createdAt),
+  ],
+);
 
 export const qworxPostComments = pgTable("qworx_post_comments", {
   id: uuid("id").defaultRandom().primaryKey(),
