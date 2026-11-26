@@ -31,6 +31,26 @@ const nativeApiUrl = (
   import.meta.env["VITE_NATIVE_API_URL"] || "https://qworx-restore.replit.app"
 ).replace(/\/+$/, "");
 const isNativeApp = Capacitor.isNativePlatform();
+const devCleanStartKey = "qworx.clean-slate.dev.v1";
+const devSignOutPendingKey = "qworx.clean-slate.signout-pending.dev.v1";
+
+if (import.meta.env.DEV && typeof window !== "undefined") {
+  try {
+    const storage = window.localStorage;
+    if (storage.getItem(devCleanStartKey) !== "done") {
+      const appKeys: string[] = [];
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index);
+        if (key?.startsWith("qworx.") && key !== "qworx.locale") appKeys.push(key);
+      }
+      appKeys.forEach((key) => storage.removeItem(key));
+      storage.setItem(devCleanStartKey, "done");
+      storage.setItem(devSignOutPendingKey, "yes");
+    }
+  } catch (error) {
+    console.error("Could not reset local Qworx development state.", error);
+  }
+}
 
 setBaseUrl(isNativeApp ? nativeApiUrl : null);
 
@@ -181,6 +201,7 @@ function RootComponent() {
         <NativeApiAuthentication />
         <I18nProvider>
           <ProfessionProvider>
+            <DevelopmentCleanSlateReset />
             <ClerkQueryClientCacheInvalidator />
             <CloudRoleSync />
             <QworxHeaderProvider>
@@ -199,6 +220,34 @@ function RootComponent() {
       </QueryClientProvider>
     </ClerkProvider>
   );
+}
+
+function DevelopmentCleanSlateReset() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { signOut } = useClerk();
+  const { clearProfession } = useProfession();
+  const attempted = useRef(false);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !isLoaded || typeof window === "undefined") return;
+    const storage = window.localStorage;
+    if (storage.getItem(devSignOutPendingKey) !== "yes" || attempted.current) return;
+
+    attempted.current = true;
+    clearProfession();
+    if (!isSignedIn) {
+      storage.removeItem(devSignOutPendingKey);
+      return;
+    }
+
+    void signOut({ redirectUrl: "/onboarding" })
+      .then(() => storage.removeItem(devSignOutPendingKey))
+      .catch((error: unknown) => {
+        console.error("Could not end the current local development session.", error);
+      });
+  }, [clearProfession, isLoaded, isSignedIn, signOut]);
+
+  return null;
 }
 
 function NativeApiAuthentication() {

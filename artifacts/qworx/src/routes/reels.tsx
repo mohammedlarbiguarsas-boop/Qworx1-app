@@ -19,14 +19,12 @@ import {
   VolumeX,
 } from "lucide-react";
 
-import workSampleVideo from "@/assets/work-sample-loop.mp4";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { QworxCommentsSheet } from "@/components/QworxCommentsSheet";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useOpenQworxDrawer } from "@/components/QworxHeader";
 import type { SharedPost } from "@/components/QworxPostCard";
 import { useI18n } from "@/lib/i18n";
-import { feedPosts } from "@/lib/feed";
 import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/reels")({
@@ -37,7 +35,7 @@ export const Route = createFileRoute("/reels")({
   component: ReelsPage,
 });
 
-type Reel = SharedPost & { isDemo: boolean; savedCount?: number };
+type Reel = SharedPost;
 const professionalReelRoles = new Set([
   "supplier",
   "worker",
@@ -73,7 +71,7 @@ function ReelAvatar({ reel }: { reel: Reel }) {
 }
 
 function ReelsPage() {
-  const { dir, t } = useI18n();
+  const { dir } = useI18n();
   const { postId } = Route.useSearch();
   const openDrawer = useOpenQworxDrawer();
   const { state, action, isLoading, isError, refetch } = useQworxState();
@@ -88,69 +86,22 @@ function ReelsPage() {
   const [followPendingId, setFollowPendingId] = useState<string | null>(null);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [expandedCaptions, setExpandedCaptions] = useState<Record<string, boolean>>({});
-  const [demoLiked, setDemoLiked] = useState<Record<string, boolean>>({});
-  const [demoShares, setDemoShares] = useState<Record<string, number>>({});
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState("");
   const [shareError, setShareError] = useState("");
 
-  const reels: Reel[] = [
-    ...(state?.feedPosts ?? [])
-      .filter(
-        (post) =>
-          post.mediaType === "video" &&
-          !!post.mediaUrl &&
-          professionalReelRoles.has(post.authorRole),
-      )
-      .map((post) => ({ ...post, isDemo: false })),
-    ...feedPosts
-      .filter((post) => post.media === "video" && professionalReelRoles.has(post.role))
-      .map((post) => ({
-        id: post.id,
-        workerId: post.profileId,
-        authorName: post.author,
-        authorAvatarUrl: post.avatar,
-        authorRole: post.role,
-        authorCity: post.location,
-        authorPhone: post.phone,
-        authorSpecialties: [],
-        caption: post.captionText ?? t(post.captionKey),
-        mediaUrl: workSampleVideo,
-        mediaType: "video",
-        shareCount: 0,
-        isSponsored: post.promo === "sponsored",
-        createdAt: "",
-        likeCount: 0,
-        likedByMe: false,
-        comments: post.comments.map((comment) => ({
-          id: comment.id,
-          postId: post.id,
-          userId: comment.author,
-          authorName: comment.author,
-          authorAvatarUrl: "",
-          body: t(comment.bodyKey),
-          mediaUrl: null,
-          mediaType: null,
-          parentCommentId: null,
-          likeCount: 0,
-          likedByMe: false,
-          createdAt: "",
-        })),
-        isDemo: true,
-        savedCount: post.saves,
-      })),
-  ];
+  const reels: Reel[] = (state?.feedPosts ?? []).filter(
+    (post) =>
+      post.mediaType === "video" &&
+      !!post.mediaUrl &&
+      professionalReelRoles.has(post.authorRole),
+  );
   const visibleReels = reels.filter((reel) => !hidden[reel.id]);
   const visibleReelIds = visibleReels.map((reel) => reel.id).join("|");
   const selectedPostVisible = visibleReels.some((reel) => reel.id === postId);
   const commentsPost = commentsFor;
   const followingIds = new Set((state?.followingProfiles ?? []).map((profile) => profile.id));
-  const profileIdForReel = (reel: Reel) =>
-    reel.isDemo
-      ? state?.profileDirectory?.find(
-          (profile) => profile.id === reel.workerId || profile.name === reel.authorName,
-        )?.id
-      : reel.workerId;
+  const profileIdForReel = (reel: Reel) => reel.workerId;
   const isFollowingReel = (reel: Reel) => {
     const profileId = profileIdForReel(reel);
     return profileId ? (followOverrides[profileId] ?? followingIds.has(profileId)) : false;
@@ -195,10 +146,6 @@ function ReelsPage() {
 
   const toggleLike = async (reel: Reel) => {
     setFeedback("");
-    if (reel.isDemo) {
-      setDemoLiked((current) => ({ ...current, [reel.id]: !(current[reel.id] ?? false) }));
-      return;
-    }
     try {
       await action.mutateAsync({
         data: { action: "togglePostLike", data: { postId: reel.id } },
@@ -251,16 +198,9 @@ function ReelsPage() {
       } else {
         throw new Error("Sharing unavailable");
       }
-      if (reel.isDemo) {
-        setDemoShares((current) => ({
-          ...current,
-          [reel.id]: (current[reel.id] ?? 0) + 1,
-        }));
-      } else {
-        await action.mutateAsync({
-          data: { action: "recordPostShare", data: { postId: reel.id } },
-        });
-      }
+      await action.mutateAsync({
+        data: { action: "recordPostShare", data: { postId: reel.id } },
+      });
     } catch (cause) {
       if ((cause as { name?: string })?.name !== "AbortError") {
         setShareError("تعذرت مشاركة الفيديو. حاول مرة أخرى.");
@@ -284,11 +224,9 @@ function ReelsPage() {
   };
 
   const commentCount = (reel: Reel) => reel.comments.length;
-  const shareCount = (reel: Reel) => reel.shareCount + (demoShares[reel.id] ?? 0);
-  const likeCount = (reel: Reel) =>
-    reel.likeCount + (reel.isDemo && (demoLiked[reel.id] ?? false) ? 1 : 0);
-  const isLiked = (reel: Reel) =>
-    reel.isDemo ? (demoLiked[reel.id] ?? false) : reel.likedByMe;
+  const shareCount = (reel: Reel) => reel.shareCount;
+  const likeCount = (reel: Reel) => reel.likeCount;
+  const isLiked = (reel: Reel) => reel.likedByMe;
 
   return (
       <div dir={dir} className="fixed inset-0 z-10 overflow-hidden bg-[#171512] text-white">
@@ -310,7 +248,7 @@ function ReelsPage() {
                 if (node) videoRefs.current.set(reel.id, node);
                 else videoRefs.current.delete(reel.id);
               }}
-              src={reel.isDemo ? (reel.mediaUrl ?? undefined) : profileImageUrl(reel.mediaUrl ?? "")}
+              src={profileImageUrl(reel.mediaUrl ?? "")}
               playsInline
               muted
               loop
@@ -421,7 +359,7 @@ function ReelsPage() {
               <ActionButton
                 icon={Bookmark}
                 label="حفظ"
-                count={(reel.savedCount ?? 0) + (saved[reel.id] ? 1 : 0)}
+                count={saved[reel.id] ? 1 : 0}
                 active={saved[reel.id] ?? false}
                 testId={`button-reel-save-${reel.id}`}
                 onClick={() =>
@@ -572,7 +510,6 @@ function ReelsPage() {
         <QworxCommentsSheet
           post={commentsPost}
           open
-          readOnly={commentsPost.isDemo}
           onOpenChange={(open) => {
             if (!open) setCommentsFor(null);
           }}

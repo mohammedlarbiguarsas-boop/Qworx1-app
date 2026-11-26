@@ -30,7 +30,6 @@ import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { ArtisanWorkPortfolio } from "@/components/ArtisanWorkPortfolio";
 import { ProfileEditor, profileImageUrl } from "@/components/ProfileEditor";
 import {
-  artisanAvatar,
   artisanConnections,
   defaultArtisanProfile,
   opportunities,
@@ -208,7 +207,13 @@ function ArtisanProfileCard({ profile, compact = false, avatarUrl, phone }: { pr
   return (
     <Surface className={compact ? "p-4" : "overflow-hidden"}>
       <div className={`flex items-center gap-3 ${compact ? "" : "bg-foreground px-5 py-5 text-background"}`}>
-        <img src={profileImageUrl(avatarUrl) || artisanAvatar} alt={profile.name} className="size-14 rounded-2xl object-cover" />
+        {avatarUrl ? (
+          <img src={profileImageUrl(avatarUrl)} alt={profile.name} className="size-14 rounded-2xl object-cover" />
+        ) : (
+          <div aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-background/15 text-xl font-extrabold">
+            {profile.name.trim().slice(0, 1) || "؟"}
+          </div>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p className="truncate text-[17px] font-extrabold">{profile.name}</p>
@@ -262,7 +267,7 @@ export function ArtisanProfileScreen() {
   const visibleProfile = {
     ...(specialties.length ? { ...profile, specialties } : profile),
     city: profile.city === defaultArtisanProfile.city ? t("artisan.profile.location") : profile.city,
-    description: profile.description === defaultArtisanProfile.description ? t("artisan.profile.bio") : profile.description,
+    description: profile.description,
   };
   const skillKeys = ["artisan.profile.skillOne", "artisan.profile.skillTwo", "artisan.profile.skillThree"] as TranslationKey[];
 

@@ -2,7 +2,7 @@ import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { ArrowRight, Star } from "lucide-react";
 import { useState } from "react";
 
-import { artisanAvatar, portfolioItems } from "@/lib/artisan";
+import { portfolioItems } from "@/lib/artisan";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
@@ -48,7 +48,13 @@ function WorkerPublicProfile() {
         <div className="h-36 bg-gradient-to-br from-stone-300 to-stone-100">{profile.coverUrl ? <img src={profileImageUrl(profile.coverUrl)} alt="" className="size-full object-cover" /> : null}</div>
         <Link to="/management/workers" className="absolute start-4 top-4 flex size-9 items-center justify-center rounded-full bg-card/90"><ArrowRight className="size-4 rtl:rotate-180" /></Link>
         <div className="px-5">
-          <img src={profileImageUrl(profile.avatarUrl) || artisanAvatar} alt="" className="-mt-12 size-24 rounded-full border-4 border-background object-cover" />
+          {profile.avatarUrl ? (
+            <img src={profileImageUrl(profile.avatarUrl)} alt="" className="-mt-12 size-24 rounded-full border-4 border-background object-cover" />
+          ) : (
+            <div aria-hidden="true" className="-mt-12 flex size-24 items-center justify-center rounded-full border-4 border-background bg-surface text-2xl font-extrabold text-foreground">
+              {profile.name.trim().slice(0, 1) || "؟"}
+            </div>
+          )}
           <h1 className="mt-2 text-2xl font-extrabold text-foreground">{profile.name}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{profile.city || "حرفي أثاث"}</p>
           {profile.bio ? <p className="mt-2 text-sm leading-relaxed text-secondary-foreground">{profile.bio}</p> : null}

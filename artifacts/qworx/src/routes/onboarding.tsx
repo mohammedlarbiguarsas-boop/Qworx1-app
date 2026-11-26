@@ -96,6 +96,10 @@ function OnboardingScreen() {
   };
   const selectProfession = async (profession: Profession) => {
     if (profession === "supplier") {
+      if (!user?.id) {
+        setError("تعذر تحديد حساب المورد. أعد تسجيل الدخول ثم حاول مجدداً.");
+        return;
+      }
       setSaving(true);
       setError("");
       const name =
@@ -107,7 +111,7 @@ function OnboardingScreen() {
         await saveProfile.mutateAsync({
           data: { action: "saveProfile", data: { role: "supplier", name } },
         });
-        navigate({ to: "/suppliers/$supplierId", params: { supplierId: user?.id ?? "messaoud" } });
+        navigate({ to: "/suppliers/$supplierId", params: { supplierId: user.id } });
       } catch {
         setError("تعذر حفظ حساب المورد.");
       } finally {

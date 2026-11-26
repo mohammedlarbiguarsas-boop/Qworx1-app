@@ -15,12 +15,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   defaultArtisanProfile,
-  portfolioItems,
   readArtisanProfile,
   specialtyOptions,
   type ArtisanSpecialty,
 } from "@/lib/artisan";
-import workSampleVideo from "@/assets/work-sample-loop.mp4";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 
 type WorkMediaType = "image" | "video";
@@ -53,23 +51,6 @@ type WorkMediaDraft = {
 const STORAGE_KEY = "qworx.artisan.work.v1";
 const MAX_FILE_BYTES = 1_400_000;
 const MAX_LOCAL_MEDIA_CHARS = 2_100_000;
-const specialtyByWorkId: Record<string, ArtisanSpecialty> = {
-  evada: "upholstery",
-  "boucle-chair": "upholstery",
-  legs: "woodworking",
-};
-
-function getSeedWorkPosts(): ArtisanWorkPost[] {
-  return portfolioItems.map((item) => ({
-    id: item.id,
-    mediaType: item.media === "video" ? "video" : "image",
-    mediaSrc: item.media === "video" ? workSampleVideo : item.image,
-    posterSrc: item.image,
-    titleKey: item.titleKey,
-    descriptionKey: item.descriptionKey,
-    specialty: specialtyByWorkId[item.id] ?? "upholstery",
-  }));
-}
 
 function isWorkPost(value: unknown): value is ArtisanWorkPost {
   if (!value || typeof value !== "object") return false;
@@ -173,7 +154,7 @@ function WorkMedia({
 
 export function ArtisanWorkPortfolio() {
   const { t } = useI18n();
-  const [posts, setPosts] = useState<ArtisanWorkPost[]>(getSeedWorkPosts);
+  const [posts, setPosts] = useState<ArtisanWorkPost[]>(() => readStoredWorkPosts() ?? []);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [mediaDraft, setMediaDraft] = useState<WorkMediaDraft | null>(null);

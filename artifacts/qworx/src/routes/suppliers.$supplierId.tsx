@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import {
-  BadgeCheck,
   Bookmark,
   ChevronLeft,
   MapPin,
@@ -14,20 +13,13 @@ import {
 
 import { ProfileEditor, ProfileImageQuickEdit, profileImageUrl } from "@/components/ProfileEditor";
 import { ConnectedPostCard } from "@/components/QworxPostCard";
-import { PostCard } from "@/components/ProfessionalFeed";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { useQworxState } from "@/lib/qworx";
 import { useSupplierFavorites } from "@/lib/supplier-local";
-import {
-  businessPosts,
-  getBusiness,
-  type Availability,
-  type BusinessProfile,
-  type Material,
-} from "@/lib/suppliers";
+import { type Availability, type Material } from "@/lib/suppliers";
 
 export const Route = createFileRoute("/suppliers/$supplierId")({
   head: () => ({
@@ -72,26 +64,19 @@ function SupplierProfile() {
   const account = publicState?.profile?.id === supplierId ? publicState.profile : undefined;
   const directory = publicState?.supplierDirectory?.find((item) => item.id === supplierId);
   const registered = account?.role === "supplier" || Boolean(directory);
-  const demo: BusinessProfile | undefined =
-    !registered && supplierId === "messaoud" ? getBusiness("messaoud") : undefined;
   const name =
     account?.storeName?.trim() ||
     directory?.storeName?.trim() ||
     account?.name ||
     directory?.name ||
-    demo?.name ||
     "";
-  const city = account?.city || directory?.city || demo?.city || "";
-  const phone = account?.phone || directory?.phone || demo?.phone || "";
+  const city = account?.city || directory?.city || "";
+  const phone = account?.phone || directory?.phone || "";
   const bio = account?.bio || directory?.bio || "";
   const category = account?.supplierCategory || directory?.supplierCategory || "";
-  const categoryLabel =
-    categoryLabels[category] ?? (demo ? t(demo.categoryKey) : "مورد مواد تنجيد");
-  const avatar = profileImageUrl(account?.avatarUrl || directory?.avatarUrl) || demo?.logo || "";
-  const cover =
-    profileImageUrl(account?.coverUrl || directory?.coverUrl) ||
-    demo?.materials[0]?.image ||
-    avatar;
+  const categoryLabel = categoryLabels[category] ?? "مورد مواد تنجيد";
+  const avatar = profileImageUrl(account?.avatarUrl || directory?.avatarUrl) || "";
+  const cover = profileImageUrl(account?.coverUrl || directory?.coverUrl) || avatar;
   const ownProfile =
     viewerState?.profile?.role === "supplier" && viewerState.profile.id === supplierId;
   const visibleTab = !ownProfile && activeTab === "tools" ? "store" : activeTab;
@@ -117,7 +102,7 @@ function SupplierProfile() {
       details: product.details,
       quantity: Number(product.quantity),
     }));
-  const products = apiProducts.length ? apiProducts : (demo?.materials ?? []);
+  const products = apiProducts;
   const offers = (publicState?.supplierOffers ?? []).filter(
     (offer) => offer.supplierId === supplierId,
   );
@@ -169,7 +154,7 @@ function SupplierProfile() {
     );
   }
 
-  if (isError && !registered && !demo) {
+  if (isError && !registered) {
     return (
       <div dir={dir} className="flex min-h-[70dvh] items-center justify-center bg-background px-6">
         <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 text-center">
@@ -188,7 +173,7 @@ function SupplierProfile() {
     );
   }
 
-  if (!registered && !demo) {
+  if (!registered) {
     return (
       <div dir={dir} className="flex min-h-[70dvh] items-center justify-center bg-background px-6">
         <div className="rounded-3xl border border-border bg-card p-6 text-center">
@@ -209,7 +194,7 @@ function SupplierProfile() {
   const paymentTerms =
     account?.supplierPaymentTerms ??
     directory?.supplierPaymentTerms ??
-    (demo ? ["cash", "credit"] : []);
+    [];
   const deliveryAvailable =
     account?.supplierDeliveryAvailable ?? directory?.supplierDeliveryAvailable ?? false;
   const deliveryDetails =
@@ -299,7 +284,6 @@ function SupplierProfile() {
                 >
                   {name}
                 </h1>
-                {demo?.verified ? <BadgeCheck className="size-5 shrink-0 text-primary" /> : null}
               </div>
             </div>
 
@@ -684,8 +668,6 @@ function SupplierProfile() {
           <section className="mt-4 space-y-3" data-testid="section-supplier-shared-posts">
             {sharedPosts.length ? (
               sharedPosts.map((post) => <ConnectedPostCard key={post.id} post={post} />)
-            ) : demo && businessPosts(demo.id).length ? (
-              businessPosts(demo.id).map((post) => <PostCard key={post.id} post={post} />)
             ) : (
               <div
                 className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center"
