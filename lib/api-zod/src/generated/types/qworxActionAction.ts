@@ -86,4 +86,8 @@ export const QworxActionAction = {
   acceptTransportTrip: 'acceptTransportTrip',
   updateTransportTrip: 'updateTransportTrip',
   cancelTransportTrip: 'cancelTransportTrip',
+  saveShowroomInventoryItem: 'saveShowroomInventoryItem',
+  createShowroomOrder: 'createShowroomOrder',
+  receiveShowroomOrder: 'receiveShowroomOrder',
+  settleShowroomDebt: 'settleShowroomDebt',
 } as const;

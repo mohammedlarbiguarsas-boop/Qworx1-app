@@ -49,6 +49,11 @@ import {
   qworxTransporterCodes,
   qworxTransportTrips,
   qworxTransportTripEvents,
+  qworxShowroomInventory,
+  qworxShowroomInventoryMovements,
+  qworxShowroomOrders,
+  qworxShowroomMoneyMovements,
+  qworxShowroomDebts,
 } from "@workspace/db";
 import {
   GetWorkshopOrderTrackingParams,
@@ -919,10 +924,24 @@ router.get("/qworx/notifications", async (req, res): Promise<void> => {
   }
   const recipientRole = profile.role;
   if (recipientRole === "workshopOwner") await queueDebtDueNotifications(userId);
+  const showroomNotificationKinds = [
+    "showroom_purchase_order",
+    "showroom_sale_order",
+    "showroom_purchase_status",
+    "new_message",
+    "transport_accepted",
+    "transport_ready",
+    "transport_pickedUp",
+    "transport_delivered",
+    "transport_cancelled",
+  ];
   const notifications = await db.select().from(qworxNotifications)
     .where(and(
       eq(qworxNotifications.recipientUserId, userId),
       eq(qworxNotifications.recipientRole, recipientRole),
+      ...(recipientRole === "showroom"
+        ? [inArray(qworxNotifications.kind, showroomNotificationKinds)]
+        : []),
     ))
     .orderBy(desc(qworxNotifications.createdAt)).limit(30);
   res.json(GetQworxNotificationsResponse.parse({ notifications }));
@@ -1464,7 +1483,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     const postIds = rawPosts.map((post) => post.id);
     const comments = await commentsForPosts(postIds, userId);
     const posts = rawPosts.map((post) => ({ ...post, comments: comments.filter((comment) => comment.postId === post.id) }));
-    const reviews = profile.role === "worker"
+    const reviews = ["worker", "showroom"].includes(profile.role)
       ? await db.select({
           id: qworxReviews.id,
           rating: qworxReviews.rating,
@@ -1483,6 +1502,22 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
       ? await db.select().from(qworxSupplierOffers)
           .where(eq(qworxSupplierOffers.supplierId, requestedProfile))
           .orderBy(desc(qworxSupplierOffers.createdAt))
+      : [];
+    const showroomInventory = profile.role === "showroom"
+      ? await db.select({
+          id: qworxShowroomInventory.id,
+          showroomId: qworxShowroomInventory.showroomId,
+          name: qworxShowroomInventory.name,
+          model: qworxShowroomInventory.model,
+          suitableFabric: qworxShowroomInventory.suitableFabric,
+          availableColors: qworxShowroomInventory.availableColors,
+          quantity: qworxShowroomInventory.quantity,
+          unit: qworxShowroomInventory.unit,
+          salePrice: qworxShowroomInventory.salePrice,
+          mediaUrl: qworxShowroomInventory.mediaUrl,
+        }).from(qworxShowroomInventory)
+          .where(eq(qworxShowroomInventory.showroomId, requestedProfile))
+          .orderBy(desc(qworxShowroomInventory.updatedAt))
       : [];
     const memberships = profile.role === "worker"
       ? await db.select({
@@ -1591,6 +1626,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
       linkedSuppliers,
       supplierProducts,
       supplierOffers,
+      showroomInventory,
       sewingModels,
       sewingPartners,
     }));
@@ -2070,6 +2106,42 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
         .orderBy(desc(qworxSewingWeeklyEntries.workDate), desc(qworxSewingWeeklyEntries.createdAt))
         .limit(100)
     : [];
+  const showroomInventory = profile?.role === "showroom"
+    ? await db.select().from(qworxShowroomInventory)
+        .where(eq(qworxShowroomInventory.showroomId, userId))
+        .orderBy(desc(qworxShowroomInventory.updatedAt))
+    : [];
+  const showroomOrders = profile?.role === "showroom"
+    ? await db.select().from(qworxShowroomOrders)
+        .where(eq(qworxShowroomOrders.showroomId, userId))
+        .orderBy(desc(qworxShowroomOrders.createdAt))
+    : [];
+  const showroomInventoryMovements = profile?.role === "showroom"
+    ? await db.select({
+        id: qworxShowroomInventoryMovements.id,
+        inventoryItemId: qworxShowroomInventoryMovements.inventoryItemId,
+        orderId: qworxShowroomInventoryMovements.orderId,
+        kind: qworxShowroomInventoryMovements.kind,
+        quantity: qworxShowroomInventoryMovements.quantity,
+        note: qworxShowroomInventoryMovements.note,
+        createdAt: qworxShowroomInventoryMovements.createdAt,
+      }).from(qworxShowroomInventoryMovements)
+        .where(eq(qworxShowroomInventoryMovements.showroomId, userId))
+        .orderBy(desc(qworxShowroomInventoryMovements.createdAt))
+        .limit(100)
+    : [];
+  const showroomMoneyMovements = profile?.role === "showroom"
+    ? await db.select().from(qworxShowroomMoneyMovements)
+        .where(eq(qworxShowroomMoneyMovements.showroomId, userId))
+        .orderBy(desc(qworxShowroomMoneyMovements.createdAt))
+        .limit(100)
+    : [];
+  const showroomDebts = profile?.role === "showroom"
+    ? await db.select().from(qworxShowroomDebts)
+        .where(eq(qworxShowroomDebts.showroomId, userId))
+        .orderBy(desc(qworxShowroomDebts.createdAt))
+        .limit(100)
+    : [];
   const rawTransportTripRows = profile?.role === "transporter"
     ? await db.select().from(qworxTransportTrips).where(or(
         eq(qworxTransportTrips.transporterId, userId),
@@ -2178,6 +2250,11 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     payroll,
     workerDirectory,
     inventory,
+    showroomInventory,
+    showroomOrders,
+    showroomInventoryMovements,
+    showroomMoneyMovements,
+    showroomDebts,
     inventoryMovements,
     purchaseOrders,
     supplierOrders,
@@ -2342,6 +2419,701 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         .where(eq(qworxSupplierOffers.supplierId, userId));
     }
     result = { profile: saved };
+  } else if (action === "saveShowroomInventoryItem") {
+    const [profile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const itemId = text(data.itemId, 36);
+    const name = text(data.name, 120);
+    const model = text(data.model, 120);
+    const suitableFabric = text(data.suitableFabric, 120);
+    const quantity = Number(data.quantity);
+    const costPrice = Number(data.costPrice ?? 0);
+    const salePrice = Number(data.salePrice ?? 0);
+    const colors = Array.isArray(data.availableColors)
+      ? [...new Set(data.availableColors
+          .filter((color): color is string => typeof color === "string")
+          .map((color) => text(color, 40))
+          .filter(Boolean))]
+      : [];
+    const unit = text(data.unit, 30) || "قطعة";
+    const mediaUrl = data.mediaUrl === null ? null : text(data.mediaUrl, 500) || null;
+    if (profile?.role !== "showroom") {
+      res.status(403).json({ error: "Showroom profile required" });
+      return;
+    }
+    if (!name || !Number.isFinite(quantity) || quantity < 0 || quantity > 1_000_000 ||
+      !Number.isFinite(costPrice) || costPrice < 0 ||
+      !Number.isFinite(salePrice) || salePrice < 0 ||
+      colors.length > 30 || (itemId && !isUuid(itemId))) {
+      res.status(400).json({ error: "Valid showroom item details are required" });
+      return;
+    }
+    const saved = await db.transaction(async (tx) => {
+      const existing = itemId
+        ? await tx.select().from(qworxShowroomInventory).where(and(
+            eq(qworxShowroomInventory.id, itemId),
+            eq(qworxShowroomInventory.showroomId, userId),
+          )).for("update")
+        : [];
+      if (itemId && !existing[0]) return null;
+      const oldQuantity = Number(existing[0]?.quantity ?? 0);
+      const [item] = existing[0]
+        ? await tx.update(qworxShowroomInventory).set({
+            name,
+            model,
+            suitableFabric,
+            availableColors: colors,
+            quantity: quantity.toFixed(2),
+            unit,
+            costPrice: costPrice.toFixed(2),
+            salePrice: salePrice.toFixed(2),
+            mediaUrl,
+            updatedAt: new Date(),
+          }).where(and(
+            eq(qworxShowroomInventory.id, itemId),
+            eq(qworxShowroomInventory.showroomId, userId),
+          )).returning()
+        : await tx.insert(qworxShowroomInventory).values({
+            showroomId: userId,
+            name,
+            model,
+            suitableFabric,
+            availableColors: colors,
+            quantity: quantity.toFixed(2),
+            unit,
+            costPrice: costPrice.toFixed(2),
+            salePrice: salePrice.toFixed(2),
+            mediaUrl,
+          }).returning();
+      const difference = quantity - oldQuantity;
+      if (!existing[0] || difference !== 0) {
+        await tx.insert(qworxShowroomInventoryMovements).values({
+          showroomId: userId,
+          inventoryItemId: item.id,
+          kind: existing[0]
+            ? difference < 0 ? "manual_decrease" : "manual_increase"
+            : "initial_stock",
+          quantity: Math.abs(difference || quantity).toFixed(2),
+          note: existing[0] ? "تعديل يدوي لرصيد المعروض." : "إضافة صنف إلى مخزون المعرض.",
+        });
+      }
+      return item;
+    });
+    if (!saved) {
+      res.status(404).json({ error: "Showroom item not found" });
+      return;
+    }
+    result = { item: saved };
+  } else if (action === "createShowroomOrder") {
+    const [profile] = await db.select({ role: qworxProfiles.role, name: qworxProfiles.name })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (profile?.role !== "showroom") {
+      res.status(403).json({ error: "Showroom profile required" });
+      return;
+    }
+    const type = text(data.type, 20);
+    const inventoryItemId = text(data.inventoryItemId, 36);
+    const counterpartyId = text(data.counterpartyId, 120) || null;
+    const counterpartyName = text(data.counterpartyName, 120);
+    const title = text(data.title, 140);
+    const quantity = Number(data.quantity);
+    const totalAmount = Number(data.totalAmount);
+    const paidAmount = Number(data.paidAmount ?? 0);
+    const note = text(data.note, 500);
+    if (!["purchase", "sale"].includes(type) || !title || !counterpartyName ||
+      !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000 ||
+      !Number.isFinite(totalAmount) || totalAmount < 0 || totalAmount > 1_000_000_000 ||
+      !Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > totalAmount ||
+      (inventoryItemId && !isUuid(inventoryItemId)) ||
+      (type === "sale" && !inventoryItemId) ||
+      (counterpartyId && counterpartyId === userId)) {
+      res.status(400).json({ error: "Valid showroom order details are required" });
+      return;
+    }
+    const created = await db.transaction(async (tx) => {
+      const [item] = inventoryItemId
+        ? await tx.select().from(qworxShowroomInventory).where(and(
+            eq(qworxShowroomInventory.id, inventoryItemId),
+            eq(qworxShowroomInventory.showroomId, userId),
+          )).for("update")
+        : [];
+      if (type === "sale" && !item) return { missingItem: true as const };
+      if (type === "sale" && Number(item?.quantity ?? 0) < quantity) {
+        return { insufficientStock: Number(item?.quantity ?? 0) };
+      }
+      const [counterparty] = counterpartyId
+        ? await tx.select({ id: qworxProfiles.id, role: qworxProfiles.role })
+            .from(qworxProfiles).where(eq(qworxProfiles.id, counterpartyId))
+        : [];
+      if (counterpartyId && !counterparty) return { missingCounterparty: true as const };
+      const purchase = type === "purchase";
+      const [order] = await tx.insert(qworxShowroomOrders).values({
+        showroomId: userId,
+        type,
+        status: purchase ? "preparing" : "completed",
+        inventoryItemId: item?.id ?? null,
+        counterpartyId,
+        counterpartyName,
+        title,
+        quantity: quantity.toFixed(2),
+        totalAmount: totalAmount.toFixed(2),
+        paidAmount: paidAmount.toFixed(2),
+        note,
+        ...(!purchase ? { receivedAt: new Date() } : {}),
+      }).returning();
+      if (!purchase && item) {
+        await tx.update(qworxShowroomInventory).set({
+          quantity: sql`${qworxShowroomInventory.quantity} - ${quantity.toFixed(2)}`,
+          updatedAt: new Date(),
+        }).where(and(
+          eq(qworxShowroomInventory.id, item.id),
+          eq(qworxShowroomInventory.showroomId, userId),
+          gte(qworxShowroomInventory.quantity, quantity.toFixed(2)),
+        ));
+        await tx.insert(qworxShowroomInventoryMovements).values({
+          showroomId: userId,
+          inventoryItemId: item.id,
+          orderId: order.id,
+          kind: "sale",
+          quantity: quantity.toFixed(2),
+          note: `بيع ${title} إلى ${counterpartyName}.`,
+        });
+      }
+      if (paidAmount > 0) {
+        await tx.insert(qworxShowroomMoneyMovements).values({
+          showroomId: userId,
+          orderId: order.id,
+          kind: purchase ? "expense" : "income",
+          amount: paidAmount.toFixed(2),
+          reason: purchase ? `دفعة شراء: ${title}` : `مبيعات نقدية: ${title}`,
+        });
+      }
+      const remaining = totalAmount - paidAmount;
+      if (remaining > 0) {
+        await tx.insert(qworxShowroomDebts).values({
+          showroomId: userId,
+          orderId: order.id,
+          counterpartyId,
+          counterpartyName,
+          direction: purchase ? "payable" : "receivable",
+          amount: remaining.toFixed(2),
+          note: note || (purchase ? "مبلغ متبقٍ للمورّد." : "مبلغ متبقٍ من الزبون."),
+        });
+      }
+      if (counterparty) {
+        await tx.insert(qworxNotifications).values({
+          recipientUserId: counterparty.id,
+          recipientRole: counterparty.role,
+          actorName: profile.name,
+          kind: purchase ? "showroom_purchase_order" : "showroom_sale_order",
+          title: purchase ? "طلب شراء من معرض" : "تم تسجيل بيع من معرض",
+          body: `سجّل ${profile.name} ${purchase ? "طلب شراء" : "عملية بيع"}: «${title}».`,
+          href: "/notifications",
+        });
+      }
+      return { order };
+    });
+    if ("missingItem" in created) {
+      res.status(404).json({ error: "Showroom item not found" });
+      return;
+    }
+    if ("insufficientStock" in created) {
+      res.status(409).json({ error: "Insufficient showroom stock", available: created.insufficientStock });
+      return;
+    }
+    if ("missingCounterparty" in created) {
+      res.status(404).json({ error: "Counterparty profile not found" });
+      return;
+    }
+    result = { order: created.order };
+  } else if (action === "receiveShowroomOrder") {
+    const [profile] = await db.select({ role: qworxProfiles.role, name: qworxProfiles.name })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const orderId = text(data.orderId, 36);
+    const status = text(data.status, 20);
+    if (profile?.role !== "showroom") {
+      res.status(403).json({ error: "Showroom profile required" });
+      return;
+    }
+    if (!isUuid(orderId) || !["inTransit", "received"].includes(status)) {
+      res.status(400).json({ error: "A valid purchase order status is required" });
+      return;
+    }
+    const outcome = await db.transaction(async (tx) => {
+      const [order] = await tx.select().from(qworxShowroomOrders).where(and(
+        eq(qworxShowroomOrders.id, orderId),
+        eq(qworxShowroomOrders.showroomId, userId),
+        eq(qworxShowroomOrders.type, "purchase"),
+      )).for("update");
+      if (!order) return { missing: true as const };
+      const allowed = (order.status === "preparing" && ["inTransit", "received"].includes(status)) ||
+        (order.status === "inTransit" && status === "received");
+      if (!allowed) return { conflict: true as const };
+      let itemId = order.inventoryItemId;
+      if (status === "received") {
+        let [item] = itemId
+          ? await tx.select().from(qworxShowroomInventory).where(and(
+              eq(qworxShowroomInventory.id, itemId),
+              eq(qworxShowroomInventory.showroomId, userId),
+            )).for("update")
+          : [];
+        if (item) {
+          [item] = await tx.update(qworxShowroomInventory).set({
+            quantity: sql`${qworxShowroomInventory.quantity} + ${order.quantity}`,
+            updatedAt: new Date(),
+          }).where(eq(qworxShowroomInventory.id, item.id)).returning();
+        } else {
+          [item] = await tx.insert(qworxShowroomInventory).values({
+            showroomId: userId,
+            name: order.title,
+            model: order.title,
+            quantity: order.quantity,
+            unit: "قطعة",
+            costPrice: Number(order.quantity) > 0
+              ? (Number(order.totalAmount) / Number(order.quantity)).toFixed(2)
+              : "0",
+            salePrice: "0",
+          }).returning();
+          itemId = item.id;
+        }
+        await tx.insert(qworxShowroomInventoryMovements).values({
+          showroomId: userId,
+          inventoryItemId: item.id,
+          orderId: order.id,
+          kind: "purchase_received",
+          quantity: order.quantity,
+          note: `استلام شراء: ${order.title} من ${order.counterpartyName}.`,
+        });
+      }
+      const [updated] = await tx.update(qworxShowroomOrders).set({
+        status,
+        inventoryItemId: itemId,
+        ...(status === "received" ? { receivedAt: new Date() } : {}),
+        updatedAt: new Date(),
+      }).where(and(
+        eq(qworxShowroomOrders.id, order.id),
+        eq(qworxShowroomOrders.showroomId, userId),
+        eq(qworxShowroomOrders.status, order.status),
+      )).returning();
+      if (!updated) return { conflict: true as const };
+      if (order.counterpartyId) {
+        const [recipient] = await tx.select({
+          id: qworxProfiles.id,
+          role: qworxProfiles.role,
+        }).from(qworxProfiles).where(eq(qworxProfiles.id, order.counterpartyId));
+        if (recipient) {
+          await tx.insert(qworxNotifications).values({
+            recipientUserId: recipient.id,
+            recipientRole: recipient.role,
+            actorName: profile.name,
+            kind: "showroom_purchase_status",
+            title: status === "received" ? "تم تأكيد استلام الطلبية" : "الطلبية في الطريق",
+            body: `حدّث ${profile.name} حالة «${order.title}» إلى ${status === "received" ? "تم الاستلام" : "قيد النقل"}.`,
+            href: "/notifications",
+          });
+        }
+      }
+      return { order: updated };
+    });
+    if ("missing" in outcome) {
+      res.status(404).json({ error: "Showroom purchase order not found" });
+      return;
+    }
+    if ("conflict" in outcome) {
+      res.status(409).json({ error: "Showroom order status has changed" });
+      return;
+    }
+    result = { order: outcome.order };
+  } else if (action === "settleShowroomDebt") {
+    const [profile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const debtId = text(data.debtId, 36);
+    const amount = Number(data.amount);
+    if (profile?.role !== "showroom") {
+      res.status(403).json({ error: "Showroom profile required" });
+      return;
+    }
+    if (!isUuid(debtId) || !Number.isFinite(amount) || amount <= 0) {
+      res.status(400).json({ error: "Valid debt and payment amount are required" });
+      return;
+    }
+    const settled = await db.transaction(async (tx) => {
+      const [debt] = await tx.select().from(qworxShowroomDebts).where(and(
+        eq(qworxShowroomDebts.id, debtId),
+        eq(qworxShowroomDebts.showroomId, userId),
+      )).for("update");
+      if (!debt) return null;
+      const remaining = Number(debt.amount) - Number(debt.paidAmount);
+      if (amount > remaining) return { overpayment: remaining };
+      const paidAmount = Number(debt.paidAmount) + amount;
+      const [updated] = await tx.update(qworxShowroomDebts).set({
+        paidAmount: paidAmount.toFixed(2),
+      }).where(eq(qworxShowroomDebts.id, debt.id)).returning();
+      await tx.insert(qworxShowroomMoneyMovements).values({
+        showroomId: userId,
+        orderId: debt.orderId,
+        kind: debt.direction === "receivable" ? "income" : "expense",
+        amount: amount.toFixed(2),
+        reason: `${debt.direction === "receivable" ? "تحصيل من" : "تسديد إلى"} ${debt.counterpartyName}`,
+      });
+      return { debt: updated };
+    });
+    if (!settled) {
+      res.status(404).json({ error: "Showroom debt not found" });
+      return;
+    }
+    if ("overpayment" in settled) {
+      res.status(409).json({ error: "Payment exceeds outstanding balance", remaining: settled.overpayment });
+      return;
+    }
+    result = { debt: settled.debt };
+  } else if (String(action) === "saveShowroomInventoryItem") {
+    const [profile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const itemId = text(data.itemId, 36);
+    const name = text(data.name, 120);
+    const model = text(data.model, 120);
+    const suitableFabric = text(data.suitableFabric, 120);
+    const quantity = Number(data.quantity);
+    const costPrice = Number(data.costPrice ?? 0);
+    const salePrice = Number(data.salePrice ?? 0);
+    const colors = Array.isArray(data.availableColors)
+      ? [...new Set(data.availableColors
+          .filter((color): color is string => typeof color === "string")
+          .map((color) => text(color, 40))
+          .filter(Boolean))]
+      : [];
+    const unit = text(data.unit, 30) || "قطعة";
+    const mediaUrl = data.mediaUrl === null ? null : text(data.mediaUrl, 500) || null;
+    if (profile?.role !== "showroom") {
+      res.status(403).json({ error: "Showroom profile required" });
+      return;
+    }
+    if (!name || !Number.isFinite(quantity) || quantity < 0 || quantity > 1_000_000 ||
+      !Number.isFinite(costPrice) || costPrice < 0 ||
+      !Number.isFinite(salePrice) || salePrice < 0 ||
+      colors.length > 30 || (itemId && !isUuid(itemId))) {
+      res.status(400).json({ error: "Valid showroom item details are required" });
+      return;
+    }
+    const saved = await db.transaction(async (tx) => {
+      const existing = itemId
+        ? await tx.select().from(qworxShowroomInventory).where(and(
+            eq(qworxShowroomInventory.id, itemId),
+            eq(qworxShowroomInventory.showroomId, userId),
+          )).for("update")
+        : [];
+      if (itemId && !existing[0]) return null;
+      const oldQuantity = Number(existing[0]?.quantity ?? 0);
+      const [item] = existing[0]
+        ? await tx.update(qworxShowroomInventory).set({
+            name,
+            model,
+            suitableFabric,
+            availableColors: colors,
+            quantity: quantity.toFixed(2),
+            unit,
+            costPrice: costPrice.toFixed(2),
+            salePrice: salePrice.toFixed(2),
+            mediaUrl,
+            updatedAt: new Date(),
+          }).where(and(
+            eq(qworxShowroomInventory.id, itemId),
+            eq(qworxShowroomInventory.showroomId, userId),
+          )).returning()
+        : await tx.insert(qworxShowroomInventory).values({
+            showroomId: userId,
+            name,
+            model,
+            suitableFabric,
+            availableColors: colors,
+            quantity: quantity.toFixed(2),
+            unit,
+            costPrice: costPrice.toFixed(2),
+            salePrice: salePrice.toFixed(2),
+            mediaUrl,
+          }).returning();
+      const difference = quantity - oldQuantity;
+      if (!existing[0] || difference !== 0) {
+        await tx.insert(qworxShowroomInventoryMovements).values({
+          showroomId: userId,
+          inventoryItemId: item.id,
+          kind: existing[0] ? "manual_adjustment" : "initial_stock",
+          quantity: Math.abs(difference || quantity).toFixed(2),
+          note: existing[0] ? "تعديل يدوي لرصيد المعروض." : "إضافة صنف إلى مخزون المعرض.",
+        });
+      }
+      return item;
+    });
+    if (!saved) {
+      res.status(404).json({ error: "Showroom item not found" });
+      return;
+    }
+    result = { item: saved };
+  } else if (String(action) === "createShowroomOrder") {
+    const [profile] = await db.select({ role: qworxProfiles.role, name: qworxProfiles.name })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    if (profile?.role !== "showroom") {
+      res.status(403).json({ error: "Showroom profile required" });
+      return;
+    }
+    const type = text(data.type, 20);
+    const inventoryItemId = text(data.inventoryItemId, 36);
+    const counterpartyId = text(data.counterpartyId, 120) || null;
+    const counterpartyName = text(data.counterpartyName, 120);
+    const title = text(data.title, 140);
+    const quantity = Number(data.quantity);
+    const totalAmount = Number(data.totalAmount);
+    const paidAmount = Number(data.paidAmount ?? 0);
+    const note = text(data.note, 500);
+    if (!["purchase", "sale"].includes(type) || !title || !counterpartyName ||
+      !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000 ||
+      !Number.isFinite(totalAmount) || totalAmount < 0 || totalAmount > 1_000_000_000 ||
+      !Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > totalAmount ||
+      (inventoryItemId && !isUuid(inventoryItemId)) ||
+      (type === "sale" && !inventoryItemId) ||
+      (counterpartyId && counterpartyId === userId)) {
+      res.status(400).json({ error: "Valid showroom order details are required" });
+      return;
+    }
+    const created = await db.transaction(async (tx) => {
+      const [item] = inventoryItemId
+        ? await tx.select().from(qworxShowroomInventory).where(and(
+            eq(qworxShowroomInventory.id, inventoryItemId),
+            eq(qworxShowroomInventory.showroomId, userId),
+          )).for("update")
+        : [];
+      if (type === "sale" && !item) return { missingItem: true as const };
+      if (type === "sale" && Number(item?.quantity ?? 0) < quantity) {
+        return { insufficientStock: Number(item?.quantity ?? 0) };
+      }
+      const [counterparty] = counterpartyId
+        ? await tx.select({ id: qworxProfiles.id, role: qworxProfiles.role })
+            .from(qworxProfiles).where(eq(qworxProfiles.id, counterpartyId))
+        : [];
+      if (counterpartyId && !counterparty) return { missingCounterparty: true as const };
+      const purchase = type === "purchase";
+      const [order] = await tx.insert(qworxShowroomOrders).values({
+        showroomId: userId,
+        type,
+        status: purchase ? "preparing" : "completed",
+        inventoryItemId: item?.id ?? null,
+        counterpartyId,
+        counterpartyName,
+        title,
+        quantity: quantity.toFixed(2),
+        totalAmount: totalAmount.toFixed(2),
+        paidAmount: paidAmount.toFixed(2),
+        note,
+        ...(!purchase ? { receivedAt: new Date() } : {}),
+      }).returning();
+      if (!purchase && item) {
+        const [updatedItem] = await tx.update(qworxShowroomInventory).set({
+          quantity: sql`${qworxShowroomInventory.quantity} - ${quantity.toFixed(2)}`,
+          updatedAt: new Date(),
+        }).where(and(
+          eq(qworxShowroomInventory.id, item.id),
+          eq(qworxShowroomInventory.showroomId, userId),
+          gte(qworxShowroomInventory.quantity, quantity.toFixed(2)),
+        )).returning();
+        if (!updatedItem) throw new Error("Showroom inventory changed while registering the sale");
+        await tx.insert(qworxShowroomInventoryMovements).values({
+          showroomId: userId,
+          inventoryItemId: item.id,
+          orderId: order.id,
+          kind: "sale",
+          quantity: quantity.toFixed(2),
+          note: `بيع ${title} إلى ${counterpartyName}.`,
+        });
+      }
+      if (paidAmount > 0) {
+        await tx.insert(qworxShowroomMoneyMovements).values({
+          showroomId: userId,
+          orderId: order.id,
+          kind: purchase ? "expense" : "income",
+          amount: paidAmount.toFixed(2),
+          reason: purchase ? `دفعة شراء: ${title}` : `مبيعات نقدية: ${title}`,
+        });
+      }
+      const remaining = totalAmount - paidAmount;
+      if (remaining > 0) {
+        await tx.insert(qworxShowroomDebts).values({
+          showroomId: userId,
+          orderId: order.id,
+          counterpartyId,
+          counterpartyName,
+          direction: purchase ? "payable" : "receivable",
+          amount: remaining.toFixed(2),
+          note: note || (purchase ? "مبلغ متبقٍ للمورّد." : "مبلغ متبقٍ من الزبون."),
+        });
+      }
+      if (counterparty) {
+        await tx.insert(qworxNotifications).values({
+          recipientUserId: counterparty.id,
+          recipientRole: counterparty.role,
+          actorName: profile.name,
+          kind: purchase ? "showroom_purchase_order" : "showroom_sale_order",
+          title: purchase ? "طلب شراء من معرض" : "تم تسجيل بيع من معرض",
+          body: `سجّل ${profile.name} ${purchase ? "طلب شراء" : "عملية بيع"}: «${title}».`,
+          href: "/notifications",
+        });
+      }
+      return { order };
+    });
+    if ("missingItem" in created) {
+      res.status(404).json({ error: "Showroom item not found" });
+      return;
+    }
+    if ("insufficientStock" in created) {
+      res.status(409).json({ error: "Insufficient showroom stock", available: created.insufficientStock });
+      return;
+    }
+    if ("missingCounterparty" in created) {
+      res.status(404).json({ error: "Counterparty profile not found" });
+      return;
+    }
+    result = { order: created.order };
+  } else if (String(action) === "receiveShowroomOrder") {
+    const [profile] = await db.select({ role: qworxProfiles.role, name: qworxProfiles.name })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const orderId = text(data.orderId, 36);
+    const status = text(data.status, 20);
+    if (profile?.role !== "showroom") {
+      res.status(403).json({ error: "Showroom profile required" });
+      return;
+    }
+    if (!isUuid(orderId) || !["inTransit", "received"].includes(status)) {
+      res.status(400).json({ error: "A valid purchase order status is required" });
+      return;
+    }
+    const outcome = await db.transaction(async (tx) => {
+      const [order] = await tx.select().from(qworxShowroomOrders).where(and(
+        eq(qworxShowroomOrders.id, orderId),
+        eq(qworxShowroomOrders.showroomId, userId),
+        eq(qworxShowroomOrders.type, "purchase"),
+      )).for("update");
+      if (!order) return { missing: true as const };
+      const allowed = (order.status === "preparing" && ["inTransit", "received"].includes(status)) ||
+        (order.status === "inTransit" && status === "received");
+      if (!allowed) return { conflict: true as const };
+      let itemId = order.inventoryItemId;
+      if (status === "received") {
+        let [item] = itemId
+          ? await tx.select().from(qworxShowroomInventory).where(and(
+              eq(qworxShowroomInventory.id, itemId),
+              eq(qworxShowroomInventory.showroomId, userId),
+            )).for("update")
+          : [];
+        if (item) {
+          [item] = await tx.update(qworxShowroomInventory).set({
+            quantity: sql`${qworxShowroomInventory.quantity} + ${order.quantity}`,
+            updatedAt: new Date(),
+          }).where(eq(qworxShowroomInventory.id, item.id)).returning();
+        } else {
+          [item] = await tx.insert(qworxShowroomInventory).values({
+            showroomId: userId,
+            name: order.title,
+            model: order.title,
+            quantity: order.quantity,
+            unit: "قطعة",
+            costPrice: Number(order.quantity) > 0
+              ? (Number(order.totalAmount) / Number(order.quantity)).toFixed(2)
+              : "0",
+            salePrice: "0",
+          }).returning();
+          itemId = item.id;
+        }
+        await tx.insert(qworxShowroomInventoryMovements).values({
+          showroomId: userId,
+          inventoryItemId: item.id,
+          orderId: order.id,
+          kind: "purchase_received",
+          quantity: order.quantity,
+          note: `استلام شراء: ${order.title} من ${order.counterpartyName}.`,
+        });
+      }
+      const [updated] = await tx.update(qworxShowroomOrders).set({
+        status,
+        inventoryItemId: itemId,
+        ...(status === "received" ? { receivedAt: new Date() } : {}),
+        updatedAt: new Date(),
+      }).where(and(
+        eq(qworxShowroomOrders.id, order.id),
+        eq(qworxShowroomOrders.showroomId, userId),
+        eq(qworxShowroomOrders.status, order.status),
+      )).returning();
+      if (!updated) return { conflict: true as const };
+      if (order.counterpartyId) {
+        const [recipient] = await tx.select({
+          id: qworxProfiles.id,
+          role: qworxProfiles.role,
+        }).from(qworxProfiles).where(eq(qworxProfiles.id, order.counterpartyId));
+        if (recipient) {
+          await tx.insert(qworxNotifications).values({
+            recipientUserId: recipient.id,
+            recipientRole: recipient.role,
+            actorName: profile.name,
+            kind: "showroom_purchase_status",
+            title: status === "received" ? "تم تأكيد استلام الطلبية" : "الطلبية في الطريق",
+            body: `حدّث ${profile.name} حالة «${order.title}» إلى ${status === "received" ? "تم الاستلام" : "قيد النقل"}.`,
+            href: "/notifications",
+          });
+        }
+      }
+      return { order: updated };
+    });
+    if ("missing" in outcome) {
+      res.status(404).json({ error: "Showroom purchase order not found" });
+      return;
+    }
+    if ("conflict" in outcome) {
+      res.status(409).json({ error: "Showroom order status has changed" });
+      return;
+    }
+    result = { order: outcome.order };
+  } else if (String(action) === "settleShowroomDebt") {
+    const [profile] = await db.select({ role: qworxProfiles.role })
+      .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+    const debtId = text(data.debtId, 36);
+    const amount = Number(data.amount);
+    if (profile?.role !== "showroom") {
+      res.status(403).json({ error: "Showroom profile required" });
+      return;
+    }
+    if (!isUuid(debtId) || !Number.isFinite(amount) || amount <= 0) {
+      res.status(400).json({ error: "Valid debt and payment amount are required" });
+      return;
+    }
+    const settled = await db.transaction(async (tx) => {
+      const [debt] = await tx.select().from(qworxShowroomDebts).where(and(
+        eq(qworxShowroomDebts.id, debtId),
+        eq(qworxShowroomDebts.showroomId, userId),
+      )).for("update");
+      if (!debt) return null;
+      const remaining = Number(debt.amount) - Number(debt.paidAmount);
+      if (amount > remaining) return { overpayment: remaining };
+      const paidAmount = Number(debt.paidAmount) + amount;
+      const [updated] = await tx.update(qworxShowroomDebts).set({
+        paidAmount: paidAmount.toFixed(2),
+      }).where(eq(qworxShowroomDebts.id, debt.id)).returning();
+      await tx.insert(qworxShowroomMoneyMovements).values({
+        showroomId: userId,
+        orderId: debt.orderId,
+        kind: debt.direction === "receivable" ? "income" : "expense",
+        amount: amount.toFixed(2),
+        reason: `${debt.direction === "receivable" ? "تحصيل من" : "تسديد إلى"} ${debt.counterpartyName}`,
+      });
+      return { debt: updated };
+    });
+    if (!settled) {
+      res.status(404).json({ error: "Showroom debt not found" });
+      return;
+    }
+    if ("overpayment" in settled) {
+      res.status(409).json({ error: "Payment exceeds outstanding balance", remaining: settled.overpayment });
+      return;
+    }
+    result = { debt: settled.debt };
   } else if (action === "createWorkshop") {
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
     if (!profile || !["workshopOwner", "sewing"].includes(profile.role)) {
@@ -6507,6 +7279,21 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         eq(qworxNotifications.recipientRole, profile.role),
         isNull(qworxNotifications.readAt),
         ...(notificationId ? [eq(qworxNotifications.id, notificationId)] : []),
+        ...(profile.role === "showroom"
+          ? [
+              inArray(qworxNotifications.kind, [
+                "showroom_purchase_order",
+                "showroom_sale_order",
+                "showroom_purchase_status",
+                "new_message",
+                "transport_accepted",
+                "transport_ready",
+                "transport_pickedUp",
+                "transport_delivered",
+                "transport_cancelled",
+              ]),
+            ]
+          : []),
       ));
     result = { markedRead: true };
   }

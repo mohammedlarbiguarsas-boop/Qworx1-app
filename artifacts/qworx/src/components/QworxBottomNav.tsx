@@ -1,5 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Bell, Boxes, Clapperboard, House, Truck, UserRound, type LucideIcon } from "lucide-react";
+import {
+  Bell,
+  Boxes,
+  Clapperboard,
+  House,
+  ShoppingBag,
+  Truck,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
 import { useQworxNotifications, useQworxState } from "@/lib/qworx";
@@ -12,10 +21,11 @@ type NavPath =
   | "/workshop-market"
   | "/profile"
   | "/artisan/profile"
-  | "/reels";
+  | "/reels"
+  | "/showroom/orders";
 type NavItem = {
-  id: "home" | "marketplace" | "ledger" | "reels" | "notifications" | "profile";
-  to: NavPath | "/transporter/trips" | "/notifications";
+  id: "home" | "marketplace" | "ledger" | "reels" | "orders" | "notifications" | "profile";
+  to: NavPath | "/transporter/trips" | "/notifications" | "/showroom/orders";
   icon: LucideIcon;
   label: string;
 };
@@ -39,6 +49,7 @@ export function QworxBottomNav({
   const isOwner = state?.profile?.role === "workshopOwner" || state?.profile?.role === "sewing";
   const isSupplier = state?.profile?.role === "supplier";
   const isTransporter = state?.profile?.role === "transporter";
+  const isShowroom = state?.profile?.role === "showroom";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const items: NavItem[] = isTransporter
     ? [
@@ -47,21 +58,31 @@ export function QworxBottomNav({
         { id: "notifications", to: "/notifications", icon: Bell, label: "الإشعارات" },
         { id: "profile", to: "/profile", icon: UserRound, label: "الملف الشخصي" },
       ]
-    : [
-        { id: "home", to: homeTo, icon: House, label: t("nav.home") },
-        isOwner
-          ? { id: "reels", to: "/reels", icon: Clapperboard, label: "Reels" }
-          : { id: "marketplace", to: marketplaceTo, icon: Boxes, label: t("nav.marketplace") },
-        { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
-        { id: "profile", to: profileTo, icon: UserRound, label: t("nav.profile") },
-      ];
+    : isShowroom
+      ? [
+          { id: "home", to: "/", icon: House, label: "الرئيسية" },
+          { id: "reels", to: "/reels", icon: Clapperboard, label: "الريلز" },
+          { id: "orders", to: "/showroom/orders", icon: ShoppingBag, label: "طلباتي" },
+          { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
+          { id: "profile", to: "/profile", icon: UserRound, label: t("nav.profile") },
+        ]
+      : [
+          { id: "home", to: homeTo, icon: House, label: t("nav.home") },
+          isOwner
+            ? { id: "reels", to: "/reels", icon: Clapperboard, label: "Reels" }
+            : { id: "marketplace", to: marketplaceTo, icon: Boxes, label: t("nav.marketplace") },
+          { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
+          { id: "profile", to: profileTo, icon: UserRound, label: t("nav.profile") },
+        ];
 
   return (
     <nav
       aria-label={t("nav.primary")}
       className={`fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-xl transition-transform duration-200 ${visible ? "translate-y-0" : "translate-y-full"}`}
     >
-      <div className="mx-auto grid max-w-md grid-cols-4 gap-1 px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1">
+      <div
+        className={`mx-auto grid max-w-md gap-1 px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 ${isShowroom ? "grid-cols-5" : "grid-cols-4"}`}
+      >
         {items.map(({ id, to, icon: Icon, label }) => (
           <button
             key={id}

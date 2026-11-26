@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Plus,
   Search,
+  House,
   Settings,
   ShoppingBag,
   UserRound,
@@ -99,6 +100,7 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
   const isWorker = state?.profile?.role === "worker";
   const isSewing = state?.profile?.role === "sewing";
   const isTransporter = state?.profile?.role === "transporter";
+  const isShowroom = state?.profile?.role === "showroom";
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const followedRoles = [
     { id: "supplier", label: "الموردون" },
@@ -516,6 +518,26 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                   <MessageCircle className="size-4" /> الدعم الفني
                 </Link>
               </section>
+            ) : isShowroom ? (
+              <section className="mt-6 space-y-1.5" data-testid="section-showroom-drawer">
+                <h2 className="mb-2 text-sm font-extrabold">إدارة المعرض</h2>
+                <Link
+                  to="/"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-showroom-drawer-home"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <House className="size-4" /> العودة إلى الرئيسية
+                </Link>
+                <Link
+                  to="/showroom/orders"
+                  onClick={() => setDrawerOpen(false)}
+                  data-testid="link-showroom-drawer-orders"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <ShoppingBag className="size-4" /> طلباتي والمخزون
+                </Link>
+              </section>
             ) : isSupplier && state?.profile?.id ? (
               <section className="mt-6 space-y-2">
                 <h2 className="mb-2 text-sm font-extrabold">التعامل مع الورش</h2>
@@ -562,8 +584,18 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
             >
               <Settings className="size-4" /> الإعدادات
             </Link>
+            {isShowroom ? (
+              <Link
+                to="/support"
+                onClick={() => setDrawerOpen(false)}
+                data-testid="link-showroom-drawer-support"
+                className="mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+              >
+                <MessageCircle className="size-4" /> الدعم الفني
+              </Link>
+            ) : null}
           </div>
-          <AccountDrawerActions onClose={() => setDrawerOpen(false)} />
+          <AccountDrawerActions onClose={() => setDrawerOpen(false)} hideHome={isShowroom} />
         </SheetContent>
       </Sheet>
       <Dialog open={transportBookingOpen} onOpenChange={setTransportBookingOpen}>

@@ -143,6 +143,60 @@ export type QworxWorkshopOrder = {
   updatedAt: string;
 };
 
+export type QworxShowroomInventoryItem = {
+  id: string;
+  showroomId: string;
+  name: string;
+  model: string;
+  suitableFabric: string;
+  availableColors: string[];
+  quantity: string;
+  unit: string;
+  costPrice: string;
+  salePrice: string;
+  mediaUrl: string | null;
+};
+
+export type QworxShowroomOrder = {
+  id: string;
+  showroomId: string;
+  type: "purchase" | "sale";
+  status: "preparing" | "inTransit" | "received" | "completed";
+  inventoryItemId: string | null;
+  counterpartyId: string | null;
+  counterpartyName: string;
+  title: string;
+  quantity: string;
+  totalAmount: string;
+  paidAmount: string;
+  note: string;
+  createdAt: string;
+  receivedAt: string | null;
+};
+
+export type QworxShowroomMoneyMovement = {
+  id: string;
+  showroomId: string;
+  orderId: string | null;
+  kind: "income" | "expense";
+  amount: string;
+  reason: string;
+  createdAt: string;
+};
+
+export type QworxShowroomDebt = {
+  id: string;
+  showroomId: string;
+  orderId: string | null;
+  counterpartyId: string | null;
+  counterpartyName: string;
+  direction: "receivable" | "payable";
+  amount: string;
+  paidAmount: string;
+  note: string;
+  createdAt: string;
+};
+
 export function inventoryUnitLabel(unit: string) {
   const labels: Record<string, string> = {
     meter: "متر",
@@ -575,6 +629,19 @@ export type QworxState = {
   payroll?: QworxTask[];
   workerDirectory?: Array<{ id: string; name: string }>;
   inventory?: QworxInventoryItem[];
+  showroomInventory?: QworxShowroomInventoryItem[];
+  showroomOrders?: QworxShowroomOrder[];
+  showroomInventoryMovements?: Array<{
+    id: string;
+    inventoryItemId: string | null;
+    orderId: string | null;
+    kind: string;
+    quantity: string;
+    note: string;
+    createdAt: string;
+  }>;
+  showroomMoneyMovements?: QworxShowroomMoneyMovement[];
+  showroomDebts?: QworxShowroomDebt[];
   inventoryMovements?: QworxInventoryMovement[];
   supplierOffers?: QworxSupplierOffer[];
   supplierProducts?: QworxSupplierProduct[];

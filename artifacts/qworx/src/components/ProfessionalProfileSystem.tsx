@@ -224,6 +224,16 @@ export function ProfessionalProfileSystem({
             <Truck className="size-4" /> طلب رحلة من هذا الناقل
           </Link>
         ) : null}
+        {publicView && !own && profile.role === "showroom" ? (
+          <Link
+            to="/messages"
+            search={{ profileId: profile.id }}
+            data-testid="link-showroom-profile-inquiry"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-sm font-extrabold text-primary-foreground"
+          >
+            <MessageCircle className="size-4" /> شراء / استفسار عبر المحادثة
+          </Link>
+        ) : null}
         {own && !publicView && profile.role === "workshopOwner" ? (
           <Link
             to="/management"
@@ -864,13 +874,81 @@ export function ProfessionalProfileSystem({
                 </dl>
               </div>
             ) : profile.role === "showroom" ? (
-              <div className="rounded-2xl border border-border bg-card p-4">
-                <h2 className="text-sm font-extrabold">مجموعة المعرض</h2>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {profile.profileDetails?.showroomCategories?.join("، ") ||
-                    "تواصل مع المعرض لمعرفة القطع المتاحة."}
-                </p>
-              </div>
+              <section
+                className="space-y-3 rounded-2xl border border-border bg-card p-4"
+                data-testid="section-showroom-public-catalog"
+              >
+                <div>
+                  <h2 className="text-sm font-extrabold">كتالوج المعروض</h2>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {profile.profileDetails?.showroomCategories?.join("، ") ||
+                      "الموديلات والقطع المتوفرة في المعرض"}
+                  </p>
+                </div>
+                {state.showroomInventory?.length ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {state.showroomInventory.map((item) => (
+                      <article
+                        key={item.id}
+                        className="overflow-hidden rounded-xl border border-border bg-background"
+                        data-testid={`card-showroom-public-item-${item.id}`}
+                      >
+                        {item.mediaUrl ? (
+                          <img
+                            src={profileImageUrl(item.mediaUrl)}
+                            alt={item.name}
+                            loading="lazy"
+                            className="aspect-square w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex aspect-square items-center justify-center bg-surface">
+                            <Store className="size-8 text-primary/70" />
+                          </div>
+                        )}
+                        <div className="space-y-2 p-3">
+                          <h3 className="truncate text-xs font-bold">{item.name}</h3>
+                          {item.model ? (
+                            <p className="truncate text-[10px] text-muted-foreground">
+                              الموديل: {item.model}
+                            </p>
+                          ) : null}
+                          {item.suitableFabric ? (
+                            <p className="truncate text-[10px] text-muted-foreground">
+                              القماش المناسب: {item.suitableFabric}
+                            </p>
+                          ) : null}
+                          {item.availableColors.length ? (
+                            <p className="line-clamp-2 text-[10px] text-secondary-foreground">
+                              الألوان: {item.availableColors.join("، ")}
+                            </p>
+                          ) : null}
+                          <p className="text-[10px] font-semibold text-muted-foreground">
+                            متوفر: {item.quantity} {item.unit}
+                            {Number(item.salePrice) > 0
+                              ? ` · ${new Intl.NumberFormat("ar-DZ").format(Number(item.salePrice))} دج`
+                              : ""}
+                          </p>
+                          {publicView && !own ? (
+                            <Link
+                              to="/messages"
+                              search={{ profileId: profile.id }}
+                              data-testid={`link-showroom-item-inquiry-${item.id}`}
+                              className="flex min-h-9 items-center justify-center gap-1 rounded-lg bg-foreground px-2 text-[10px] font-bold text-background"
+                            >
+                              <MessageCircle className="size-3.5" /> شراء / استفسار
+                            </Link>
+                          ) : null}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-border p-6 text-center">
+                    <Store className="mx-auto size-6 text-muted-foreground" />
+                    <p className="mt-2 text-xs font-bold">لا توجد موديلات منشورة بعد.</p>
+                  </div>
+                )}
+              </section>
             ) : (
               <div className="rounded-2xl border border-border bg-card p-4">
                 <p className="text-sm font-extrabold">

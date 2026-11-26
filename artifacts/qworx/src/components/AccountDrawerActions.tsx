@@ -5,7 +5,13 @@ import { useState } from "react";
 
 import { useProfession } from "@/lib/profession";
 
-export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
+export function AccountDrawerActions({
+  onClose,
+  hideHome = false,
+}: {
+  onClose: () => void;
+  hideHome?: boolean;
+}) {
   const navigate = useNavigate();
   const { signOut } = useClerk();
   const { clearProfession } = useProfession();
@@ -32,15 +38,17 @@ export function AccountDrawerActions({ onClose }: { onClose: () => void }) {
 
   return (
     <footer className="mt-auto shrink-0 space-y-2 border-t border-border bg-[#FFF7ED] px-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
-      <Link
-        to="/"
-        onClick={onClose}
-        data-testid="link-drawer-home"
-        className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold hover:bg-surface"
-      >
-        <House className="size-4" />
-        العودة إلى الرئيسية
-      </Link>
+      {!hideHome ? (
+        <Link
+          to="/"
+          onClick={onClose}
+          data-testid="link-drawer-home"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold hover:bg-surface"
+        >
+          <House className="size-4" />
+          العودة إلى الرئيسية
+        </Link>
+      ) : null}
       <button
         type="button"
         onClick={openProfessionSwitcher}

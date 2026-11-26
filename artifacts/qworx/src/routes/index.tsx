@@ -1,9 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ChevronRight, ClipboardList, Flame, TriangleAlert } from "lucide-react";
+import { ChevronRight, ClipboardList, Flame, Store, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
 import { ArtisanHomeScreen } from "@/components/ArtisanExperience";
+import { profileImageUrl } from "@/components/ProfileEditor";
 import { useQworxFeedFilter } from "@/components/QworxHeader";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { useI18n } from "@/lib/i18n";
@@ -103,6 +104,8 @@ function HomeScreen() {
     <WorkshopOwnerHome />
   ) : profession === "sewing" ? (
     <SewingWorkshopHome />
+  ) : profession === "showroom" ? (
+    <ShowroomHomeFeedScreen />
   ) : profession === "worker" ? (
     <ArtisanHomeScreen />
   ) : (
@@ -528,6 +531,81 @@ function SupplierHomeFeedScreen() {
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-28">
         <ProfessionalFeed feedFilter={feedFilter} />
+      </main>
+      <QworxBottomNav active="home" />
+    </div>
+  );
+}
+
+function ShowroomHomeFeedScreen() {
+  const { dir } = useI18n();
+  const { state } = useQworxState();
+  const wholesaleProfiles = (state?.profileDirectory ?? []).filter((profile) =>
+    ["workshopOwner", "sewing", "showroom"].includes(profile.role),
+  );
+  return (
+    <div dir={dir} className="min-h-[100dvh] bg-background">
+      <main className="mx-auto max-w-md px-4 pb-32 pt-5">
+        <header className="mb-5 rounded-3xl bg-primary p-5 text-primary-foreground">
+          <p className="text-xs font-semibold text-primary-foreground/75">مساحة عمل المعرض</p>
+          <h1 className="mt-1 text-xl font-extrabold">عروض الجملة ومجتمع الأثاث</h1>
+          <p className="mt-2 text-xs leading-5 text-primary-foreground/80">
+            تابع تشكيلات الورشات والمعارض ومقاطع العمل المهنية.
+          </p>
+        </header>
+        <section className="mb-6" data-testid="section-showroom-wholesale-profiles">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-extrabold">ورشات ومعارض للشراكة بالجملة</h2>
+            <Link to="/search" className="text-[11px] font-bold text-primary">
+              استكشاف
+            </Link>
+          </div>
+          {wholesaleProfiles.length ? (
+            <div className="flex gap-3 overflow-x-auto pb-2">
+              {wholesaleProfiles.slice(0, 12).map((profile) => (
+                <Link
+                  key={profile.id}
+                  to="/profiles/$profileId"
+                  params={{ profileId: profile.id }}
+                  search={{ role: profile.role }}
+                  data-testid={`link-showroom-wholesale-profile-${profile.id}`}
+                  className="w-44 shrink-0 rounded-2xl border border-border bg-card p-3"
+                >
+                  <span className="flex items-center gap-2">
+                    {profile.avatarUrl ? (
+                      <img
+                        src={profileImageUrl(profile.avatarUrl)}
+                        alt=""
+                        className="size-10 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="flex size-10 items-center justify-center rounded-full bg-surface">
+                        <Store className="size-4 text-primary" />
+                      </span>
+                    )}
+                    <span className="min-w-0">
+                      <strong className="block truncate text-xs">{profile.name}</strong>
+                      <span className="block text-[10px] text-muted-foreground">
+                        {profile.role === "showroom" ? "معرض أثاث" : "ورشة إنتاج"}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="mt-2 block truncate text-[10px] text-muted-foreground">
+                    {profile.city || "موقع غير محدد"}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-border bg-card p-4 text-xs text-muted-foreground">
+              ستظهر هنا الورشات والمعارض المتاحة للشراكة.
+            </p>
+          )}
+        </section>
+        <section aria-label="منشورات مجتمع المعارض">
+          <h2 className="mb-2 text-sm font-extrabold">المنشورات والعروض والفيديوهات</h2>
+          <ProfessionalFeed />
+        </section>
       </main>
       <QworxBottomNav active="home" />
     </div>

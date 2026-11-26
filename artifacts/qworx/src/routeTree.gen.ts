@@ -44,6 +44,7 @@ import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as PostCommentsPostIdRouteImport } from './routes/post-comments.$postId'
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
 import { Route as ProfilesProfileIdRouteImport } from './routes/profiles.$profileId'
+import { Route as ShowroomOrdersRouteImport } from './routes/showroom.orders'
 import { Route as SuppliersSupplierIdRouteImport } from './routes/suppliers.$supplierId'
 import { Route as SuppliersFavoritesRouteImport } from './routes/suppliers.favorites'
 import { Route as TransporterRequestRouteImport } from './routes/transporter.request'
@@ -231,6 +232,11 @@ const ProfilesProfileIdRoute = ProfilesProfileIdRouteImport.update({
   path: '/profiles/$profileId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShowroomOrdersRoute = ShowroomOrdersRouteImport.update({
+  id: '/showroom/orders',
+  path: '/showroom/orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SuppliersSupplierIdRoute = SuppliersSupplierIdRouteImport.update({
   id: '/suppliers/$supplierId',
   path: '/suppliers/$supplierId',
@@ -326,6 +332,7 @@ export interface FileRoutesByFullPath {
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
+  '/showroom/orders': typeof ShowroomOrdersRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/transporter/request': typeof TransporterRequestRoute
@@ -371,6 +378,7 @@ export interface FileRoutesByTo {
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
+  '/showroom/orders': typeof ShowroomOrdersRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/transporter/request': typeof TransporterRequestRoute
@@ -419,6 +427,7 @@ export interface FileRoutesById {
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
+  '/showroom/orders': typeof ShowroomOrdersRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/transporter/request': typeof TransporterRequestRoute
@@ -469,6 +478,7 @@ export interface FileRouteTypes {
     | '/post-comments/$postId'
     | '/posts/$postId'
     | '/profiles/$profileId'
+    | '/showroom/orders'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/transporter/request'
@@ -514,6 +524,7 @@ export interface FileRouteTypes {
     | '/post-comments/$postId'
     | '/posts/$postId'
     | '/profiles/$profileId'
+    | '/showroom/orders'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/transporter/request'
@@ -561,6 +572,7 @@ export interface FileRouteTypes {
     | '/post-comments/$postId'
     | '/posts/$postId'
     | '/profiles/$profileId'
+    | '/showroom/orders'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/transporter/request'
@@ -597,6 +609,7 @@ export interface RootRouteChildren {
   PostCommentsPostIdRoute: typeof PostCommentsPostIdRoute
   PostsPostIdRoute: typeof PostsPostIdRoute
   ProfilesProfileIdRoute: typeof ProfilesProfileIdRoute
+  ShowroomOrdersRoute: typeof ShowroomOrdersRoute
   SuppliersSupplierIdRoute: typeof SuppliersSupplierIdRouteWithChildren
   SuppliersFavoritesRoute: typeof SuppliersFavoritesRoute
   TransporterRequestRoute: typeof TransporterRequestRoute
@@ -851,6 +864,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfilesProfileIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/showroom/orders': {
+      id: '/showroom/orders'
+      path: '/showroom/orders'
+      fullPath: '/showroom/orders'
+      preLoaderRoute: typeof ShowroomOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/suppliers/$supplierId': {
       id: '/suppliers/$supplierId'
       path: '/suppliers/$supplierId'
@@ -1046,6 +1066,7 @@ const rootRouteChildren: RootRouteChildren = {
   PostCommentsPostIdRoute: PostCommentsPostIdRoute,
   PostsPostIdRoute: PostsPostIdRoute,
   ProfilesProfileIdRoute: ProfilesProfileIdRoute,
+  ShowroomOrdersRoute: ShowroomOrdersRoute,
   SuppliersSupplierIdRoute: SuppliersSupplierIdRouteWithChildren,
   SuppliersFavoritesRoute: SuppliersFavoritesRoute,
   TransporterRequestRoute: TransporterRequestRoute,

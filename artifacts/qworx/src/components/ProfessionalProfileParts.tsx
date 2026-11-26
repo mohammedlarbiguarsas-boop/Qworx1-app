@@ -326,9 +326,9 @@ export function ToolsPanel({ profile, state }: { profile: QworxProfile; state: Q
   }
   if (profile.role === "showroom") {
     links.push({
-      label: "طلبات الشراء والتواصل",
-      to: "/messages",
-      icon: MessageCircle,
+      label: "طلباتي والمخزون وحركة الأموال",
+      to: "/showroom/orders",
+      icon: PackageCheck,
       id: "link-showroom-orders",
     });
     links.push({
