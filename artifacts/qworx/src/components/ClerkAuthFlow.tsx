@@ -1,5 +1,5 @@
 import { HandleSSOCallback, SignIn, SignUp, useSignIn } from "@clerk/react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -23,6 +23,15 @@ export function validateClerkAuthSearch(search: Record<string, unknown>): ClerkA
   };
 }
 
+const hideClerkSocialButtons = {
+  elements: {
+    socialButtonsRoot: { display: "none" },
+    socialButtons: { display: "none" },
+    socialButtonsBlockButton: { display: "none" },
+    dividerRow: { display: "none" },
+  },
+};
+
 export function safeAuthReturnTo(value?: string): string {
   if (value === "/account-switcher") return value;
 
@@ -40,12 +49,6 @@ export function safeAuthReturnTo(value?: string): string {
 
 function authPath(mode: ClerkAuthMode) {
   return mode === "signIn" ? "/sign-in" : "/sign-up";
-}
-
-function authUrl(mode: ClerkAuthMode, returnTo: string, oauthError?: string) {
-  const params = new URLSearchParams({ returnTo });
-  if (oauthError) params.set("oauthError", oauthError);
-  return `${authPath(mode)}?${params.toString()}`;
 }
 
 function authErrorText(code?: string) {
@@ -74,10 +77,15 @@ export function ClerkAuthScreen({
   const errorText = googleError || authErrorText(oauthError);
 
   useEffect(() => {
-    const resetPendingAfterHistoryReturn = () => setGooglePending(false);
+    const resetPendingAfterHistoryReturn = () => {
+      if (googlePending) {
+        setGoogleError("لم يكتمل تسجيل الدخول عبر Google. أعد المحاولة أو استخدم البريد الإلكتروني.");
+        setGooglePending(false);
+      }
+    };
     window.addEventListener("pageshow", resetPendingAfterHistoryReturn);
     return () => window.removeEventListener("pageshow", resetPendingAfterHistoryReturn);
-  }, []);
+  }, [googlePending]);
 
   const continueWithGoogle = async () => {
     setGoogleError("");
@@ -105,10 +113,6 @@ export function ClerkAuthScreen({
     }
   };
 
-  const heading = mode === "signIn" ? "تسجيل الدخول" : "إنشاء حساب جديد";
-  const alternatePath = mode === "signIn" ? "/sign-up" : "/sign-in";
-  const alternateLabel = mode === "signIn" ? "إنشاء حساب جديد" : "لديك حساب؟ تسجيل الدخول";
-
   return (
     <main
       dir="rtl"
@@ -121,19 +125,14 @@ export function ClerkAuthScreen({
         <ArrowRight className="size-4" />
         العودة إلى شاشة البداية
       </Link>
-      <section className="mt-7 rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-6">
+      <section className="mt-7">
         <img
           src="/icons/qworx-icon-B3-light.svg"
           alt="Qworx"
           width={48}
           height={48}
-          className="mb-4 size-12"
+          className="mx-auto mb-4 size-12"
         />
-        <h1 className="text-xl font-extrabold text-foreground">{heading}</h1>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          تابع بأمان إلى حسابك في Qworx.
-        </p>
-
         <button
           type="button"
           onClick={() => void continueWithGoogle()}
@@ -161,7 +160,7 @@ export function ClerkAuthScreen({
               signUpForceRedirectUrl={returnTo}
               signUpFallbackRedirectUrl={returnTo}
               signUpUrl="/sign-up"
-              appearance={{ elements: { socialButtonsBlock: "hidden" } }}
+              appearance={hideClerkSocialButtons}
               fallback={<p role="status" className="py-4 text-center text-sm text-muted-foreground">جارٍ تحميل نموذج الدخول…</p>}
             />
           ) : (
@@ -174,17 +173,12 @@ export function ClerkAuthScreen({
               signInForceRedirectUrl={returnTo}
               signInFallbackRedirectUrl={returnTo}
               signInUrl="/sign-in"
-              appearance={{ elements: { socialButtonsBlock: "hidden" } }}
+              appearance={hideClerkSocialButtons}
               fallback={<p role="status" className="py-4 text-center text-sm text-muted-foreground">جارٍ تحميل نموذج التسجيل…</p>}
             />
           )}
         </div>
 
-        <p className="mt-4 text-center text-sm text-muted-foreground">
-          <Link to={alternatePath} search={{ returnTo }} className="font-bold text-foreground underline-offset-4 hover:underline">
-            {alternateLabel}
-          </Link>
-        </p>
       </section>
     </main>
   );
@@ -202,13 +196,17 @@ export function ClerkSsoCallback({
   providerErrorDescription?: string | undefined;
 }) {
   const returnTo = safeAuthReturnTo(requestedReturnTo);
+  const navigate = useNavigate();
   const isCancelled = [providerError, providerErrorDescription]
     .some((value) => value?.toLowerCase().includes("cancel") || value?.toLowerCase().includes("access_denied"));
   const callbackError = providerError || providerErrorDescription;
 
   useEffect(() => {
     if (!callbackError) return;
-    window.location.replace(authUrl(mode, returnTo, isCancelled ? "cancelled" : "failed"));
+    const destination = new URL(authPath(mode), window.location.origin);
+    destination.searchParams.set("returnTo", returnTo);
+    destination.searchParams.set("oauthError", isCancelled ? "cancelled" : "failed");
+    window.location.replace(destination.toString());
   }, [callbackError, isCancelled, mode, returnTo]);
 
   if (callbackError) {
@@ -218,9 +216,28 @@ export function ClerkSsoCallback({
   return (
     <main dir="rtl" className="flex min-h-[100dvh] flex-col items-center justify-center bg-background px-5 text-center">
       <HandleSSOCallback
-        navigateToApp={({ decorateUrl }) => window.location.replace(decorateUrl(returnTo))}
-        navigateToSignIn={() => window.location.replace(authUrl("signIn", returnTo, "failed"))}
-        navigateToSignUp={() => window.location.replace(authUrl("signUp", returnTo))}
+        navigateToApp={({ decorateUrl }) => {
+          const destination = decorateUrl(returnTo);
+          if (destination.startsWith("http")) {
+            window.location.href = destination;
+            return;
+          }
+          void navigate({ to: destination as never, replace: true });
+        }}
+        navigateToSignIn={() =>
+          void navigate({
+            to: "/sign-in",
+            search: { returnTo, oauthError: "failed" },
+            replace: true,
+          })
+        }
+        navigateToSignUp={() =>
+          void navigate({
+            to: "/sign-up",
+            search: { returnTo },
+            replace: true,
+          })
+        }
       />
       <CallbackStatus label="جارٍ إكمال تسجيل الدخول عبر Google…" />
       <Link to={authPath(mode)} search={{ returnTo, oauthError: "cancelled" }} className="mt-4 text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline">
