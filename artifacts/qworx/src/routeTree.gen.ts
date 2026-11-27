@@ -22,6 +22,8 @@ import { Route as ReelsRouteImport } from './routes/reels'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SewingRouteImport } from './routes/sewing'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as WorkshopGalleryRouteImport } from './routes/workshop-gallery'
 import { Route as WorkshopMarketRouteImport } from './routes/workshop-market'
@@ -45,6 +47,10 @@ import { Route as PostCommentsPostIdRouteImport } from './routes/post-comments.$
 import { Route as PostsPostIdRouteImport } from './routes/posts.$postId'
 import { Route as ProfilesProfileIdRouteImport } from './routes/profiles.$profileId'
 import { Route as ShowroomOrdersRouteImport } from './routes/showroom.orders'
+import { Route as SignInIndexRouteImport } from './routes/sign-in.index'
+import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
+import { Route as SignUpIndexRouteImport } from './routes/sign-up.index'
+import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
 import { Route as SuppliersSupplierIdRouteImport } from './routes/suppliers.$supplierId'
 import { Route as SuppliersFavoritesRouteImport } from './routes/suppliers.favorites'
 import { Route as TransporterRequestRouteImport } from './routes/transporter.request'
@@ -120,6 +126,16 @@ const SettingsRoute = SettingsRouteImport.update({
 const SewingRoute = SewingRouteImport.update({
   id: '/sewing',
   path: '/sewing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignUpRoute = SignUpRouteImport.update({
+  id: '/sign-up',
+  path: '/sign-up',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SupportRoute = SupportRouteImport.update({
@@ -237,6 +253,26 @@ const ShowroomOrdersRoute = ShowroomOrdersRouteImport.update({
   path: '/showroom/orders',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignInIndexRoute = SignInIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SignInRoute,
+} as any)
+const SignInSplatRoute = SignInSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => SignInRoute,
+} as any)
+const SignUpIndexRoute = SignUpIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SignUpRoute,
+} as any)
+const SignUpSplatRoute = SignUpSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => SignUpRoute,
+} as any)
 const SuppliersSupplierIdRoute = SuppliersSupplierIdRouteImport.update({
   id: '/suppliers/$supplierId',
   path: '/suppliers/$supplierId',
@@ -312,6 +348,8 @@ export interface FileRoutesByFullPath {
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sewing': typeof SewingRoute
+  '/sign-in': typeof SignInRouteWithChildren
+  '/sign-up': typeof SignUpRouteWithChildren
   '/support': typeof SupportRoute
   '/workshop-gallery': typeof WorkshopGalleryRoute
   '/workshop-market': typeof WorkshopMarketRoute
@@ -333,12 +371,16 @@ export interface FileRoutesByFullPath {
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/showroom/orders': typeof ShowroomOrdersRoute
+  '/sign-in/$': typeof SignInSplatRoute
+  '/sign-up/$': typeof SignUpSplatRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/transporter/request': typeof TransporterRequestRoute
   '/transporter/trips': typeof TransporterTripsRoute
   '/artisan/': typeof ArtisanIndexRoute
   '/management/': typeof ManagementIndexRoute
+  '/sign-in/': typeof SignInIndexRoute
+  '/sign-up/': typeof SignUpIndexRoute
   '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRouteWithChildren
   '/artisan/workers/$workerId': typeof ArtisanWorkersWorkerIdRoute
   '/orders/track/$token': typeof OrdersTrackTokenRoute
@@ -379,12 +421,16 @@ export interface FileRoutesByTo {
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/showroom/orders': typeof ShowroomOrdersRoute
+  '/sign-in/$': typeof SignInSplatRoute
+  '/sign-up/$': typeof SignUpSplatRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/transporter/request': typeof TransporterRequestRoute
   '/transporter/trips': typeof TransporterTripsRoute
   '/artisan': typeof ArtisanIndexRoute
   '/management': typeof ManagementIndexRoute
+  '/sign-in': typeof SignInIndexRoute
+  '/sign-up': typeof SignUpIndexRoute
   '/artisan/workers/$workerId': typeof ArtisanWorkersWorkerIdRoute
   '/orders/track/$token': typeof OrdersTrackTokenRoute
   '/suppliers/$supplierId/manage': typeof SuppliersSupplierIdManageRoute
@@ -407,6 +453,8 @@ export interface FileRoutesById {
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
   '/sewing': typeof SewingRoute
+  '/sign-in': typeof SignInRouteWithChildren
+  '/sign-up': typeof SignUpRouteWithChildren
   '/support': typeof SupportRoute
   '/workshop-gallery': typeof WorkshopGalleryRoute
   '/workshop-market': typeof WorkshopMarketRoute
@@ -428,12 +476,16 @@ export interface FileRoutesById {
   '/posts/$postId': typeof PostsPostIdRoute
   '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/showroom/orders': typeof ShowroomOrdersRoute
+  '/sign-in/$': typeof SignInSplatRoute
+  '/sign-up/$': typeof SignUpSplatRoute
   '/suppliers/$supplierId': typeof SuppliersSupplierIdRouteWithChildren
   '/suppliers/favorites': typeof SuppliersFavoritesRoute
   '/transporter/request': typeof TransporterRequestRoute
   '/transporter/trips': typeof TransporterTripsRoute
   '/artisan/': typeof ArtisanIndexRoute
   '/management/': typeof ManagementIndexRoute
+  '/sign-in/': typeof SignInIndexRoute
+  '/sign-up/': typeof SignUpIndexRoute
   '/artisan/opportunities/$opportunityId': typeof ArtisanOpportunitiesOpportunityIdRouteWithChildren
   '/artisan/workers/$workerId': typeof ArtisanWorkersWorkerIdRoute
   '/orders/track/$token': typeof OrdersTrackTokenRoute
@@ -458,6 +510,8 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/sewing'
+    | '/sign-in'
+    | '/sign-up'
     | '/support'
     | '/workshop-gallery'
     | '/workshop-market'
@@ -479,12 +533,16 @@ export interface FileRouteTypes {
     | '/posts/$postId'
     | '/profiles/$profileId'
     | '/showroom/orders'
+    | '/sign-in/$'
+    | '/sign-up/$'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/transporter/request'
     | '/transporter/trips'
     | '/artisan/'
     | '/management/'
+    | '/sign-in/'
+    | '/sign-up/'
     | '/artisan/opportunities/$opportunityId'
     | '/artisan/workers/$workerId'
     | '/orders/track/$token'
@@ -525,12 +583,16 @@ export interface FileRouteTypes {
     | '/posts/$postId'
     | '/profiles/$profileId'
     | '/showroom/orders'
+    | '/sign-in/$'
+    | '/sign-up/$'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/transporter/request'
     | '/transporter/trips'
     | '/artisan'
     | '/management'
+    | '/sign-in'
+    | '/sign-up'
     | '/artisan/workers/$workerId'
     | '/orders/track/$token'
     | '/suppliers/$supplierId/manage'
@@ -552,6 +614,8 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/sewing'
+    | '/sign-in'
+    | '/sign-up'
     | '/support'
     | '/workshop-gallery'
     | '/workshop-market'
@@ -573,12 +637,16 @@ export interface FileRouteTypes {
     | '/posts/$postId'
     | '/profiles/$profileId'
     | '/showroom/orders'
+    | '/sign-in/$'
+    | '/sign-up/$'
     | '/suppliers/$supplierId'
     | '/suppliers/favorites'
     | '/transporter/request'
     | '/transporter/trips'
     | '/artisan/'
     | '/management/'
+    | '/sign-in/'
+    | '/sign-up/'
     | '/artisan/opportunities/$opportunityId'
     | '/artisan/workers/$workerId'
     | '/orders/track/$token'
@@ -602,6 +670,8 @@ export interface RootRouteChildren {
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
   SewingRoute: typeof SewingRoute
+  SignInRoute: typeof SignInRouteWithChildren
+  SignUpRoute: typeof SignUpRouteWithChildren
   SupportRoute: typeof SupportRoute
   WorkshopGalleryRoute: typeof WorkshopGalleryRoute
   WorkshopMarketRoute: typeof WorkshopMarketRoute
@@ -708,6 +778,20 @@ declare module '@tanstack/react-router' {
       path: '/sewing'
       fullPath: '/sewing'
       preLoaderRoute: typeof SewingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-up': {
+      id: '/sign-up'
+      path: '/sign-up'
+      fullPath: '/sign-up'
+      preLoaderRoute: typeof SignUpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/support': {
@@ -870,6 +954,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/showroom/orders'
       preLoaderRoute: typeof ShowroomOrdersRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/sign-in/': {
+      id: '/sign-in/'
+      path: '/'
+      fullPath: '/sign-in/'
+      preLoaderRoute: typeof SignInIndexRouteImport
+      parentRoute: typeof SignInRoute
+    }
+    '/sign-in/$': {
+      id: '/sign-in/$'
+      path: '/$'
+      fullPath: '/sign-in/$'
+      preLoaderRoute: typeof SignInSplatRouteImport
+      parentRoute: typeof SignInRoute
+    }
+    '/sign-up/': {
+      id: '/sign-up/'
+      path: '/'
+      fullPath: '/sign-up/'
+      preLoaderRoute: typeof SignUpIndexRouteImport
+      parentRoute: typeof SignUpRoute
+    }
+    '/sign-up/$': {
+      id: '/sign-up/$'
+      path: '/$'
+      fullPath: '/sign-up/$'
+      preLoaderRoute: typeof SignUpSplatRouteImport
+      parentRoute: typeof SignUpRoute
     }
     '/suppliers/$supplierId': {
       id: '/suppliers/$supplierId'
@@ -1034,6 +1146,32 @@ const ManagementRouteWithChildren = ManagementRoute._addFileChildren(
   ManagementRouteChildren,
 )
 
+interface SignInRouteChildren {
+  SignInSplatRoute: typeof SignInSplatRoute
+  SignInIndexRoute: typeof SignInIndexRoute
+}
+
+const SignInRouteChildren: SignInRouteChildren = {
+  SignInSplatRoute: SignInSplatRoute,
+  SignInIndexRoute: SignInIndexRoute,
+}
+
+const SignInRouteWithChildren =
+  SignInRoute._addFileChildren(SignInRouteChildren)
+
+interface SignUpRouteChildren {
+  SignUpSplatRoute: typeof SignUpSplatRoute
+  SignUpIndexRoute: typeof SignUpIndexRoute
+}
+
+const SignUpRouteChildren: SignUpRouteChildren = {
+  SignUpSplatRoute: SignUpSplatRoute,
+  SignUpIndexRoute: SignUpIndexRoute,
+}
+
+const SignUpRouteWithChildren =
+  SignUpRoute._addFileChildren(SignUpRouteChildren)
+
 interface SuppliersSupplierIdRouteChildren {
   SuppliersSupplierIdManageRoute: typeof SuppliersSupplierIdManageRoute
 }
@@ -1059,6 +1197,8 @@ const rootRouteChildren: RootRouteChildren = {
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
   SewingRoute: SewingRoute,
+  SignInRoute: SignInRouteWithChildren,
+  SignUpRoute: SignUpRouteWithChildren,
   SupportRoute: SupportRoute,
   WorkshopGalleryRoute: WorkshopGalleryRoute,
   WorkshopMarketRoute: WorkshopMarketRoute,

@@ -1,4 +1,4 @@
-import { SignIn, useAuth, useSessionList, useUser } from "@clerk/react";
+import { useAuth, useSessionList, useUser } from "@clerk/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Check, CircleUserRound, House, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -28,7 +28,6 @@ function AccountSwitcherScreen() {
   const { state } = useQworxState();
   const [switchingId, setSwitchingId] = useState("");
   const [returningHome, setReturningHome] = useState(false);
-  const [showSignIn, setShowSignIn] = useState(false);
   const [error, setError] = useState("");
   const [loadingTimedOut, setLoadingTimedOut] = useState(false);
   const authPending = !isAuthLoaded || (isSignedIn && !isLoaded);
@@ -225,34 +224,19 @@ function AccountSwitcherScreen() {
             </p>
           ) : null}
 
-          {showSignIn ? (
-            <div className="mt-4 rounded-2xl border border-border bg-background p-3">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-foreground">الدخول بحساب موجود</p>
-                <button
-                  type="button"
-                  onClick={() => setShowSignIn(false)}
-                  className="text-xs font-semibold text-muted-foreground"
-                >
-                  إغلاق
-                </button>
-              </div>
-              <SignIn
-                routing="hash"
-                withSignUp={false}
-                forceRedirectUrl="/account-switcher"
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowSignIn(true)}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3 text-sm font-bold text-background"
-            >
-              <Plus className="size-4" />
-              الدخول بحساب موجود
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() =>
+              void navigate({
+                to: "/sign-in",
+                search: { returnTo: "/account-switcher" },
+              })
+            }
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3 text-sm font-bold text-background"
+          >
+            <Plus className="size-4" />
+            الدخول بحساب موجود
+          </button>
 
           <p className="mt-3 text-center text-[11px] text-muted-foreground">
             هذه الشاشة لا تنشئ حساباً جديداً ولا تنهي جلسة الحساب الحالي.

@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef, type ReactNode } from "react";
 import { ClerkProvider, useAuth, useClerk } from "@clerk/react";
+import { arSA } from "@clerk/localizations";
 import { publishableKeyFromHost } from "@clerk/react/internal";
 import { Capacitor } from "@capacitor/core";
 import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
@@ -174,16 +175,36 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
   const pathname = useRouterState({ select: (routerState) => routerState.location.pathname });
   const clerkKey = publishableKeyFromHost(
     typeof window === "undefined" ? "" : window.location.hostname,
     import.meta.env["VITE_CLERK_PUBLISHABLE_KEY"],
   );
+  const clerkRouterPush = (to: string) => {
+    if (/^https?:\/\//i.test(to)) {
+      window.location.assign(to);
+      return;
+    }
+    void router.navigate({ to: to as never });
+  };
+  const clerkRouterReplace = (to: string) => {
+    if (/^https?:\/\//i.test(to)) {
+      window.location.replace(to);
+      return;
+    }
+    void router.navigate({ to: to as never, replace: true });
+  };
 
   return (
     <ClerkProvider
       publishableKey={clerkKey}
       proxyUrl={import.meta.env["VITE_CLERK_PROXY_URL"]}
+      localization={arSA}
+      signInUrl="/sign-in"
+      signUpUrl="/sign-up"
+      routerPush={clerkRouterPush}
+      routerReplace={clerkRouterReplace}
       appearance={{
         variables: {
           colorPrimary: "#20201f",

@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Camera, QrCode } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { SignInButton, SignUpButton, useUser } from "@clerk/react";
+import { useUser } from "@clerk/react";
 
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
@@ -20,6 +20,7 @@ function JoinWorkshop() {
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const authReturnTo = `/artisan/join${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 
   useEffect(() => {
     setToken(new URLSearchParams(window.location.search).get("token") ?? "");
@@ -92,8 +93,20 @@ function JoinWorkshop() {
       <p className="mt-1 text-sm text-muted-foreground">امسح رمز الدعوة أو أدخل رمزه للارتباط بسوق الورشة.</p>
       {!user && (
         <div className="mt-4 space-y-2">
-          <SignUpButton mode="modal"><button className="w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background">إنشاء حساب عامل</button></SignUpButton>
-          <SignInButton mode="modal"><button className="w-full rounded-xl border border-border bg-card py-3 text-sm font-bold">تسجيل الدخول</button></SignInButton>
+          <Link
+            to="/sign-up"
+            search={{ returnTo: authReturnTo }}
+            className="flex w-full items-center justify-center rounded-xl bg-foreground py-3 text-sm font-bold text-background"
+          >
+            إنشاء حساب عامل
+          </Link>
+          <Link
+            to="/sign-in"
+            search={{ returnTo: authReturnTo }}
+            className="flex w-full items-center justify-center rounded-xl border border-border bg-card py-3 text-sm font-bold"
+          >
+            تسجيل الدخول
+          </Link>
         </div>
       )}
       {scanning ? <video ref={video} className="mt-5 aspect-square w-full rounded-2xl bg-black object-cover" /> : null}

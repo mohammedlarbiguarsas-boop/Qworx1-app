@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { SignInButton, SignUpButton, useAuth, useSessionList, useUser } from "@clerk/react";
+import { useAuth, useSessionList, useUser } from "@clerk/react";
 import { House } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -164,16 +164,18 @@ function OnboardingScreen() {
 
         {!isSignedIn && (
           <div className="mt-8 grid gap-3">
-            <SignUpButton mode="modal">
-              <button className="h-12 w-full rounded-xl bg-foreground px-5 text-sm font-bold text-background shadow-sm">
-                إنشاء حساب جديد
-              </button>
-            </SignUpButton>
-            <SignInButton mode="modal">
-              <button className="h-12 w-full rounded-xl border border-border bg-card px-5 text-sm font-bold text-foreground">
-                تسجيل الدخول
-              </button>
-            </SignInButton>
+            <Link
+              to="/sign-up"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-foreground px-5 text-sm font-bold text-background shadow-sm"
+            >
+              إنشاء حساب جديد
+            </Link>
+            <Link
+              to="/sign-in"
+              className="flex h-12 w-full items-center justify-center rounded-xl border border-border bg-card px-5 text-sm font-bold text-foreground"
+            >
+              تسجيل الدخول
+            </Link>
           </div>
         )}
         {isSignedIn && (
