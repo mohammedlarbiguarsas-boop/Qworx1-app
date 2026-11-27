@@ -205,13 +205,7 @@ function RootComponent() {
             <ClerkQueryClientCacheInvalidator />
             <CloudRoleSync />
             <QworxHeaderProvider>
-              <QworxHeader
-                hidden={
-                  pathname === "/reels" ||
-                  pathname === "/search" ||
-                  pathname.startsWith("/orders/track/")
-                }
-              />
+              <RouteAwareQworxHeader pathname={pathname} />
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
             </QworxHeaderProvider>
@@ -219,6 +213,34 @@ function RootComponent() {
         </I18nProvider>
       </QueryClientProvider>
     </ClerkProvider>
+  );
+}
+
+function RouteAwareQworxHeader({ pathname }: { pathname: string }) {
+  const { isLoaded, isSignedIn } = useAuth();
+  const authScreen =
+    pathname === "/onboarding" ||
+    pathname === "/account-switcher" ||
+    pathname === "/artisan/join" ||
+    pathname === "/sign-in" ||
+    pathname.startsWith("/sign-in/") ||
+    pathname === "/sign-up" ||
+    pathname.startsWith("/sign-up/");
+  const hiddenRoute =
+    pathname === "/reels" ||
+    pathname === "/search" ||
+    pathname.startsWith("/orders/track/");
+  const publicGallery =
+    pathname === "/workshop-gallery" || /^\/suppliers\/[^/]+$/.test(pathname);
+
+  return (
+    <QworxHeader
+      hidden={
+        authScreen ||
+        hiddenRoute ||
+        ((!isLoaded || !isSignedIn) && !publicGallery)
+      }
+    />
   );
 }
 
