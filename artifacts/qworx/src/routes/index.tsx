@@ -93,13 +93,18 @@ function HomeScreen() {
   const { state: accountState, isLoading: accountLoading, isError: accountError } = useQworxState();
 
   useEffect(() => {
-    if (!authLoaded || !isSignedIn) return;
+    if (!authLoaded) return;
+    if (!isSignedIn) {
+      clearProfession();
+      void navigate({ to: "/onboarding", replace: true });
+      return;
+    }
     if (accountError) {
       clearProfession();
       void navigate({ to: "/onboarding", replace: true });
       return;
     }
-    if (!accountLoading && accountState && !accountState.profile?.role) {
+    if (!accountLoading && (!accountState || !accountState.profile?.role)) {
       clearProfession();
       void navigate({ to: "/onboarding", replace: true });
     }
@@ -120,13 +125,59 @@ function HomeScreen() {
   }, [professionReady, profession, navigate]);
 
   useEffect(() => {
-    if (!authLoaded || !isSignedIn || !accountLoading) return;
+    if (!authLoaded || !isSignedIn || (professionReady && !accountLoading)) return;
     const timeout = window.setTimeout(() => {
       clearProfession();
       void navigate({ to: "/onboarding", replace: true });
-    }, 10_000);
+    }, 4_000);
     return () => window.clearTimeout(timeout);
-  }, [accountLoading, authLoaded, clearProfession, isSignedIn, navigate]);
+  }, [accountLoading, authLoaded, clearProfession, isSignedIn, navigate, professionReady]);
+
+  // Keep the guest entry screen usable immediately; do not wait for local role
+  // storage or the authenticated account query before showing sign-in options.
+  if (!authLoaded || !isSignedIn) {
+    return (
+      <main dir="rtl" className="mx-auto flex min-h-[100dvh] max-w-md flex-col bg-background px-5 pb-8 pt-8">
+        <img
+          src="/qworx-icon-B2-scene.svg"
+          alt=""
+          width={220}
+          height={220}
+          className="mx-auto mb-7 block h-auto w-[220px]"
+        />
+        <header className="text-center">
+          <h1 className="text-[27px] font-extrabold leading-tight tracking-tight text-foreground">
+            أهلاً بك في Qworx
+          </h1>
+          <p className="mx-auto mt-2 max-w-sm text-[14px] leading-relaxed text-muted-foreground">
+            إدارة الورشات والطلبات والنقل ومعارض الأثاث في مكان واحد.
+          </p>
+        </header>
+        <div className="mt-8 grid gap-3">
+          <Link
+            to="/sign-up"
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-foreground px-5 text-sm font-bold text-background shadow-sm"
+          >
+            إنشاء حساب جديد
+          </Link>
+          <Link
+            to="/sign-in"
+            className="flex h-12 w-full items-center justify-center rounded-xl border border-border bg-card px-5 text-sm font-bold text-foreground"
+          >
+            تسجيل الدخول
+          </Link>
+        </div>
+        <div className="mt-auto pt-10 text-center">
+          <Link
+            to="/workshop-gallery"
+            className="inline-flex min-h-10 items-center justify-center px-3 text-sm font-semibold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            تصفح المعارض والورشات كزائر
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
   if (!professionReady) {
     return (
