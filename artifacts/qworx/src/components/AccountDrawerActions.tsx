@@ -1,9 +1,10 @@
-import { useClerk } from "@clerk/react";
+import { useClerk, useUser } from "@clerk/react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { House, LogOut, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import { useProfession } from "@/lib/profession";
+import { useDevTestLoginStatus } from "@/lib/dev-test-login";
 
 export function AccountDrawerActions({
   onClose,
@@ -14,8 +15,12 @@ export function AccountDrawerActions({
 }) {
   const navigate = useNavigate();
   const { signOut } = useClerk();
+  const { user } = useUser();
   const { clearProfession } = useProfession();
   const [logoutError, setLogoutError] = useState("");
+  const isDevTestUser =
+    import.meta.env.DEV && typeof user?.publicMetadata["qworxDevTestRole"] === "string";
+  const { data: devTestStatus } = useDevTestLoginStatus(isDevTestUser);
 
   const openAccountSwitcher = () => {
     onClose();
@@ -44,6 +49,16 @@ export function AccountDrawerActions({
         >
           <House className="size-4" />
           العودة إلى الرئيسية
+        </Link>
+      ) : null}
+      {devTestStatus?.enabled ? (
+        <Link
+          to="/dev-test-login"
+          onClick={onClose}
+          className="flex w-full items-center gap-3 rounded-xl border border-dashed border-border px-3 py-3 text-start text-sm font-bold text-foreground hover:bg-surface"
+        >
+          <UsersRound className="size-4" />
+          تبديل دور الاختبار
         </Link>
       ) : null}
       <button

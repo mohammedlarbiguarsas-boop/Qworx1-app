@@ -9,6 +9,39 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface DevTestLoginStatus {
+  enabled: boolean;
+}
+
+export type DevTestLoginRequestRole = typeof DevTestLoginRequestRole[keyof typeof DevTestLoginRequestRole];
+
+
+export const DevTestLoginRequestRole = {
+  workshopOwner: 'workshopOwner',
+  supplier: 'supplier',
+  transporter: 'transporter',
+  worker: 'worker',
+} as const;
+
+export interface DevTestLoginRequest {
+  role: DevTestLoginRequestRole;
+}
+
+export type DevTestLoginTicketRole = typeof DevTestLoginTicketRole[keyof typeof DevTestLoginTicketRole];
+
+
+export const DevTestLoginTicketRole = {
+  workshopOwner: 'workshopOwner',
+  supplier: 'supplier',
+  transporter: 'transporter',
+  worker: 'worker',
+} as const;
+
+export interface DevTestLoginTicket {
+  ticket: string;
+  role: DevTestLoginTicketRole;
+}
+
 export type QworxActionAction = typeof QworxActionAction[keyof typeof QworxActionAction];
 
 

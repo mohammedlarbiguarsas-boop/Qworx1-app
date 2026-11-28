@@ -20,6 +20,9 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  DevTestLoginRequest,
+  DevTestLoginStatus,
+  DevTestLoginTicket,
   GetQworxStateParams,
   HealthStatus,
   PublicWorkshopGallery,
@@ -297,6 +300,154 @@ export const useQworxAction = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getQworxActionMutationOptions(options));
+    }
+
+export const getGetDevTestLoginStatusUrl = () => {
+
+
+
+
+  return `/api/qworx/dev-test-login/status`
+}
+
+/**
+ * @summary Check whether development test login is explicitly enabled
+ */
+export const getDevTestLoginStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<DevTestLoginStatus> => {
+
+  return customFetch<DevTestLoginStatus>(getGetDevTestLoginStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDevTestLoginStatusQueryKey = () => {
+    return [
+    `/api/qworx/dev-test-login/status`
+    ] as const;
+    }
+
+
+export const getGetDevTestLoginStatusQueryOptions = <TData = Awaited<ReturnType<typeof getDevTestLoginStatus>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDevTestLoginStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDevTestLoginStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDevTestLoginStatus>>> = ({ signal }) => getDevTestLoginStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDevTestLoginStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDevTestLoginStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getDevTestLoginStatus>>>
+export type GetDevTestLoginStatusQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Check whether development test login is explicitly enabled
+ */
+
+export function useGetDevTestLoginStatus<TData = Awaited<ReturnType<typeof getDevTestLoginStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDevTestLoginStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDevTestLoginStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDevTestLoginUrl = () => {
+
+
+
+
+  return `/api/qworx/dev-test-login`
+}
+
+/**
+ * @summary Issue a short-lived Clerk ticket for an allowlisted development test role
+ */
+export const createDevTestLogin = async (devTestLoginRequest: DevTestLoginRequest, options?: Parameters<typeof customFetch>[1]): Promise<DevTestLoginTicket> => {
+
+  return customFetch<DevTestLoginTicket>(getCreateDevTestLoginUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(devTestLoginRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateDevTestLoginMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDevTestLogin>>, TError,{data: BodyType<DevTestLoginRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDevTestLogin>>, TError,{data: BodyType<DevTestLoginRequest>}, TContext> => {
+
+const mutationKey = ['createDevTestLogin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDevTestLogin>>, {data: BodyType<DevTestLoginRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createDevTestLogin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDevTestLoginMutationResult = NonNullable<Awaited<ReturnType<typeof createDevTestLogin>>>
+    export type CreateDevTestLoginMutationBody = BodyType<DevTestLoginRequest>
+    export type CreateDevTestLoginMutationError = ErrorType<void>
+
+    /**
+ * @summary Issue a short-lived Clerk ticket for an allowlisted development test role
+ */
+export const useCreateDevTestLogin = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDevTestLogin>>, TError,{data: BodyType<DevTestLoginRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createDevTestLogin>>,
+        TError,
+        {data: BodyType<DevTestLoginRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateDevTestLoginMutationOptions(options));
     }
 
 export const getGetWorkshopOrderTrackingUrl = (token: string,) => {

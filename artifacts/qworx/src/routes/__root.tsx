@@ -243,6 +243,7 @@ function RouteAwareQworxHeader({ pathname }: { pathname: string }) {
   const authScreen =
     pathname === "/onboarding" ||
     pathname === "/account-switcher" ||
+    pathname === "/dev-test-login" ||
     pathname === "/artisan/join" ||
     pathname === "/sign-in" ||
     pathname.startsWith("/sign-in/") ||

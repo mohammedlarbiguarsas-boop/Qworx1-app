@@ -3,6 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { DevTestLoginEntry } from "@/components/DevTestLoginEntry";
+
 export type ClerkAuthMode = "signIn" | "signUp";
 
 export type ClerkAuthSearch = {
@@ -192,6 +194,8 @@ export function ClerkAuthScreen({
             />
           )}
         </div>
+
+        {import.meta.env.DEV ? <DevTestLoginEntry /> : null}
 
       </section>
     </main>

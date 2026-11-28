@@ -46,6 +46,27 @@ export const QworxActionResponse = zod.object({
 
 
 /**
+ * @summary Check whether development test login is explicitly enabled
+ */
+export const GetDevTestLoginStatusResponse = zod.object({
+  "enabled": zod.boolean()
+})
+
+
+/**
+ * @summary Issue a short-lived Clerk ticket for an allowlisted development test role
+ */
+export const CreateDevTestLoginBody = zod.object({
+  "role": zod.enum(['workshopOwner', 'supplier', 'transporter', 'worker'])
+})
+
+export const CreateDevTestLoginResponse = zod.object({
+  "ticket": zod.string(),
+  "role": zod.enum(['workshopOwner', 'supplier', 'transporter', 'worker'])
+})
+
+
+/**
  * @summary Read a public, privacy-limited production status page
  */
 export const getWorkshopOrderTrackingPathTokenMin = 32;

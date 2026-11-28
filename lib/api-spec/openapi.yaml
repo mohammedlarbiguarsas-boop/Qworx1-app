@@ -78,6 +78,40 @@ paths:
         "401": { description: Authentication required }
         "404": { description: Resource not found }
         "409": { description: Resource is no longer available }
+  /qworx/dev-test-login/status:
+    get:
+      operationId: getDevTestLoginStatus
+      tags: [qworx]
+      summary: Check whether development test login is explicitly enabled
+      responses:
+        "200":
+          description: Development-only feature availability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevTestLoginStatus"
+  /qworx/dev-test-login:
+    post:
+      operationId: createDevTestLogin
+      tags: [qworx]
+      summary: Issue a short-lived Clerk ticket for an allowlisted development test role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DevTestLoginRequest"
+      responses:
+        "200":
+          description: Short-lived, single-use Clerk sign-in ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevTestLoginTicket"
+        "400": { description: Unsupported role }
+        "403": { description: Same-origin request required }
+        "404": { description: Development test login is disabled }
+        "503": { description: Test identity could not be prepared }
   /qworx/workshop-orders/tracking/{token}:
     get:
       operationId: getWorkshopOrderTracking
@@ -252,6 +286,26 @@ components:
           type: string
       required:
         - status
+    DevTestLoginStatus:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    DevTestLoginRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [workshopOwner, supplier, transporter, worker]
+    DevTestLoginTicket:
+      type: object
+      required: [ticket, role]
+      properties:
+        ticket: { type: string }
+        role:
+          type: string
+          enum: [workshopOwner, supplier, transporter, worker]
     QworxAction:
       type: object
       required: [action, data]
