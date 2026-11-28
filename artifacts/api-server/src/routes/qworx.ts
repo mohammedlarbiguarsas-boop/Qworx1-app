@@ -1642,6 +1642,22 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   }
 
   const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
+  if (!profile) {
+    res.json({
+      profile: null,
+      posts: [],
+      relations: [],
+      linkedWorkshops: [],
+      linkedSuppliers: [],
+      workshopOrders: [],
+      tasks: [],
+      availableTasks: [],
+      transportTrips: [],
+      sewingOrders: [],
+      showroomOrders: [],
+    });
+    return;
+  }
   const requestedPostId = text(req.query.postId, 36);
   if (requestedPostId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedPostId)) {
     res.status(400).json({ error: "Valid post ID required" });

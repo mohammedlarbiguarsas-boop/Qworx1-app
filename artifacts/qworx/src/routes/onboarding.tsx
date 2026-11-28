@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useAuth, useSessionList, useUser } from "@clerk/react";
+import { useAuth, useClerk, useSessionList, useUser } from "@clerk/react";
 import { House } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -31,9 +31,10 @@ export const Route = createFileRoute("/onboarding")({
 function OnboardingScreen() {
   const navigate = useNavigate();
   const { user } = useUser();
-  const { isSignedIn } = useAuth();
+  const { isLoaded: authLoaded, isSignedIn } = useAuth();
+  const { signOut } = useClerk();
   const { isLoaded: sessionsLoaded, sessions, setActive } = useSessionList();
-  const { state, isLoading } = useQworxState();
+  const { state, isLoading, isError: profileLoadError, refetch } = useQworxState();
   const saveProfile = useQworxAction();
   const profile = state?.profile;
   const [error, setError] = useState("");
@@ -41,7 +42,24 @@ function OnboardingScreen() {
   const [selectedProfession, setSelectedProfession] = useState<Profession | null>(null);
   const [returningHome, setReturningHome] = useState(false);
   const [returnError, setReturnError] = useState("");
+  const [profileLoadTimedOut, setProfileLoadTimedOut] = useState(false);
   const savedSession = sessions?.find((session) => session.status === "active");
+  useEffect(() => {
+    if (!authLoaded || !isSignedIn || !isLoading) {
+      setProfileLoadTimedOut(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => setProfileLoadTimedOut(true), 10_000);
+    return () => window.clearTimeout(timeout);
+  }, [authLoaded, isLoading, isSignedIn]);
+
+  const returnToSignIn = async () => {
+    try {
+      await signOut({ redirectUrl: "/sign-in" });
+    } catch {
+      setReturnError("تعذر إنهاء الجلسة. أعد تحميل الصفحة أو حاول مرة أخرى.");
+    }
+  };
   useEffect(() => {
     if (isLoading || !isSignedIn || !profile?.role) return;
     const stage = profile.profileDetails?.onboardingStage;
@@ -150,7 +168,7 @@ function OnboardingScreen() {
             </Link>
           </div>
         )}
-        {isSignedIn && !isLoading && !profile?.role && (
+        {isSignedIn && authLoaded && !isLoading && !profileLoadError && !profileLoadTimedOut && !profile?.role && (
           <div className="mt-8">
             <h2 className="mb-3 text-sm font-extrabold text-foreground">اختر واجهة واحدة لحسابك</h2>
             <ProfessionCards
@@ -189,6 +207,32 @@ function OnboardingScreen() {
             )}
           </div>
         )}
+        {isSignedIn && authLoaded && (profileLoadError || profileLoadTimedOut) ? (
+          <section className="mt-8 rounded-2xl border border-border bg-card p-4 text-center">
+            <p role="alert" className="text-sm leading-relaxed text-foreground">
+              تعذر تحميل بيانات الحساب. أعد المحاولة، أو سجّل الخروج ثم ادخل مجدداً.
+            </p>
+            <div className="mt-4 grid gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileLoadTimedOut(false);
+                  void refetch();
+                }}
+                className="min-h-11 rounded-xl bg-foreground px-4 text-sm font-bold text-background"
+              >
+                إعادة المحاولة
+              </button>
+              <button
+                type="button"
+                onClick={() => void returnToSignIn()}
+                className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold text-foreground"
+              >
+                العودة إلى تسجيل الدخول
+              </button>
+            </div>
+          </section>
+        ) : null}
 
         {((isSignedIn && !isLoading && !!profile?.role) ||
           (!isSignedIn && sessionsLoaded && !!savedSession)) && (

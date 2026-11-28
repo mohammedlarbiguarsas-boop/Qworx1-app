@@ -95,9 +95,14 @@ export function ProfessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const stored = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-    if (isKnownProfession(stored)) setProfessionState(stored);
-    setReady(true);
+    try {
+      const stored = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
+      if (isKnownProfession(stored)) setProfessionState(stored);
+    } catch {
+      setProfessionState(null);
+    } finally {
+      setReady(true);
+    }
   }, []);
 
   const setProfession = useCallback((next: Profession) => {

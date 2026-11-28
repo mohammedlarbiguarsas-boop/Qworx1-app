@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useAuth } from "@clerk/react";
 import { ChevronRight, ClipboardList, Flame, LoaderCircle, Store, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
@@ -85,15 +86,47 @@ function OrderCard({ order }: { order: Order }) {
 
 function HomeScreen() {
   const { t, dir } = useI18n();
-  const { profession, ready: professionReady } = useProfession();
+  const { profession, ready: professionReady, clearProfession } = useProfession();
+  const { isLoaded: authLoaded, isSignedIn } = useAuth();
   const navigate = useNavigate();
   const { feedFilter } = useQworxFeedFilter();
+  const { state: accountState, isLoading: accountLoading, isError: accountError } = useQworxState();
+
+  useEffect(() => {
+    if (!authLoaded || !isSignedIn) return;
+    if (accountError) {
+      clearProfession();
+      void navigate({ to: "/onboarding", replace: true });
+      return;
+    }
+    if (!accountLoading && accountState && !accountState.profile?.role) {
+      clearProfession();
+      void navigate({ to: "/onboarding", replace: true });
+    }
+  }, [
+    accountError,
+    accountLoading,
+    accountState,
+    authLoaded,
+    clearProfession,
+    isSignedIn,
+    navigate,
+  ]);
 
   useEffect(() => {
     if (!professionReady) return;
     if (!profession) navigate({ to: "/onboarding" });
     else if (profession === "transporter") navigate({ to: "/transporter/trips" });
   }, [professionReady, profession, navigate]);
+
+  useEffect(() => {
+    if (!authLoaded || !isSignedIn || !accountLoading) return;
+    const timeout = window.setTimeout(() => {
+      clearProfession();
+      void navigate({ to: "/onboarding", replace: true });
+    }, 10_000);
+    return () => window.clearTimeout(timeout);
+  }, [accountLoading, authLoaded, clearProfession, isSignedIn, navigate]);
 
   if (!professionReady) {
     return (
