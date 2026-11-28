@@ -1,4 +1,5 @@
 import {
+  jsonb,
   integer,
   index,
   numeric,
@@ -13,6 +14,21 @@ import { z } from "zod/v4";
 import { qworxInventoryItems } from "./qworx-inventory";
 import { qworxWorkshops } from "./qworx";
 
+export type QworxWorkshopModelComponent = {
+  id: string;
+  name: string;
+  defaultQuantity: number;
+  length: number | null;
+  lengthUnit: "cm" | "meter";
+  laborCost: number;
+  materialUse: Array<{
+    materialKey: string;
+    quantity: number;
+    unit: string;
+    scaleWithLength?: boolean;
+  }>;
+};
+
 export const qworxWorkshopModels = pgTable(
   "qworx_workshop_models",
   {
@@ -22,15 +38,17 @@ export const qworxWorkshopModels = pgTable(
       .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     sofaType: text("sofa_type").notNull(),
-    standardLengthCm: integer("standard_length_cm").notNull(),
-    standardWidthCm: integer("standard_width_cm").notNull(),
-    seatCount: integer("seat_count").notNull(),
+    standardLengthCm: integer("standard_length_cm"),
+    standardWidthCm: integer("standard_width_cm"),
+    seatCount: integer("seat_count"),
     woodQuantity: numeric("wood_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
     fabricQuantity: numeric("fabric_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
     foamQuantity: numeric("foam_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
     glueQuantity: numeric("glue_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
     agrafesQuantity: numeric("agrafes_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
     laborCost: numeric("labor_cost", { precision: 12, scale: 2 }).notNull().default("0"),
+    category: text("category").notNull().default(""),
+    components: jsonb("components").$type<QworxWorkshopModelComponent[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -45,8 +63,9 @@ export const qworxWorkshopMaterialCosts = pgTable(
       .notNull()
       .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
     materialKey: text("material_key").notNull(),
+    label: text("label").notNull().default(""),
     unit: text("unit").notNull(),
-    unitCost: numeric("unit_cost", { precision: 12, scale: 2 }).notNull().default("0"),
+    unitCost: numeric("unit_cost", { precision: 14, scale: 4 }).notNull().default("0"),
     inventoryItemId: uuid("inventory_item_id").references(() => qworxInventoryItems.id, {
       onDelete: "set null",
     }),

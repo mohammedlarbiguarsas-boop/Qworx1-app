@@ -71,6 +71,8 @@ const objectStorage = new ObjectStorageService();
 const stages = new Set(["carcass", "foam", "upholstery", "assembly", "ready"]);
 const text = (value: unknown, max = 200) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
+const isValidWorkshopUnit = (value: string) =>
+  value.length > 0 && value.length <= 24 && !/[\u0000-\u001f]/.test(value);
 type WorkshopOrderRow = typeof qworxWorkshopOrders.$inferSelect & { workshopName?: string };
 const workerWorkshopOrderView = (order: WorkshopOrderRow) => ({
   id: order.id,
@@ -5318,16 +5320,51 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const workshop = await workshopForOwner(userId);
     const modelId = text(data.modelId, 50);
     const name = text(data.name, 80);
-    const sofaType = text(data.sofaType, 40);
-    const standardLengthCm = Number(data.standardLengthCm);
-    const standardWidthCm = Number(data.standardWidthCm);
-    const seatCount = Number(data.seatCount);
+    const sofaType = text(data.sofaType, 80);
+    const category = text(data.category, 80);
+    const standardLengthCm = data.standardLengthCm == null || data.standardLengthCm === ""
+      ? null
+      : Number(data.standardLengthCm);
+    const standardWidthCm = data.standardWidthCm == null || data.standardWidthCm === ""
+      ? null
+      : Number(data.standardWidthCm);
+    const seatCount = data.seatCount == null || data.seatCount === "" ? null : Number(data.seatCount);
     const woodQuantity = Number(data.woodQuantity);
     const fabricQuantity = Number(data.fabricQuantity);
     const foamQuantity = Number(data.foamQuantity);
     const glueQuantity = Number(data.glueQuantity);
     const agrafesQuantity = Number(data.agrafesQuantity);
     const laborCost = Number(data.laborCost);
+    const componentsInput = Array.isArray(data.components) ? data.components : [];
+    const workshopMaterials = workshop
+      ? await db.select({
+          materialKey: qworxWorkshopMaterialCosts.materialKey,
+          unit: qworxWorkshopMaterialCosts.unit,
+        }).from(qworxWorkshopMaterialCosts)
+        .where(eq(qworxWorkshopMaterialCosts.workshopId, workshop.id))
+      : [];
+    const materialUnits = new Map(workshopMaterials.map((item) => [item.materialKey, item.unit]));
+    const components = componentsInput.map((entry) => {
+      const component = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+      const materialUseInput = Array.isArray(component.materialUse) ? component.materialUse : [];
+      return {
+        id: text(component.id, 80),
+        name: text(component.name, 80),
+        defaultQuantity: Number(component.defaultQuantity),
+        length: component.length == null || component.length === "" ? null : Number(component.length),
+        lengthUnit: text(component.lengthUnit, 16),
+        laborCost: Number(component.laborCost),
+        materialUse: materialUseInput.map((use) => {
+          const item = use && typeof use === "object" ? use as Record<string, unknown> : {};
+          return {
+            materialKey: text(item.materialKey, 80),
+            quantity: Number(item.quantity),
+            unit: text(item.unit, 24),
+            scaleWithLength: typeof item.scaleWithLength === "boolean" ? item.scaleWithLength : undefined,
+          };
+        }),
+      };
+    });
     const materialQuantities = [
       woodQuantity,
       fabricQuantity,
@@ -5339,17 +5376,32 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       !workshop ||
       !name ||
       !sofaType ||
-      !Number.isInteger(standardLengthCm) ||
-      standardLengthCm < 50 ||
-      standardLengthCm > 2000 ||
-      !Number.isInteger(standardWidthCm) ||
-      standardWidthCm < 30 ||
-      standardWidthCm > 2000 ||
-      !Number.isInteger(seatCount) ||
-      seatCount < 1 ||
-      seatCount > 30 ||
+      (standardLengthCm !== null &&
+        (!Number.isInteger(standardLengthCm) || standardLengthCm < 1 || standardLengthCm > 5000)) ||
+      (standardWidthCm !== null &&
+        (!Number.isInteger(standardWidthCm) || standardWidthCm < 1 || standardWidthCm > 5000)) ||
+      (seatCount !== null && (!Number.isInteger(seatCount) || seatCount < 1 || seatCount > 100)) ||
       materialQuantities.some((quantity) => !isValidMoney(quantity, true)) ||
-      !isValidMoney(laborCost, true)
+      !isValidMoney(laborCost, true) ||
+      components.length > 100 ||
+      components.some((component) =>
+        !component.id ||
+        !component.name ||
+        !Number.isInteger(component.defaultQuantity) ||
+        component.defaultQuantity < 1 ||
+        component.defaultQuantity > 1000 ||
+        (component.length !== null &&
+          (!isValidMoney(component.length, true) || component.length <= 0 || component.length > 100_000)) ||
+        !["cm", "meter"].includes(component.lengthUnit) ||
+        !isValidMoney(component.laborCost, true) ||
+        component.materialUse.length > 100 ||
+        component.materialUse.some((use) =>
+          !materialUnits.has(use.materialKey) ||
+          !isValidWorkshopUnit(use.unit) ||
+          !isValidMoney(use.quantity, true) ||
+          (use.scaleWithLength !== undefined && typeof use.scaleWithLength !== "boolean")
+        )
+      )
     ) {
       res.status(400).json({ error: "Valid workshop model and consumption details are required" });
       return;
@@ -5358,6 +5410,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const values = {
       name,
       sofaType,
+      category,
       standardLengthCm,
       standardWidthCm,
       seatCount,
@@ -5367,6 +5420,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       glueQuantity: glueQuantity.toFixed(2),
       agrafesQuantity: agrafesQuantity.toFixed(2),
       laborCost: laborCost.toFixed(2),
+      components: components as typeof qworxWorkshopModels.$inferInsert.components,
       updatedAt: new Date(),
     };
 
@@ -5407,12 +5461,11 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     result = { model };
   } else if (action === "saveWorkshopMaterialCost") {
     const workshop = await workshopForOwner(userId);
-    const materialKey = text(data.materialKey, 20);
+    const materialKey = text(data.materialKey, 80);
+    const label = text(data.label, 100) || materialKey;
     const unit = text(data.unit, 20);
     const unitCost = Number(data.unitCost);
     const inventoryItemId = text(data.inventoryItemId, 50) || null;
-    const validKeys = ["wood", "fabric", "foam", "glue", "agrafes"];
-    const validUnits = ["meter", "board", "box", "bag", "liter", "roll", "piece", "kg"];
     const [inventoryItem] = workshop && inventoryItemId && isUuid(inventoryItemId)
       ? await db.select().from(qworxInventoryItems).where(and(
           eq(qworxInventoryItems.id, inventoryItemId),
@@ -5421,8 +5474,9 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       : [];
     if (
       !workshop ||
-      !validKeys.includes(materialKey) ||
-      !validUnits.includes(unit) ||
+      !materialKey ||
+      !label ||
+      !isValidWorkshopUnit(unit) ||
       !isValidMoney(unitCost, true) ||
       (inventoryItemId &&
         (!isUuid(inventoryItemId) || !inventoryItem || inventoryItem.unit !== unit))
@@ -5433,13 +5487,14 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const [materialCost] = await db.insert(qworxWorkshopMaterialCosts).values({
       workshopId: workshop.id,
       materialKey,
+      label,
       unit,
-      unitCost: unitCost.toFixed(2),
+      unitCost: unitCost.toFixed(4),
       inventoryItemId,
       updatedAt: new Date(),
     }).onConflictDoUpdate({
       target: [qworxWorkshopMaterialCosts.workshopId, qworxWorkshopMaterialCosts.materialKey],
-      set: { unit, unitCost: unitCost.toFixed(2), inventoryItemId, updatedAt: new Date() },
+      set: { label, unit, unitCost: unitCost.toFixed(4), inventoryItemId, updatedAt: new Date() },
     }).returning();
     result = { materialCost };
   } else if (action === "addInventoryItem") {

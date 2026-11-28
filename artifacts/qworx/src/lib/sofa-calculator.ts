@@ -1,4 +1,4 @@
-import type { QworxWorkshopModel } from "./qworx";
+import type { QworxWorkshopMaterialCost, QworxWorkshopModel } from "./qworx";
 
 export const sofaMaterials = [
   { key: "wood", field: "woodQuantity", label: "الحطب", defaultUnit: "board" },
@@ -10,9 +10,84 @@ export const sofaMaterials = [
 
 export type SofaMaterialKey = (typeof sofaMaterials)[number]["key"];
 export type SofaDimensions = { lengthCm: number; widthCm: number; seatCount: number };
+export type SelectedWorkshopPart = {
+  id: string;
+  componentId: string;
+  quantity: number;
+  length: number | null;
+  lengthUnit: "cm" | "meter";
+};
 
 const num = (value: string | number | null | undefined) => Number(value ?? 0) || 0;
 export const roundSofaMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+const distanceUnits = new Set(["centimeter", "cm", "meter", "m"]);
+
+export function convertMaterialQuantity(
+  quantity: number,
+  fromUnit: string,
+  toUnit: string,
+): number | null {
+  if (fromUnit === toUnit) return quantity;
+  if (!distanceUnits.has(fromUnit) || !distanceUnits.has(toUnit)) return null;
+  const meters = fromUnit === "centimeter" || fromUnit === "cm" ? quantity / 100 : quantity;
+  return toUnit === "centimeter" || toUnit === "cm" ? meters * 100 : meters;
+}
+
+export function convertUnitPrice(price: number, fromUnit: string, toUnit: string): number | null {
+  if (fromUnit === toUnit) return price;
+  const converted = convertMaterialQuantity(1, fromUnit, toUnit);
+  return converted === null || converted === 0 ? null : price / converted;
+}
+
+export function calculateComponentConsumption(
+  model: QworxWorkshopModel,
+  selectedParts: SelectedWorkshopPart[],
+  materialCosts: QworxWorkshopMaterialCost[],
+) {
+  const components = model.components ?? [];
+  const materials = new Map<string, { quantity: number; unit: string; label: string }>();
+  const incompatibleMaterials = new Set<string>();
+  let laborCost = 0;
+
+  for (const selected of selectedParts) {
+    const component = components.find((entry) => entry.id === selected.componentId);
+    if (!component || selected.quantity <= 0) continue;
+    const standardLength =
+      component.length == null
+        ? null
+        : convertMaterialQuantity(component.length, component.lengthUnit, selected.lengthUnit);
+    const lengthScale =
+      standardLength && selected.length != null && standardLength > 0
+        ? selected.length / standardLength
+        : 1;
+    laborCost += component.laborCost * selected.quantity;
+
+    for (const use of component.materialUse) {
+      const cost = materialCosts.find((entry) => entry.materialKey === use.materialKey);
+      const useLengthScale = use.scaleWithLength === undefined || use.scaleWithLength
+        ? lengthScale
+        : 1;
+      const converted = convertMaterialQuantity(
+        use.quantity * selected.quantity * useLengthScale,
+        use.unit,
+        cost?.unit ?? use.unit,
+      );
+      if (converted === null) {
+        incompatibleMaterials.add(use.materialKey);
+        continue;
+      }
+      const current = materials.get(use.materialKey);
+      materials.set(use.materialKey, {
+        quantity: (current?.quantity ?? 0) + converted,
+        unit: cost?.unit ?? use.unit,
+        label: cost?.label || use.materialKey,
+      });
+    }
+  }
+
+  return { materials, laborCost: roundSofaMoney(laborCost), incompatibleMaterials: [...incompatibleMaterials] };
+}
 
 export function scaleSofaConsumption(model: QworxWorkshopModel, dimensions: SofaDimensions) {
   const lengthRatio = dimensions.lengthCm / num(model.standardLengthCm);
@@ -56,5 +131,27 @@ export function calculateSofaPrice(input: {
     trueCost,
     suggestedSale,
     profit: roundSofaMoney(suggestedSale - trueCost),
+  };
+}
+
+export function calculateCustomSalePrice(input: {
+  materialsTotal: number;
+  laborCost: number;
+  marginPercent: number;
+  manualSalePrice?: number | null;
+}) {
+  const trueCost = roundSofaMoney(input.materialsTotal + input.laborCost);
+  const suggestedSale = roundSofaMoney(
+    trueCost * (1 + input.marginPercent / 100),
+  );
+  const salePrice =
+    input.manualSalePrice == null || !Number.isFinite(input.manualSalePrice)
+      ? suggestedSale
+      : Math.max(0, roundSofaMoney(input.manualSalePrice));
+  return {
+    trueCost,
+    suggestedSale,
+    salePrice,
+    profit: roundSofaMoney(salePrice - trueCost),
   };
 }

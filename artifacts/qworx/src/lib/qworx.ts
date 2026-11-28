@@ -389,16 +389,26 @@ export type QworxWorkshopModel = {
   id: string;
   workshopId: string;
   name: string;
+  category: string;
   sofaType: string;
-  standardLengthCm: number;
-  standardWidthCm: number;
-  seatCount: number;
+  standardLengthCm: number | null;
+  standardWidthCm: number | null;
+  seatCount: number | null;
   woodQuantity: string;
   fabricQuantity: string;
   foamQuantity: string;
   glueQuantity: string;
   agrafesQuantity: string;
   laborCost: string;
+  components?: Array<{
+    id: string;
+    name: string;
+    defaultQuantity: number;
+    length: number | null;
+    lengthUnit: "cm" | "meter";
+    laborCost: number;
+    materialUse: Array<{ materialKey: string; quantity: number; unit: string; scaleWithLength?: boolean }>;
+  }>;
   createdAt: string;
   updatedAt: string;
 };
@@ -464,8 +474,9 @@ export type QworxSewingWeeklyEntry = {
 export type QworxWorkshopMaterialCost = {
   id: string;
   workshopId: string;
-  materialKey: "wood" | "fabric" | "foam" | "glue" | "agrafes";
-  unit: "meter" | "board" | "box" | "piece" | "kg";
+  materialKey: string;
+  label: string;
+  unit: string;
   unitCost: string;
   inventoryItemId: string | null;
   updatedAt: string;

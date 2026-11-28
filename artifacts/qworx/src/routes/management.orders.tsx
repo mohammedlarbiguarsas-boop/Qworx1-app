@@ -141,7 +141,17 @@ function WorkshopOrders() {
       setShape("أخرى");
       setCustomShape(shapeValue);
     }
-    setDimensions(`${model.standardLengthCm} × ${model.standardWidthCm} سم`);
+    const componentDescription = model.components
+      ?.map((component) =>
+        `${component.name}${component.length == null ? "" : ` · ${component.length} ${component.lengthUnit === "cm" ? "سم" : "م"}`}`,
+      )
+      .join(" + ");
+    setDimensions(
+      componentDescription ||
+        (model.standardLengthCm && model.standardWidthCm
+          ? `${model.standardLengthCm} × ${model.standardWidthCm} سم`
+          : ""),
+    );
     const quantityMultiplier = Number(quantity) || 1;
     const mapped = materialKeys.flatMap((key) => {
       const cost = state?.materialCosts?.find(

@@ -21,12 +21,12 @@ import {
   type QworxWorkshopMaterialCost,
   type QworxWorkshopModel,
 } from "@/lib/qworx";
-import { sofaMaterials, type SofaMaterialKey } from "@/lib/sofa-calculator";
+import { convertMaterialQuantity, convertUnitPrice, sofaMaterials } from "@/lib/sofa-calculator";
 
 export const Route = createFileRoute("/management/models")({ component: WorkshopModels });
 
-type MaterialKey = SofaMaterialKey;
-type Unit = QworxWorkshopMaterialCost["unit"];
+type MaterialKey = string;
+type Unit = string;
 type ModelType = QworxWorkshopModel["sofaType"];
 
 const materials: Array<{ key: MaterialKey; label: string; unit: Unit }> = sofaMaterials.map(
@@ -34,10 +34,14 @@ const materials: Array<{ key: MaterialKey; label: string; unit: Unit }> = sofaMa
 );
 const units: Array<{ value: Unit; label: string }> = [
   { value: "meter", label: "متر" },
+  { value: "centimeter", label: "سنتيمتر" },
   { value: "board", label: "لوح" },
   { value: "box", label: "علبة" },
   { value: "piece", label: "قطعة" },
   { value: "kg", label: "كغ" },
+  { value: "liter", label: "لتر" },
+  { value: "bag", label: "كيس" },
+  { value: "roll", label: "رول" },
 ];
 const sofaTypes: Array<{ value: ModelType; label: string }> = [
   { value: "7-seat", label: "7 مقاعد" },
@@ -71,6 +75,12 @@ function WorkshopModels() {
   const models = state?.workshopModels ?? [];
   const costs = state?.materialCosts ?? [];
   const inventory = state?.inventory ?? [];
+  const materialOptions = [
+    ...materials,
+    ...costs
+      .filter((cost) => !materials.some((material) => material.key === cost.materialKey))
+      .map((cost) => ({ key: cost.materialKey, label: cost.label || cost.materialKey, unit: cost.unit })),
+  ];
   const busy = action.isPending;
 
   const run = async (
@@ -100,8 +110,20 @@ function WorkshopModels() {
     const unit = String(form.get("unit")) as Unit;
     const linkedId = String(form.get("inventoryItemId") || "");
     const linkedItem = inventory.find((item) => item.id === linkedId);
+    const packageQuantity = Number(form.get("packageQuantity"));
+    const packageTotal = Number(form.get("packageTotal"));
+    const material = materialOptions.find((entry) => entry.key === materialKey);
     if (linkedItem && linkedItem.unit !== unit) {
       setNotice({ kind: "error", text: "وحدة مادة المخزون لا تطابق وحدة التكلفة المختارة." });
+      return;
+    }
+    if (
+      !Number.isFinite(packageQuantity) ||
+      packageQuantity <= 0 ||
+      !Number.isFinite(packageTotal) ||
+      packageTotal < 0
+    ) {
+      setNotice({ kind: "error", text: "أدخل كمية العبوة أكبر من صفر وسعراً إجمالياً صالحاً." });
       return;
     }
     await run(
@@ -109,10 +131,11 @@ function WorkshopModels() {
       {
         materialKey,
         unit,
-        unitCost: Number(form.get("unitCost")),
+        label: material?.label ?? materialKey,
+        unitCost: packageTotal / packageQuantity,
         inventoryItemId: linkedId || null,
       },
-      "تم تحديث تكلفة المادة.",
+      `تم حفظ سعر الوحدة: ${money(packageTotal / packageQuantity)} دج.`,
     );
   };
 
@@ -253,7 +276,7 @@ function WorkshopModels() {
             <LoadError onRetry={() => void refetch()} />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-[#e2e3da] bg-[#fbfaf6]">
-              {materials.map((material, index) => {
+              {materialOptions.map((material, index) => {
                 const row = costs.find((cost) => cost.materialKey === material.key);
                 return (
                   <MaterialCostRow
@@ -263,12 +286,58 @@ function WorkshopModels() {
                     inventory={inventory}
                     busy={busy}
                     onSave={(event) => void saveMaterial(event, material.key)}
-                    isLast={index === materials.length - 1}
+                    isLast={index === materialOptions.length - 1}
                   />
                 );
               })}
             </div>
           )}
+          <form
+            className="mt-4 grid gap-3 rounded-2xl border border-dashed border-[#cad8ce] bg-[#f8f7f1] p-4 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto] sm:items-end"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const label = String(form.get("newMaterialName") ?? "").trim();
+              const unit = String(form.get("newMaterialUnit")) as Unit;
+              const packageQuantity = Number(form.get("newMaterialPackageQuantity"));
+              const packageTotal = Number(form.get("newMaterialPackageTotal"));
+              if (!label || !Number.isFinite(packageQuantity) || packageQuantity <= 0 ||
+                !Number.isFinite(packageTotal) || packageTotal < 0) {
+                setNotice({ kind: "error", text: "أدخل اسم المادة وكمية العبوة وسعرها الإجمالي." });
+                return;
+              }
+              const materialKey = `custom_${crypto.randomUUID()}`;
+              void run("saveWorkshopMaterialCost", {
+                materialKey,
+                label,
+                unit,
+                unitCost: packageTotal / packageQuantity,
+                inventoryItemId: null,
+              }, `تمت إضافة ${label} وحساب سعر الوحدة.`);
+              event.currentTarget.reset();
+            }}
+          >
+            <label className="block text-xs font-bold text-[#65716a]">
+              مادة جديدة
+              <input name="newMaterialName" required maxLength={100} placeholder="مثال: موتيف MDF" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
+            </label>
+            <label className="block text-xs font-bold text-[#65716a]">
+              وحدة الحساب
+              <input name="newMaterialUnit" list="workshop-material-units" defaultValue="piece" required maxLength={24} placeholder="مثال: سنتيمتر أو لوح" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
+            </label>
+            <label className="block text-xs font-bold text-[#65716a]">
+              عدد الوحدات في العبوة
+              <input name="newMaterialPackageQuantity" type="number" min="0.001" step="0.001" required defaultValue="1" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
+            </label>
+            <label className="block text-xs font-bold text-[#65716a]">
+              سعر العبوة الإجمالي (دج)
+              <input name="newMaterialPackageTotal" type="number" min="0" step="0.01" required defaultValue="0" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
+            </label>
+            <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 self-end rounded-xl bg-[#17483d] px-4 text-xs font-bold text-white disabled:opacity-60">
+              <Plus className="size-4" /> إضافة مادة
+            </button>
+          </form>
+          <datalist id="workshop-material-units">{units.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}</datalist>
           <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-[#77817b]">
             <Boxes className="mt-0.5 size-4 shrink-0" />
             ربط المادة بالمخزون للمطابقة فقط؛ الحاسبة لا تخصم الكميات ولا تنشئ طلب إنتاج.
@@ -293,38 +362,72 @@ function ModelForm({
   onSave: (data: Record<string, unknown>) => Promise<void>;
 }) {
   const [error, setError] = useState("");
+  const [components, setComponents] = useState(() => {
+    if (model?.components?.length) return model.components;
+    return [{
+      id: "legacy-component",
+      name: "",
+      defaultQuantity: 1,
+      length: model?.standardLengthCm ?? null,
+      lengthUnit: "cm" as const,
+      laborCost: numeric(model?.laborCost),
+      materialUse: sofaMaterials
+        .map(({ key, field, defaultUnit }) => {
+          const quantity = numeric(model?.[field]);
+          return quantity > 0
+            ? { materialKey: key, quantity, unit: defaultUnit, scaleWithLength: defaultUnit === "meter" }
+            : null;
+        })
+        .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+    }];
+  });
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const name = String(form.get("name") ?? "").trim();
-    if (!name) {
-      setError("أدخل اسم النموذج.");
+    const category = String(form.get("category") ?? "").trim();
+    const sofaType = String(form.get("sofaType") ?? "").trim();
+    if (!name || !sofaType || !components.length) {
+      setError("أدخل اسم النموذج وتصنيفه وأضف قطعة واحدة على الأقل.");
       return;
     }
-    const values = Object.fromEntries(form.entries());
-    const positive = ["standardLengthCm", "standardWidthCm", "seatCount"];
-    const nonnegative = [
-      "woodQuantity",
-      "fabricQuantity",
-      "foamQuantity",
-      "glueQuantity",
-      "agrafesQuantity",
-      "laborCost",
-    ];
-    const data: Record<string, unknown> = {
-      name,
-      sofaType: String(values["sofaType"]),
-    };
-    for (const key of [...positive, ...nonnegative]) data[key] = Number(values[key]);
-    if (
-      positive.some((key) => !Number.isFinite(Number(values[key])) || Number(values[key]) <= 0) ||
-      nonnegative.some((key) => !Number.isFinite(Number(values[key])) || Number(values[key]) < 0)
-    ) {
-      setError("أدخل أبعاداً ومقاعد أكبر من صفر، واستهلاكاً وتكلفة لا تقل عن صفر.");
+    const cleanComponents = components.map((component) => ({
+      ...component,
+      name: component.name.trim(),
+      materialUse: component.materialUse.filter((use) => use.quantity > 0),
+    }));
+    if (cleanComponents.some((component) =>
+      !component.name ||
+      !Number.isInteger(component.defaultQuantity) ||
+      component.defaultQuantity < 1 ||
+      !Number.isFinite(component.laborCost) ||
+      component.laborCost < 0 ||
+      (component.length !== null && (!Number.isFinite(component.length) || component.length <= 0)) ||
+      component.materialUse.some((use) =>
+        !Number.isFinite(use.quantity) ||
+        use.quantity < 0 ||
+        !costs.some((cost) => cost.materialKey === use.materialKey)
+      )
+    )) {
+      setError("تحقق من أسماء القطع وكمياتها واستهلاك موادها وأجرة العمل.");
       return;
     }
     setError("");
-    await onSave(data);
+    await onSave({
+      name,
+      category,
+      sofaType,
+      standardLengthCm: null,
+      standardWidthCm: null,
+      seatCount: null,
+      woodQuantity: 0,
+      fabricQuantity: 0,
+      foamQuantity: 0,
+      glueQuantity: 0,
+      agrafesQuantity: 0,
+      laborCost: cleanComponents.reduce((sum, entry) => sum + entry.laborCost * entry.defaultQuantity, 0),
+      components: cleanComponents,
+    });
   };
   const input =
     "mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm text-[#27332e] outline-none focus:border-[#6f9381] focus:ring-2 focus:ring-[#6f9381]/15";
@@ -337,7 +440,7 @@ function ModelForm({
       className="mb-4 rounded-2xl border border-[#dce0d8] bg-[#fbfaf6] p-4 shadow-sm sm:p-5"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h3 className="font-extrabold">{model ? "تعديل النموذج" : "إضافة نموذج قياسي"}</h3>
+        <h3 className="font-extrabold">{model ? "تعديل النموذج" : "إضافة موديل وقطع الاستهلاك"}</h3>
         <button
           type="button"
           onClick={onCancel}
@@ -348,115 +451,87 @@ function ModelForm({
           <X className="size-4" />
         </button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className={`${label} sm:col-span-2`}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={label}>
           اسم النموذج
-          <input
-            name="name"
-            required
-            maxLength={100}
-            defaultValue={model?.name ?? ""}
-            placeholder="مثال: صالون الربيع"
-            className={input}
-            data-testid="input-model-name"
-          />
+          <input name="name" required maxLength={100} defaultValue={model?.name ?? ""} placeholder="مثال: فيرونا" className={input} data-testid="input-model-name" />
         </label>
         <label className={label}>
-          نوع المنتج أو التركيبة
-          <input
-            name="sofaType"
-            list="workshop-model-types"
-            required
-            maxLength={40}
-            defaultValue={model?.sofaType ?? "7-seat"}
-            placeholder="مثال: طاولة و6 كراسي"
-            className={input}
-            data-testid="input-model-type"
-          />
-          <datalist id="workshop-model-types">
-              {sofaTypes.map((type) => (
-                <option key={type.value} value={type.value}>{type.label}</option>
-              ))}
-          </datalist>
+          النوع الأساسي / التركيبة
+          <input name="sofaType" list="workshop-model-types" required maxLength={80} defaultValue={model?.sofaType ?? "7 مقاعد"} placeholder="مثال: زاوية L أو 7 مقاعد" className={input} data-testid="input-model-type" />
+          <datalist id="workshop-model-types">{sofaTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</datalist>
         </label>
-        <label className={label}>
-          الطول القياسي (سم)
-          <input
-            name="standardLengthCm"
-            type="number"
-            min="50"
-            step="1"
-            required
-            defaultValue={model?.standardLengthCm ?? ""}
-            className={input}
-            data-testid="input-model-length"
-          />
-        </label>
-        <label className={label}>
-          العرض القياسي (سم)
-          <input
-            name="standardWidthCm"
-            type="number"
-            min="30"
-            step="1"
-            required
-            defaultValue={model?.standardWidthCm ?? ""}
-            className={input}
-            data-testid="input-model-width"
-          />
-        </label>
-        <label className={label}>
-          عدد المقاعد
-          <input
-            name="seatCount"
-            type="number"
-            min="1"
-            step="1"
-            required
-            defaultValue={model?.seatCount ?? ""}
-            className={input}
-            data-testid="input-model-seats"
-          />
-        </label>
-        <div className="sm:col-span-3">
-          <p className="mb-2 text-xs font-bold text-[#65716a]">استهلاك النموذج القياسي</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            {modelFields.map((field) => (
-              <label key={field.key} className={label}>
-                {field.label} (
-                {unitLabel(
-                  costs.find((cost) => cost.materialKey === field.material)?.unit ??
-                    materials.find((m) => m.key === field.material)!.unit,
-                )}
-                )
-                <input
-                  name={field.key}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  defaultValue={model?.[field.key] ?? "0"}
-                  className={input}
-                  data-testid={`input-model-${field.material}-quantity`}
-                />
-              </label>
-            ))}
-          </div>
-        </div>
-        <label className={`${label} sm:col-span-3`}>
-          أجرة العمل للنموذج القياسي (دج)
-          <input
-            name="laborCost"
-            type="number"
-            min="0"
-            step="0.01"
-            required
-            defaultValue={model?.laborCost ?? "0"}
-            className={input}
-            data-testid="input-model-labor-cost"
-          />
+        <label className={`${label} sm:col-span-2`}>
+          التصنيف (اختياري)
+          <input name="category" maxLength={80} defaultValue={model?.category ?? ""} placeholder="مثال: صالون منزلي، غرفة جلوس" className={input} />
         </label>
       </div>
+      <section className="mt-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-sm font-extrabold">القطع ومكوّناتها</h4>
+            <p className="mt-1 text-[11px] text-[#77817b]">أضف 1p أو 2p أو 3p أو فرماجة، وحدد استهلاك كل قطعة.</p>
+          </div>
+          <button type="button" onClick={() => setComponents((current) => [...current, {
+            id: crypto.randomUUID(), name: "", defaultQuantity: 1, length: null, lengthUnit: "cm", laborCost: 0, materialUse: [],
+          }])} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#cad8ce] px-3 text-xs font-bold text-[#315d48]">
+            <Plus className="size-4" /> إضافة قطعة
+          </button>
+        </div>
+        <div className="space-y-3">
+          {components.map((component, index) => (
+            <section key={component.id} className="rounded-xl border border-[#e2e3da] bg-[#f8f7f1] p-3">
+              <div className="grid gap-2 sm:grid-cols-[1.2fr_.7fr_.7fr_.8fr_.9fr_auto] sm:items-end">
+                <label className={label}>اسم القطعة
+                  <input value={component.name} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, name: event.target.value } : entry))} placeholder="مثال: 3p أو فرماجة" className={input} />
+                </label>
+                <label className={label}>العدد القياسي
+                  <input type="number" min="1" step="1" value={component.defaultQuantity} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, defaultQuantity: Number(event.target.value) } : entry))} className={input} />
+                </label>
+                <label className={label}>الطول
+                  <input type="number" min="0" step="0.1" value={component.length ?? ""} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, length: event.target.value === "" ? null : Number(event.target.value) } : entry))} placeholder="اختياري" className={input} />
+                </label>
+                <label className={label}>وحدة الطول
+                  <select value={component.lengthUnit} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, lengthUnit: event.target.value as "cm" | "meter" } : entry))} className={input}>
+                    <option value="cm">سنتيمتر</option><option value="meter">متر</option>
+                  </select>
+                </label>
+                <label className={label}>أجرة القطعة (دج)
+                  <input type="number" min="0" step="0.01" value={component.laborCost} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, laborCost: Number(event.target.value) } : entry))} className={input} />
+                </label>
+                <button type="button" disabled={components.length === 1} onClick={() => setComponents((current) => current.filter((entry) => entry.id !== component.id))} aria-label={`حذف القطعة ${index + 1}`} className="mb-1 rounded-lg p-2 text-[#985744] disabled:opacity-30">
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+              {costs.length ? (
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                  {costs.map((cost) => {
+                    const use = component.materialUse.find((entry) => entry.materialKey === cost.materialKey);
+                    const scalesWithLength = use?.scaleWithLength ?? ["meter", "centimeter", "m", "cm"].includes(cost.unit);
+                    return <label key={cost.materialKey} className={label}>
+                      {cost.label || cost.materialKey} · {unitLabel(cost.unit)}
+                      <input type="number" min="0" step="0.001" value={use?.quantity ?? ""} onChange={(event) => setComponents((current) => current.map((entry) => {
+                        if (entry.id !== component.id) return entry;
+                        const remaining = entry.materialUse.filter((item) => item.materialKey !== cost.materialKey);
+                        return { ...entry, materialUse: event.target.value === "" ? remaining : [...remaining, { materialKey: cost.materialKey, quantity: Number(event.target.value), unit: cost.unit, scaleWithLength: scalesWithLength }] };
+                      }))} placeholder="0" className={input} />
+                      <span className="mt-1 flex items-center gap-1.5 text-[10px] font-medium">
+                        <input type="checkbox" checked={scalesWithLength} onChange={(event) => setComponents((current) => current.map((entry) => {
+                          if (entry.id !== component.id) return entry;
+                          const existing = entry.materialUse.find((item) => item.materialKey === cost.materialKey);
+                          const remaining = entry.materialUse.filter((item) => item.materialKey !== cost.materialKey);
+                          return { ...entry, materialUse: [...remaining, { materialKey: cost.materialKey, quantity: existing?.quantity ?? 0, unit: cost.unit, scaleWithLength: event.target.checked }] };
+                        }))} />
+                        يتغير مع طول القطعة
+                      </span>
+                    </label>;
+                  })}
+                </div>
+              ) : <p className="mt-3 rounded-lg bg-[#f7eadf] px-3 py-2 text-xs text-[#8c5038]">أضف المواد وأسعار وحداتها أولاً لتسجيل استهلاك هذه القطعة.</p>}
+            </section>
+          ))}
+        </div>
+      </section>
       {error && (
         <p role="alert" className="mt-3 text-sm font-semibold text-[#963d2e]">
           {error}
@@ -507,14 +582,28 @@ function ModelCard({
   onDelete: () => void;
 }) {
   const type = sofaTypes.find((entry) => entry.value === model.sofaType)?.label ?? model.sofaType;
-  const unitCount = /seat|مقاعد/.test(model.sofaType) ? `${model.seatCount} مقاعد` : `${model.seatCount} وحدة معيارية`;
-  const materialTotal = modelFields.reduce((sum, field) => {
-    const cost = costs.find((row) => row.materialKey === field.material);
-    return sum + numeric(model[field.key]) * numeric(cost?.unitCost);
-  }, 0);
-  const hasMissingPrices = modelFields.some(
-    (field) => !costs.some((row) => row.materialKey === field.material),
+  const components = model.components ?? [];
+  const componentUse = components.flatMap((component) =>
+    component.materialUse.map((use) => ({ ...use, quantity: use.quantity * component.defaultQuantity })),
   );
+  const materialTotal = components.length
+    ? componentUse.reduce((sum, use) => {
+        const cost = costs.find((row) => row.materialKey === use.materialKey);
+        const quantity = convertMaterialQuantity(use.quantity, use.unit, cost?.unit ?? use.unit);
+        return sum + (quantity === null ? 0 : quantity * numeric(cost?.unitCost));
+      }, 0)
+    : modelFields.reduce((sum, field) => {
+        const cost = costs.find((row) => row.materialKey === field.material);
+        const sourceUnit = sofaMaterials.find((material) => material.key === field.material)?.defaultUnit ?? cost?.unit ?? "";
+        const converted = convertMaterialQuantity(numeric(model[field.key]), sourceUnit, cost?.unit ?? sourceUnit);
+        return sum + (converted === null ? 0 : converted * numeric(cost?.unitCost));
+      }, 0);
+  const hasMissingPrices = components.length
+    ? componentUse.some((use) => !costs.some((row) => row.materialKey === use.materialKey))
+    : modelFields.some((field) => !costs.some((row) => row.materialKey === field.material));
+  const laborTotal = components.length
+    ? components.reduce((sum, component) => sum + component.laborCost * component.defaultQuantity, 0)
+    : numeric(model.laborCost);
   return (
     <article
       data-testid={`card-model-${model.id}`}
@@ -528,7 +617,7 @@ function ModelCard({
           <div className="min-w-0">
             <h3 className="truncate font-extrabold">{model.name}</h3>
             <p className="mt-1 text-xs text-[#77817b]">
-              {type} · {unitCount}
+              {type}{model.category ? ` · ${model.category}` : ""}
             </p>
           </div>
         </div>
@@ -556,27 +645,39 @@ function ModelCard({
         </div>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#f2f1eb] p-3 text-xs">
-        <Metric label="المقاس" value={`${model.standardLengthCm} × ${model.standardWidthCm} سم`} />
+        <Metric label="القطع" value={components.length ? components.map((component) => component.name).join("، ") : `${model.seatCount ?? "—"} مقاعد`} />
         <Metric
           label={hasMissingPrices ? "المواد · تكلفة جزئية" : "تكلفة المواد"}
           value={`${money(materialTotal)} دج${hasMissingPrices ? " · مؤقتة" : ""}`}
         />
-        <Metric label="العمل" value={`${money(model.laborCost)} دج`} />
+        <Metric label="العمل" value={`${money(laborTotal)} دج`} />
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#69756e]">
-        {modelFields.map((field) => (
-          <span key={field.key}>
-            {field.label}:{" "}
-            <strong className="tabular-nums text-[#35463e]">
-              {model[field.key]}{" "}
-              {unitLabel(
-                costs.find((row) => row.materialKey === field.material)?.unit ??
-                  materials.find((entry) => entry.key === field.material)!.unit,
-              )}
-            </strong>
-          </span>
-        ))}
-      </div>
+      {components.length ? (
+        <div className="mt-3 space-y-1 text-[11px] text-[#69756e]">
+          {components.map((component) => (
+            <p key={component.id}>
+              {component.name} × {component.defaultQuantity}
+              {component.length !== null ? ` · ${component.length} ${component.lengthUnit === "cm" ? "سم" : "م"}` : ""}
+              {component.materialUse.length ? ` · ${component.materialUse.length} مواد` : ""}
+            </p>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#69756e]">
+          {modelFields.map((field) => (
+            <span key={field.key}>
+              {field.label}:{" "}
+              <strong className="tabular-nums text-[#35463e]">
+                {model[field.key]}{" "}
+                {unitLabel(
+                  costs.find((row) => row.materialKey === field.material)?.unit ??
+                    materials.find((entry) => entry.key === field.material)!.unit,
+                )}
+              </strong>
+            </span>
+          ))}
+        </div>
+      )}
     </article>
   );
 }
@@ -598,7 +699,7 @@ function MaterialCostRow({
   onSave,
   isLast,
 }: {
-  material: (typeof materials)[number];
+  material: { key: string; label: string; unit: Unit };
   row: QworxWorkshopMaterialCost | undefined;
   inventory: QworxInventoryItem[];
   busy: boolean;
@@ -606,17 +707,17 @@ function MaterialCostRow({
   isLast: boolean;
 }) {
   const [unit, setUnit] = useState<Unit>(row?.unit ?? material.unit);
+  const [packageQuantity, setPackageQuantity] = useState("1");
+  const [packageTotal, setPackageTotal] = useState(row?.unitCost ?? "0");
   const matching = inventory.filter((item) => item.unit === unit);
   const linked = matching.some((item) => item.id === row?.inventoryItemId)
     ? (row?.inventoryItemId ?? "")
     : "";
-  const previousUnit = row?.unit ?? material.unit;
-  const unitChanged = unit !== previousUnit;
   return (
     <form
       onSubmit={onSave}
       data-testid={`form-material-cost-${material.key}`}
-      className={`grid gap-3 p-4 sm:grid-cols-[1fr_1fr_1.2fr_auto] sm:items-end sm:px-5 ${isLast ? "" : "border-b border-[#ecebe4]"}`}
+      className={`grid gap-3 p-4 sm:grid-cols-[1fr_1.2fr_1fr_1.2fr_auto] sm:items-end sm:px-5 ${isLast ? "" : "border-b border-[#ecebe4]"}`}
     >
       <div className="flex items-center gap-3 sm:pb-2">
         <span className="flex size-9 items-center justify-center rounded-lg bg-[#eee9dc] text-[#76643b]">
@@ -624,19 +725,38 @@ function MaterialCostRow({
         </span>
         <div>
           <p className="text-sm font-extrabold">{material.label}</p>
-          <p className="text-[11px] text-[#77817b]">تكلفة كل {unitLabel(unit)}</p>
+          <p className="text-[11px] text-[#77817b]">
+            {formatUnitCost(Number(packageTotal) / Math.max(0.001, Number(packageQuantity)))} دج / {unitLabel(unit)}
+          </p>
         </div>
       </div>
       <label className="block text-[11px] font-bold text-[#65716a]">
-        سعر الوحدة (دج)
+        عدد الوحدات في العبوة
         <input
-          name="unitCost"
+          name="packageQuantity"
+          type="number"
+          min="0.001"
+          step="0.001"
+          required
+          value={packageQuantity}
+          onChange={(event) => setPackageQuantity(event.target.value)}
+          placeholder="مثال: 40"
+          inputMode="decimal"
+          data-testid={`input-package-quantity-${material.key}`}
+          className="mt-1 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm tabular-nums outline-none focus:border-[#6f9381] focus:ring-2 focus:ring-[#6f9381]/15"
+        />
+      </label>
+      <label className="block text-[11px] font-bold text-[#65716a]">
+        سعر العبوة كاملة (دج)
+        <input
+          name="packageTotal"
           type="number"
           min="0"
           step="0.01"
           required
-          defaultValue={row?.unitCost ?? ""}
-          placeholder="0.00"
+          value={packageTotal}
+          onChange={(event) => setPackageTotal(event.target.value)}
+          placeholder="مثال: 5000"
           inputMode="decimal"
           data-testid={`input-cost-${material.key}`}
           className="mt-1 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm tabular-nums outline-none focus:border-[#6f9381] focus:ring-2 focus:ring-[#6f9381]/15"
@@ -645,19 +765,27 @@ function MaterialCostRow({
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-[11px] font-bold text-[#65716a]">
           الوحدة
-          <select
+          <input
             name="unit"
+            list="workshop-material-units"
+            required
+            maxLength={24}
             value={unit}
-            onChange={(event) => setUnit(event.target.value as Unit)}
+            onChange={(event) => {
+              const next = event.target.value as Unit;
+              const converted = convertUnitPrice(
+                Number(packageTotal) / Math.max(0.001, Number(packageQuantity)),
+                unit,
+                next,
+              );
+              if (converted !== null) {
+                setPackageTotal(String(converted * Math.max(0.001, Number(packageQuantity))));
+              }
+              setUnit(next);
+            }}
             data-testid={`select-unit-${material.key}`}
             className="mt-1 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-2 text-xs outline-none focus:border-[#6f9381]"
-          >
-            {units.map((entry) => (
-              <option key={entry.value} value={entry.value}>
-                {entry.label}
-              </option>
-            ))}
-          </select>
+          />
         </label>
         <label className="block text-[11px] font-bold text-[#65716a]">
           مطابقة المخزون
@@ -676,16 +804,6 @@ function MaterialCostRow({
           </select>
         </label>
       </div>
-      {unitChanged && (
-        <p
-          role="status"
-          data-testid={`warning-unit-changed-${material.key}`}
-          className="flex items-start gap-1.5 rounded-lg bg-[#f7eadf] px-3 py-2 text-[10px] leading-4 text-[#8c5038] sm:col-span-4"
-        >
-          تغيّرت الوحدة من {unitLabel(previousUnit)} إلى {unitLabel(unit)}. كميات النماذج المحفوظة
-          لن تتحول تلقائياً؛ راجع استهلاك {material.label} في كل نموذج بعد الحفظ.
-        </p>
-      )}
       <button
         type="submit"
         disabled={busy}
@@ -697,6 +815,12 @@ function MaterialCostRow({
         <span className="hidden sm:inline">حفظ</span>
       </button>
     </form>
+  );
+}
+
+function formatUnitCost(value: number) {
+  return new Intl.NumberFormat("fr-DZ", { maximumFractionDigits: 4 }).format(
+    Number.isFinite(value) ? value : 0,
   );
 }
 
