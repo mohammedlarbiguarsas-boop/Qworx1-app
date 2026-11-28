@@ -74,7 +74,9 @@ export function ClerkAuthScreen({
   const { fetchStatus, signIn } = useSignIn();
   const [googlePending, setGooglePending] = useState(false);
   const [googleError, setGoogleError] = useState("");
+  const [authWidgetAttempt, setAuthWidgetAttempt] = useState(0);
   const errorText = googleError || authErrorText(oauthError);
+  const retryAuthWidget = () => setAuthWidgetAttempt((attempt) => attempt + 1);
 
   useEffect(() => {
     const resetPendingAfterHistoryReturn = () => {
@@ -152,6 +154,7 @@ export function ClerkAuthScreen({
         <div className="mt-5">
           {mode === "signIn" ? (
             <SignIn
+              key={authWidgetAttempt}
               routing="path"
               path="/sign-in"
               oauthFlow="redirect"
@@ -161,10 +164,16 @@ export function ClerkAuthScreen({
               signUpFallbackRedirectUrl={returnTo}
               signUpUrl="/sign-up"
               appearance={hideClerkSocialButtons}
-              fallback={<p role="status" className="py-4 text-center text-sm text-muted-foreground">جارٍ تحميل نموذج الدخول…</p>}
+              fallback={
+                <ClerkWidgetFallback
+                  mode="signIn"
+                  onRetry={retryAuthWidget}
+                />
+              }
             />
           ) : (
             <SignUp
+              key={authWidgetAttempt}
               routing="path"
               path="/sign-up"
               oauthFlow="redirect"
@@ -174,13 +183,56 @@ export function ClerkAuthScreen({
               signInFallbackRedirectUrl={returnTo}
               signInUrl="/sign-in"
               appearance={hideClerkSocialButtons}
-              fallback={<p role="status" className="py-4 text-center text-sm text-muted-foreground">جارٍ تحميل نموذج التسجيل…</p>}
+              fallback={
+                <ClerkWidgetFallback
+                  mode="signUp"
+                  onRetry={retryAuthWidget}
+                />
+              }
             />
           )}
         </div>
 
       </section>
     </main>
+  );
+}
+
+function ClerkWidgetFallback({
+  mode,
+  onRetry,
+}: {
+  mode: ClerkAuthMode;
+  onRetry: () => void;
+}) {
+  const [timedOut, setTimedOut] = useState(false);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => setTimedOut(true), 8_000);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
+  if (timedOut) {
+    return (
+      <div className="space-y-3 py-4 text-center">
+        <p role="alert" className="text-sm leading-relaxed text-destructive">
+          تعذّر تحميل التسجيل. تحقق من الاتصال
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="min-h-11 rounded-xl border border-border px-5 text-sm font-bold text-foreground hover:bg-muted"
+        >
+          إعادة المحاولة
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <p role="status" className="py-4 text-center text-sm text-muted-foreground">
+      {mode === "signIn" ? "جارٍ تحميل نموذج الدخول…" : "جارٍ تحميل نموذج التسجيل…"}
+    </p>
   );
 }
 
