@@ -388,7 +388,9 @@ export type QworxFinanceSummary = {
 export type QworxWorkshopModel = {
   id: string;
   workshopId: string;
-  name: string;
+  name: string | null;
+  type: string;
+  typeLabel: string;
   category: string;
   sofaType: string;
   standardLengthCm: number | null;
@@ -409,6 +411,7 @@ export type QworxWorkshopModel = {
     laborCost: number;
     materialUse: Array<{ materialKey: string; quantity: number; unit: string; scaleWithLength?: boolean }>;
   }>;
+  materialItems?: Array<{ id: string; modelId: string; materialId: string; quantity: string }>;
   createdAt: string;
   updatedAt: string;
 };

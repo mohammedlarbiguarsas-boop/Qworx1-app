@@ -34,6 +34,17 @@ const statusTone: Record<QworxWorkshopOrder["status"], string> = {
 const fieldClass =
   "mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground";
 const shapes = ["L", "U", "7 مقاعد", "6 مقاعد", "ميتراج", "طقم كامل", "قطعة مفردة", "مستقيم", "زاوية"];
+const modelTypeLabels: Record<string, string> = {
+  "7-seat": "7 مقاعد",
+  "6-seat": "6 مقاعد",
+  L: "زاوية L",
+  U: "زاوية U",
+  seven_seats: "7 مقاعد",
+  six_seats: "6 مقاعد",
+  corner_l: "زاوية L",
+  corner_u: "زاوية U",
+  other: "نوع آخر",
+};
 const specialties = ["تنجيد", "خياطة", "نجارة", "دهان وتلميع", "قص وتفصيل"];
 const materialKeys = ["wood", "fabric", "foam", "glue", "agrafes"] as const;
 const numberLabel = (value: string | number) =>
@@ -125,15 +136,26 @@ function WorkshopOrders() {
     setModelId(id);
     const model = models.find((entry) => entry.id === id);
     if (!model) return;
-    setModelName(model.name);
-    setTitle(model.name);
+    setModelName(model.name ?? "");
+    setTitle(model.name ?? "صالون حسب الموديل");
+    const savedType = model.type || ({
+      "7-seat": "seven_seats",
+      "6-seat": "six_seats",
+      L: "corner_l",
+      U: "corner_u",
+    }[model.sofaType] ?? model.sofaType);
     const modelShape: Record<string, string> = {
       "7-seat": "7 مقاعد",
       "6-seat": "6 مقاعد",
       L: "L",
       U: "U",
+      seven_seats: "7 مقاعد",
+      six_seats: "6 مقاعد",
+      corner_l: "L",
+      corner_u: "U",
+      other: model.typeLabel || model.category || "أخرى",
     };
-    const shapeValue = modelShape[model.sofaType] ?? model.sofaType;
+    const shapeValue = modelShape[savedType] ?? modelShape[model.sofaType] ?? model.sofaType;
     if (shapes.includes(shapeValue)) {
       setShape(shapeValue);
       setCustomShape("");
@@ -456,7 +478,9 @@ function WorkshopOrders() {
                 <option value="">بدون موديل محفوظ</option>
                 {models.map((model) => (
                   <option key={model.id} value={model.id}>
-                    {model.name} · {model.sofaType}
+                    {model.name || "بلا اسم"} · {(model.type || model.sofaType) === "other"
+                      ? model.typeLabel || model.category || "نوع آخر"
+                      : modelTypeLabels[model.type || model.sofaType] ?? model.sofaType}
                   </option>
                 ))}
               </select>

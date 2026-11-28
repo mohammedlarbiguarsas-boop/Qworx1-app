@@ -36,6 +36,7 @@ import {
   qworxWorkshopDebts,
   qworxWorkshopMoneyMovements,
   qworxWorkshopModels,
+  qworxWorkshopModelItems,
   qworxWorkshopMaterialCosts,
   qworxWorkshopSales,
   qworxWorkshopOrders,
@@ -1203,7 +1204,22 @@ async function workshopCalculatorState(workshopId: string) {
       .where(eq(qworxInventoryItems.workshopId, workshopId))
       .orderBy(asc(qworxInventoryItems.name)),
   ]);
-  return { workshopModels, materialCosts, inventory };
+  const materialItems = workshopModels.length
+    ? await db.select().from(qworxWorkshopModelItems)
+        .where(inArray(qworxWorkshopModelItems.modelId, workshopModels.map((model) => model.id)))
+    : [];
+  const itemsByModel = new Map<string, typeof materialItems>();
+  for (const item of materialItems) {
+    itemsByModel.set(item.modelId, [...(itemsByModel.get(item.modelId) ?? []), item]);
+  }
+  return {
+    workshopModels: workshopModels.map((model) => ({
+      ...model,
+      materialItems: itemsByModel.get(model.id) ?? [],
+    })),
+    materialCosts,
+    inventory,
+  };
 }
 
 async function deleteStoredObjectIfPresent(objectPath: string | null | undefined) {
@@ -1840,11 +1856,23 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   const inventory = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxInventoryItems).where(eq(qworxInventoryItems.workshopId, workshop.id))
     : [];
-  const workshopModels = profile?.role === "workshopOwner" && workshop
+  const rawWorkshopModels = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxWorkshopModels)
         .where(eq(qworxWorkshopModels.workshopId, workshop.id))
         .orderBy(asc(qworxWorkshopModels.name))
     : [];
+  const workshopModelItems = rawWorkshopModels.length
+    ? await db.select().from(qworxWorkshopModelItems)
+        .where(inArray(qworxWorkshopModelItems.modelId, rawWorkshopModels.map((model) => model.id)))
+    : [];
+  const modelItemsById = new Map<string, typeof workshopModelItems>();
+  for (const item of workshopModelItems) {
+    modelItemsById.set(item.modelId, [...(modelItemsById.get(item.modelId) ?? []), item]);
+  }
+  const workshopModels = rawWorkshopModels.map((model) => ({
+    ...model,
+    materialItems: modelItemsById.get(model.id) ?? [],
+  }));
   const materialCosts = profile?.role === "workshopOwner" && workshop
     ? await db.select().from(qworxWorkshopMaterialCosts)
         .where(eq(qworxWorkshopMaterialCosts.workshopId, workshop.id))
@@ -5319,9 +5347,27 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
   } else if (action === "saveWorkshopModel") {
     const workshop = await workshopForOwner(userId);
     const modelId = text(data.modelId, 50);
-    const name = text(data.name, 80);
+    const name = text(data.name, 80) || null;
     const sofaType = text(data.sofaType, 80);
     const category = text(data.category, 80);
+    const suppliedType = text(data.type, 32);
+    const typeMap: Record<string, string> = {
+      "7-seat": "seven_seats",
+      "6-seat": "six_seats",
+      "7 مقاعد": "seven_seats",
+      "6 مقاعد": "six_seats",
+      L: "corner_l",
+      U: "corner_u",
+      "زاوية L": "corner_l",
+      "زاوية U": "corner_u",
+    };
+    const referenceType = ["seven_seats", "six_seats", "corner_l", "corner_u", "other"].includes(suppliedType)
+      ? suppliedType
+      : ["seven_seats", "six_seats", "corner_l", "corner_u", "other"].includes(sofaType)
+        ? sofaType
+        : typeMap[sofaType] ?? "other";
+    const typeLabel = text(data.typeLabel, 80) ||
+      (referenceType === "other" ? category || (sofaType !== "other" ? sofaType : "") : "");
     const standardLengthCm = data.standardLengthCm == null || data.standardLengthCm === ""
       ? null
       : Number(data.standardLengthCm);
@@ -5336,6 +5382,14 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     const agrafesQuantity = Number(data.agrafesQuantity);
     const laborCost = Number(data.laborCost);
     const componentsInput = Array.isArray(data.components) ? data.components : [];
+    const materialItemsInput = Array.isArray(data.materialItems) ? data.materialItems : null;
+    const materialItems = materialItemsInput?.map((entry) => {
+      const item = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+      return {
+        materialId: text(item.materialId, 50),
+        quantity: Number(item.quantity),
+      };
+    }) ?? null;
     const workshopMaterials = workshop
       ? await db.select({
           materialKey: qworxWorkshopMaterialCosts.materialKey,
@@ -5374,16 +5428,26 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     ];
     if (
       !workshop ||
-      !name ||
       !sofaType ||
       (standardLengthCm !== null &&
         (!Number.isInteger(standardLengthCm) || standardLengthCm < 1 || standardLengthCm > 5000)) ||
       (standardWidthCm !== null &&
         (!Number.isInteger(standardWidthCm) || standardWidthCm < 1 || standardWidthCm > 5000)) ||
       (seatCount !== null && (!Number.isInteger(seatCount) || seatCount < 1 || seatCount > 100)) ||
+      (referenceType === "other" && !typeLabel) ||
       materialQuantities.some((quantity) => !isValidMoney(quantity, true)) ||
       !isValidMoney(laborCost, true) ||
       components.length > 100 ||
+      (materialItems !== null && (
+        materialItems.length < 1 ||
+        materialItems.length > 100 ||
+        new Set(materialItems.map((item) => item.materialId)).size !== materialItems.length ||
+        materialItems.some((item) =>
+          !isUuid(item.materialId) ||
+          !isValidMoney(item.quantity, true) ||
+          item.quantity <= 0
+        )
+      )) ||
       components.some((component) =>
         !component.id ||
         !component.name ||
@@ -5406,9 +5470,23 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       res.status(400).json({ error: "Valid workshop model and consumption details are required" });
       return;
     }
+    if (materialItems) {
+      const inventoryItems = await db.select({ id: qworxInventoryItems.id })
+        .from(qworxInventoryItems)
+        .where(and(
+          eq(qworxInventoryItems.workshopId, workshop.id),
+          inArray(qworxInventoryItems.id, materialItems.map((item) => item.materialId)),
+        ));
+      if (inventoryItems.length !== materialItems.length) {
+        res.status(400).json({ error: "Workshop model materials must belong to its workshop" });
+        return;
+      }
+    }
 
     const values = {
       name,
+      type: referenceType,
+      typeLabel,
       sofaType,
       category,
       standardLengthCm,
@@ -5429,20 +5507,61 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
         res.status(404).json({ error: "Workshop model not found" });
         return;
       }
-      const [model] = await db.update(qworxWorkshopModels).set(values).where(and(
-        eq(qworxWorkshopModels.id, modelId),
-        eq(qworxWorkshopModels.workshopId, workshop.id),
-      )).returning();
+      const model = await db.transaction(async (tx) => {
+        const [saved] = await tx.update(qworxWorkshopModels).set(values).where(and(
+          eq(qworxWorkshopModels.id, modelId),
+          eq(qworxWorkshopModels.workshopId, workshop.id),
+        )).returning();
+        if (!saved) return null;
+        if (materialItems) {
+          const inventoryItems = await tx.select({ id: qworxInventoryItems.id })
+            .from(qworxInventoryItems)
+            .where(and(
+              eq(qworxInventoryItems.workshopId, workshop.id),
+              inArray(qworxInventoryItems.id, materialItems.map((item) => item.materialId)),
+            ));
+          if (inventoryItems.length !== materialItems.length) {
+            throw new Error("Workshop model materials must belong to its workshop");
+          }
+          await tx.delete(qworxWorkshopModelItems)
+            .where(eq(qworxWorkshopModelItems.modelId, saved.id));
+          await tx.insert(qworxWorkshopModelItems).values(materialItems.map((item) => ({
+            modelId: saved.id,
+            materialId: item.materialId,
+            quantity: item.quantity.toFixed(4),
+          })));
+        }
+        return saved;
+      });
       if (!model) {
         res.status(404).json({ error: "Workshop model not found" });
         return;
       }
       result = { model };
     } else {
-      const [model] = await db.insert(qworxWorkshopModels).values({
-        workshopId: workshop.id,
-        ...values,
-      }).returning();
+      const model = await db.transaction(async (tx) => {
+        const [saved] = await tx.insert(qworxWorkshopModels).values({
+          workshopId: workshop.id,
+          ...values,
+        }).returning();
+        if (materialItems) {
+          const inventoryItems = await tx.select({ id: qworxInventoryItems.id })
+            .from(qworxInventoryItems)
+            .where(and(
+              eq(qworxInventoryItems.workshopId, workshop.id),
+              inArray(qworxInventoryItems.id, materialItems.map((item) => item.materialId)),
+            ));
+          if (inventoryItems.length !== materialItems.length) {
+            throw new Error("Workshop model materials must belong to its workshop");
+          }
+          await tx.insert(qworxWorkshopModelItems).values(materialItems.map((item) => ({
+            modelId: saved.id,
+            materialId: item.materialId,
+            quantity: item.quantity.toFixed(4),
+          })));
+        }
+        return saved;
+      });
       result = { model };
     }
   } else if (action === "deleteWorkshopModel") {

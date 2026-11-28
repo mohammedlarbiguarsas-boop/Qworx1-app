@@ -36,7 +36,9 @@ export const qworxWorkshopModels = pgTable(
     workshopId: uuid("workshop_id")
       .notNull()
       .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
+    name: text("name"),
+    type: text("type").notNull().default(""),
+    typeLabel: text("type_label").notNull().default(""),
     sofaType: text("sofa_type").notNull(),
     standardLengthCm: integer("standard_length_cm"),
     standardWidthCm: integer("standard_width_cm"),
@@ -53,6 +55,25 @@ export const qworxWorkshopModels = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("qworx_workshop_models_workshop_idx").on(table.workshopId)],
+);
+
+export const qworxWorkshopModelItems = pgTable(
+  "qworx_workshop_model_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    modelId: uuid("model_id")
+      .notNull()
+      .references(() => qworxWorkshopModels.id, { onDelete: "cascade" }),
+    materialId: uuid("material_id")
+      .notNull()
+      .references(() => qworxInventoryItems.id, { onDelete: "cascade" }),
+    quantity: numeric("quantity", { precision: 14, scale: 4 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("qworx_workshop_model_items_unique").on(table.modelId, table.materialId),
+    index("qworx_workshop_model_items_model_idx").on(table.modelId),
+  ],
 );
 
 export const qworxWorkshopMaterialCosts = pgTable(
