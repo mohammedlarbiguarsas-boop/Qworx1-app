@@ -21,6 +21,8 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ReelsRouteImport } from './routes/reels'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SetupModelsRouteImport } from './routes/setup-models'
+import { Route as SetupProfileRouteImport } from './routes/setup-profile'
 import { Route as SewingRouteImport } from './routes/sewing'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
@@ -121,6 +123,16 @@ const SearchRoute = SearchRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupModelsRoute = SetupModelsRouteImport.update({
+  id: '/setup-models',
+  path: '/setup-models',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupProfileRoute = SetupProfileRouteImport.update({
+  id: '/setup-profile',
+  path: '/setup-profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SewingRoute = SewingRouteImport.update({
@@ -347,6 +359,8 @@ export interface FileRoutesByFullPath {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/setup-models': typeof SetupModelsRoute
+  '/setup-profile': typeof SetupProfileRoute
   '/sewing': typeof SewingRoute
   '/sign-in': typeof SignInRouteWithChildren
   '/sign-up': typeof SignUpRouteWithChildren
@@ -400,6 +414,8 @@ export interface FileRoutesByTo {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/setup-models': typeof SetupModelsRoute
+  '/setup-profile': typeof SetupProfileRoute
   '/sewing': typeof SewingRoute
   '/support': typeof SupportRoute
   '/workshop-gallery': typeof WorkshopGalleryRoute
@@ -452,6 +468,8 @@ export interface FileRoutesById {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/setup-models': typeof SetupModelsRoute
+  '/setup-profile': typeof SetupProfileRoute
   '/sewing': typeof SewingRoute
   '/sign-in': typeof SignInRouteWithChildren
   '/sign-up': typeof SignUpRouteWithChildren
@@ -509,6 +527,8 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
+    | '/setup-models'
+    | '/setup-profile'
     | '/sewing'
     | '/sign-in'
     | '/sign-up'
@@ -562,6 +582,8 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
+    | '/setup-models'
+    | '/setup-profile'
     | '/sewing'
     | '/support'
     | '/workshop-gallery'
@@ -613,6 +635,8 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
+    | '/setup-models'
+    | '/setup-profile'
     | '/sewing'
     | '/sign-in'
     | '/sign-up'
@@ -669,6 +693,8 @@ export interface RootRouteChildren {
   ReelsRoute: typeof ReelsRoute
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
+  SetupModelsRoute: typeof SetupModelsRoute
+  SetupProfileRoute: typeof SetupProfileRoute
   SewingRoute: typeof SewingRoute
   SignInRoute: typeof SignInRouteWithChildren
   SignUpRoute: typeof SignUpRouteWithChildren
@@ -771,6 +797,20 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup-models': {
+      id: '/setup-models'
+      path: '/setup-models'
+      fullPath: '/setup-models'
+      preLoaderRoute: typeof SetupModelsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup-profile': {
+      id: '/setup-profile'
+      path: '/setup-profile'
+      fullPath: '/setup-profile'
+      preLoaderRoute: typeof SetupProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sewing': {
@@ -1196,6 +1236,8 @@ const rootRouteChildren: RootRouteChildren = {
   ReelsRoute: ReelsRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
+  SetupModelsRoute: SetupModelsRoute,
+  SetupProfileRoute: SetupProfileRoute,
   SewingRoute: SewingRoute,
   SignInRoute: SignInRouteWithChildren,
   SignUpRoute: SignUpRouteWithChildren,

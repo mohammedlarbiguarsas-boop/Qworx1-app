@@ -41,6 +41,7 @@ export type QworxProfileWork = {
 };
 
 export type QworxProfileDetails = {
+  onboardingStage?: "profile" | "models" | "complete";
   availability?: "available" | "busy" | "unavailable";
   vehicleType?: string;
   loadCapacity?: string;

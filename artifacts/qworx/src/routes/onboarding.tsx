@@ -9,11 +9,6 @@ import { useQworxAction } from "@workspace/api-client-react";
 import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/onboarding")({
-  validateSearch: (search: Record<string, unknown>): { changeProfession?: boolean } => {
-    const changeProfession =
-      search["changeProfession"] === true || search["changeProfession"] === "true";
-    return changeProfession ? { changeProfession: true } : {};
-  },
   head: () => ({
     meta: [
       { title: "أهلاً بك في Qworx" },
@@ -34,49 +29,54 @@ export const Route = createFileRoute("/onboarding")({
 });
 
 function OnboardingScreen() {
-  const { changeProfession } = Route.useSearch();
   const navigate = useNavigate();
   const { user } = useUser();
   const { isSignedIn } = useAuth();
   const { isLoaded: sessionsLoaded, sessions, setActive } = useSessionList();
   const { state, isLoading } = useQworxState();
   const saveProfile = useQworxAction();
+  const profile = state?.profile;
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [selectedProfession, setSelectedProfession] = useState<Profession | null>(null);
   const [returningHome, setReturningHome] = useState(false);
   const [returnError, setReturnError] = useState("");
   const savedSession = sessions?.find((session) => session.status === "active");
   useEffect(() => {
-    if (isLoading) return;
-    if (changeProfession) return;
-    if (state?.profile?.role === "workshopOwner") navigate({ to: "/management" });
-    if (state?.profile?.role === "worker") navigate({ to: "/artisan" });
-    if (state?.profile?.role === "supplier" && user?.id) {
-      navigate({ to: "/suppliers/$supplierId", params: { supplierId: user.id } });
+    if (isLoading || !isSignedIn || !profile?.role) return;
+    const stage = profile.profileDetails?.onboardingStage;
+    if (stage === "profile") {
+      void navigate({ to: "/setup-profile", replace: true });
+    } else if (stage === "models" && profile.role === "workshopOwner") {
+      void navigate({ to: "/setup-models", replace: true });
+    } else if (profile.role === "transporter") {
+      void navigate({ to: "/transporter/trips", replace: true });
+    } else if (profile.role === "supplier" && user?.id) {
+      void navigate({ to: "/suppliers/$supplierId", params: { supplierId: user.id }, replace: true });
+    } else if (profile.role === "customer") {
+      void navigate({ to: "/workshop-gallery", replace: true });
+    } else {
+      void navigate({ to: "/", replace: true });
     }
-    if (
-      state?.profile?.role &&
-      state.profile.role !== "workshopOwner" &&
-      state.profile.role !== "worker" &&
-      state.profile.role !== "supplier"
-    ) {
-      navigate({ to: "/" });
-    }
-  }, [changeProfession, isLoading, navigate, state?.profile?.role, user?.id]);
+  }, [isLoading, isSignedIn, navigate, profile, user?.id]);
 
   const returnToHome = async () => {
     setReturnError("");
     if (isSignedIn) {
-      const role = state?.profile?.role;
-      if (role === "workshopOwner") {
-        void navigate({ to: "/management" });
-      } else if (role === "worker") {
-        void navigate({ to: "/artisan" });
+      const role = profile?.role;
+      if (profile?.profileDetails?.onboardingStage === "profile") {
+        void navigate({ to: "/setup-profile" });
+      } else if (profile && role === "workshopOwner" && profile.profileDetails?.onboardingStage === "models") {
+        void navigate({ to: "/setup-models" });
       } else if (role === "supplier" && user?.id) {
         void navigate({
           to: "/suppliers/$supplierId",
           params: { supplierId: user.id },
         });
+      } else if (role === "transporter") {
+        void navigate({ to: "/transporter/trips" });
+      } else if (role === "customer") {
+        void navigate({ to: "/workshop-gallery" });
       } else {
         void navigate({ to: "/" });
       }
@@ -93,30 +93,6 @@ function OnboardingScreen() {
     }
   };
   const selectProfession = async (profession: Profession) => {
-    if (profession === "supplier") {
-      if (!user?.id) {
-        setError("تعذر تحديد حساب المورد. أعد تسجيل الدخول ثم حاول مجدداً.");
-        return;
-      }
-      setSaving(true);
-      setError("");
-      const name =
-        user?.fullName ||
-        user?.username ||
-        user?.primaryEmailAddress?.emailAddress?.split("@")[0] ||
-        "Qworx Supplier";
-      try {
-        await saveProfile.mutateAsync({
-          data: { action: "saveProfile", data: { role: "supplier", name } },
-        });
-        navigate({ to: "/suppliers/$supplierId", params: { supplierId: user.id } });
-      } catch {
-        setError("تعذر حفظ حساب المورد.");
-      } finally {
-        setSaving(false);
-      }
-      return;
-    }
     setSaving(true);
     setError("");
     const name =
@@ -128,16 +104,12 @@ function OnboardingScreen() {
       await saveProfile.mutateAsync({
         data: { action: "saveProfile", data: { role: profession, name } },
       });
-      if (profession === "workshopOwner") {
+      if (profession === "workshopOwner" || profession === "sewing") {
         await saveProfile.mutateAsync({ data: { action: "createWorkshop", data: { name } } });
-        navigate({ to: "/management/models" });
-      } else if (profession === "worker") {
-        navigate({ to: "/artisan/specialty" });
-      } else {
-        navigate({ to: "/" });
       }
+      navigate({ to: "/setup-profile" });
     } catch {
-      setError("تعذر حفظ الحساب. تحقق من الاتصال ثم حاول مجدداً.");
+      setError("تعذر تثبيت الدور الآن. إذا سبق ربط هذا الحساب بدور آخر، سجّل الدخول بالحساب المناسب.");
     } finally {
       setSaving(false);
     }
@@ -178,9 +150,33 @@ function OnboardingScreen() {
             </Link>
           </div>
         )}
-        {isSignedIn && (
+        {isSignedIn && !isLoading && !profile?.role && (
           <div className="mt-8">
-            <ProfessionCards onSelect={selectProfession} />
+            <h2 className="mb-3 text-sm font-extrabold text-foreground">اختر واجهة واحدة لحسابك</h2>
+            <ProfessionCards
+              selectedProfession={selectedProfession}
+              onSelect={(next) => {
+                setSelectedProfession(next);
+                setError("");
+              }}
+              disabled={saving}
+            />
+            {selectedProfession ? (
+              <>
+                <p className="mt-4 rounded-xl bg-secondary/70 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+                  بعد التأكيد، يثبت هذا الدور على الحساب ولا يمكن تغييره لاحقاً. يمكنك اختيار حساب آخر للدخول بدور مختلف.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void selectProfession(selectedProfession)}
+                  disabled={saving}
+                  data-testid="button-confirm-account-role"
+                  className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-foreground px-4 text-sm font-bold text-background disabled:opacity-60"
+                >
+                  {saving ? "جارٍ تثبيت الدور…" : "تأكيد الدور ومتابعة"}
+                </button>
+              </>
+            ) : null}
             {saving && (
               <p role="status" className="mt-3 text-center text-sm text-muted-foreground">
                 جارٍ حفظ الحساب…
@@ -194,7 +190,7 @@ function OnboardingScreen() {
           </div>
         )}
 
-        {((changeProfession && isSignedIn) ||
+        {((isSignedIn && !isLoading && !!profile?.role) ||
           (!isSignedIn && sessionsLoaded && !!savedSession)) && (
           <button
             type="button"

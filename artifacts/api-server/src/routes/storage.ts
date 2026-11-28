@@ -13,6 +13,7 @@ import {
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
+const MAX_HIGH_RES_IMAGE_BYTES = 100_000_000;
 
 /**
  * POST /storage/uploads/request-url
@@ -34,7 +35,7 @@ router.post(
     const parsed = RequestUploadUrlBody.safeParse(req.body);
     const validImage = parsed.success &&
       parsed.data.contentType.startsWith("image/") &&
-      parsed.data.size <= 5_000_000;
+      parsed.data.size <= MAX_HIGH_RES_IMAGE_BYTES;
     const validVideo = parsed.success &&
       ["video/mp4", "video/webm", "video/quicktime"].includes(parsed.data.contentType) &&
       parsed.data.size <= 30_000_000;

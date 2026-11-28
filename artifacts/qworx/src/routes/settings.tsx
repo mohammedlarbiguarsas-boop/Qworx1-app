@@ -41,19 +41,20 @@ function SettingsScreen() {
             <LanguageSelector />
           </section>
 
-          <button
-            type="button"
-            data-testid="button-change-profession"
-            onClick={() =>
-              void navigate({
-                to: "/onboarding",
-                search: { changeProfession: true },
-              })
-            }
-            className="w-full rounded-2xl bg-foreground px-4 py-3.5 text-sm font-bold text-background"
-          >
-            {t("profession.change")}
-          </button>
+          <section className="rounded-2xl border border-border bg-card p-4">
+            <h2 className="text-sm font-bold text-foreground">الدور مرتبط بهذا الحساب</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              لا يمكن تحويل الحساب إلى مهنة أخرى. للمتابعة بحساب مختلف، اختر حساباً آخر من قائمة الحسابات.
+            </p>
+            <button
+              type="button"
+              data-testid="button-open-account-switcher"
+              onClick={() => void navigate({ to: "/account-switcher" })}
+              className="mt-3 min-h-10 rounded-xl border border-border px-4 text-sm font-bold text-foreground"
+            >
+              اختيار حساب آخر
+            </button>
+          </section>
         </main>
       </div>
     </div>

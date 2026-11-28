@@ -65,7 +65,7 @@ function AccountSwitcherScreen() {
     setSwitchingId(sessionIdToActivate);
     setError("");
     try {
-      await setActive({ session: sessionIdToActivate, redirectUrl: "/" });
+      await setActive({ session: sessionIdToActivate, redirectUrl: "/onboarding" });
     } catch {
       setError("تعذر تبديل الحساب. حاول مرة أخرى.");
       setSwitchingId("");
@@ -76,15 +76,15 @@ function AccountSwitcherScreen() {
     setError("");
     if (isSignedIn) {
       const role = state?.profile?.role;
-      if (role === "workshopOwner") {
-        void navigate({ to: "/management" });
-      } else if (role === "worker") {
-        void navigate({ to: "/artisan" });
+      if (role === "workshopOwner" || role === "worker" || role === "sewing" || role === "showroom") {
+        void navigate({ to: "/" });
       } else if (role === "supplier" && user?.id) {
         void navigate({
           to: "/suppliers/$supplierId",
           params: { supplierId: user.id },
         });
+      } else if (role === "customer") {
+        void navigate({ to: "/workshop-gallery" });
       } else {
         void navigate({ to: "/" });
       }

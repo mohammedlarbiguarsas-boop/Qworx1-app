@@ -17,12 +17,9 @@ export function AccountDrawerActions({
   const { clearProfession } = useProfession();
   const [logoutError, setLogoutError] = useState("");
 
-  const openProfessionSwitcher = () => {
+  const openAccountSwitcher = () => {
     onClose();
-    void navigate({
-      to: "/onboarding",
-      search: { changeProfession: true },
-    });
+    void navigate({ to: "/account-switcher" });
   };
 
   const logout = async () => {
@@ -51,7 +48,7 @@ export function AccountDrawerActions({
       ) : null}
       <button
         type="button"
-        onClick={openProfessionSwitcher}
+        onClick={openAccountSwitcher}
         data-testid="button-switch-account"
         className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold hover:bg-surface"
       >

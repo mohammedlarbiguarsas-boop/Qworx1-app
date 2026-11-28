@@ -146,8 +146,7 @@ export function ArtisanSpecialtyScreen() {
     <div dir={dir} className="min-h-screen bg-background">
       <main className="mx-auto max-w-md px-5 pb-10 pt-14">
         <Link
-          to="/onboarding"
-          search={{ changeProfession: true }}
+          to="/artisan/profile"
           data-testid="link-specialty-back"
           className="inline-flex items-center gap-2 text-[13px] font-bold text-muted-foreground"
         >

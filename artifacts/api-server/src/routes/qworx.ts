@@ -115,6 +115,13 @@ const profileDetailsFor = (
     }
     next["availability"] = availability;
   }
+  if (supplied["onboardingStage"] !== undefined) {
+    const stage = supplied["onboardingStage"];
+    if (!["profile", "models", "complete"].includes(String(stage))) {
+      throw new Error("Invalid onboarding stage");
+    }
+    next["onboardingStage"] = stage;
+  }
   if (role === "transporter") {
     if (supplied["vehicleType"] !== undefined) next["vehicleType"] = text(supplied["vehicleType"], 80);
     if (supplied["loadCapacity"] !== undefined) next["loadCapacity"] = text(supplied["loadCapacity"], 80);
@@ -285,7 +292,7 @@ async function prepareSupplierDemo(supplierId: string) {
       name: qworxProfiles.name,
     }).from(qworxProfiles).where(eq(qworxProfiles.id, supplierId)).for("update");
     if (!supplier) throw new Error("Supplier profile missing");
-    await tx.insert(qworxProfiles).values({
+    const [demoProfile] = await tx.insert(qworxProfiles).values({
       id: demoWorkshopOwnerId,
       role: "workshopOwner",
       name: "ورشة Qworx التجريبية",
@@ -294,13 +301,14 @@ async function prepareSupplierDemo(supplierId: string) {
       bio: "حساب اختبار آمن لتجربة ربط الموردين والفواتير.",
     }).onConflictDoUpdate({
       target: qworxProfiles.id,
+      setWhere: eq(qworxProfiles.role, "workshopOwner"),
       set: {
-        role: "workshopOwner",
         name: "ورشة Qworx التجريبية",
         storeName: "ورشة Qworx التجريبية",
         city: "الجزائر",
       },
-    });
+    }).returning({ id: qworxProfiles.id });
+    if (!demoProfile) throw new Error("Reserved demo account already has a different role");
     await tx.insert(qworxWorkshops).values({
       ownerId: demoWorkshopOwnerId,
       name: "ورشة Qworx التجريبية",
@@ -2293,11 +2301,32 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
   let result: Record<string, unknown> = {};
 
   if (action === "saveProfile") {
-    const role = ["workshopOwner", "worker", "supplier", "transporter", "showroom", "customer", "sewing"]
-      .includes(String(data.role)) ? String(data.role) : null;
+    const role = [
+      "workshopOwner",
+      "worker",
+      "supplier",
+      "transporter",
+      "showroom",
+      "customer",
+      "sewing",
+      "wood",
+      "metal",
+    ].includes(String(data.role)) ? String(data.role) : null;
     const name = text(data.name, 100);
     if (!role || !name) {
       res.status(400).json({ error: "Role and name are required" });
+      return;
+    }
+    const [existingProfile] = await db
+      .select({ role: qworxProfiles.role })
+      .from(qworxProfiles)
+      .where(eq(qworxProfiles.id, userId));
+    const selectableRoles = new Set(["workshopOwner", "sewing", "worker", "showroom", "customer"]);
+    if (
+      (existingProfile && existingProfile.role !== role) ||
+      (!existingProfile && !selectableRoles.has(role))
+    ) {
+      res.status(409).json({ error: "This account is already assigned to another role" });
       return;
     }
     const profile = {
@@ -2307,12 +2336,18 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
       bio: text(data.bio, 800),
       city: text(data.city, 100),
       specialties: Array.isArray(data.specialties) ? data.specialties.filter((item): item is string => typeof item === "string").slice(0, 12) : [],
+      profileDetails: { onboardingStage: "profile" },
       updatedAt: new Date(),
     };
     const [saved] = await db.insert(qworxProfiles).values(profile).onConflictDoUpdate({
       target: qworxProfiles.id,
-      set: { role, name, bio: profile.bio, city: profile.city, specialties: profile.specialties, updatedAt: profile.updatedAt },
+      set: { name, bio: profile.bio, city: profile.city, specialties: profile.specialties, updatedAt: profile.updatedAt },
+      setWhere: eq(qworxProfiles.role, role),
     }).returning();
+    if (!saved) {
+      res.status(409).json({ error: "This account is already assigned to another role" });
+      return;
+    }
     result = { profile: saved };
   } else if (action === "editProfile") {
     const [profile] = await db.select().from(qworxProfiles).where(eq(qworxProfiles.id, userId));
@@ -3364,18 +3399,16 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
     }
     const [existingProfile] = await db.select({ role: qworxProfiles.role })
       .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
-    if (existingProfile && existingProfile.role !== "worker") {
+    if (!existingProfile || existingProfile.role !== "worker") {
       res.status(403).json({ error: "A worker profile is required to join a workshop" });
       return;
     }
     const joined = await db.transaction(async (tx) => {
       const [currentProfile] = await tx.select({ role: qworxProfiles.role })
         .from(qworxProfiles).where(eq(qworxProfiles.id, userId));
-      if (currentProfile && currentProfile.role !== "worker") return null;
+      if (!currentProfile || currentProfile.role !== "worker") return null;
       const [invite] = await tx.select().from(qworxInvites).where(eq(qworxInvites.token, token));
       if (!invite || invite.expiresAt < new Date() || (invite.usedBy && invite.usedBy !== userId) || (invite.workerId && invite.workerId !== userId)) return null;
-      await tx.insert(qworxProfiles).values({ id: userId, role: "worker", name })
-        .onConflictDoUpdate({ target: qworxProfiles.id, set: { role: "worker", name, updatedAt: new Date() } });
       const [membership] = await tx.insert(qworxMemberships)
         .values({
           workshopId: invite.workshopId,

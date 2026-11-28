@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Camera, QrCode } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useUser } from "@clerk/react";
+import { useAuth, useUser } from "@clerk/react";
 
 import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
@@ -12,8 +12,9 @@ export const Route = createFileRoute("/artisan/join")({ component: JoinWorkshop 
 function JoinWorkshop() {
   const { dir } = useI18n();
   const { user } = useUser();
+  const { isLoaded: authLoaded, isSignedIn } = useAuth();
   const { setProfession } = useProfession();
-  const { action } = useQworxState();
+  const { state, action, isLoading } = useQworxState();
   const navigate = useNavigate();
   const video = useRef<HTMLVideoElement>(null);
   const [token, setToken] = useState("");
@@ -25,6 +26,18 @@ function JoinWorkshop() {
   useEffect(() => {
     setToken(new URLSearchParams(window.location.search).get("token") ?? "");
   }, []);
+  useEffect(() => {
+    if (!authLoaded || !isSignedIn || isLoading || state?.profile?.role) return;
+    if (token) {
+      try {
+        sessionStorage.setItem("qworx.pending-workshop-invite", token);
+      } catch {
+        setError("تعذر حفظ رمز الدعوة مؤقتاً. انسخه قبل متابعة إعداد الحساب.");
+        return;
+      }
+    }
+    void navigate({ to: "/onboarding", replace: true });
+  }, [authLoaded, isLoading, isSignedIn, navigate, state?.profile?.role, token]);
   useEffect(() => {
     if (!scanning) return;
     let stream: MediaStream | undefined;

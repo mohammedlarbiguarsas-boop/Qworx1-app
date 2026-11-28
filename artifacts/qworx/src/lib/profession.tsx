@@ -18,7 +18,8 @@ export type Profession =
   | "supplier"
   | "worker"
   | "transporter"
-  | "showroom";
+  | "showroom"
+  | "customer";
 
 export type ProfessionInfo = {
   id: Profession;
@@ -54,6 +55,12 @@ export const professions: ProfessionInfo[] = [
     titleKey: "profession.showroom.title",
     descKey: "profession.showroom.desc",
   },
+  {
+    id: "customer",
+    emoji: "👀",
+    titleKey: "profession.customer.title",
+    descKey: "profession.customer.desc",
+  },
 ];
 
 const knownProfessions: Profession[] = [
@@ -65,6 +72,7 @@ const knownProfessions: Profession[] = [
   "worker",
   "transporter",
   "showroom",
+  "customer",
 ];
 
 const STORAGE_KEY = "qworx.profession";
@@ -138,6 +146,7 @@ export const feedPriority: Record<Profession, FeedRole[]> = {
   worker: ["workshop", "worker", "supplier", "showroom", "transporter"],
   transporter: ["workshop", "showroom", "supplier", "transporter", "worker"],
   showroom: ["workshop", "worker", "supplier", "transporter", "showroom"],
+  customer: ["workshop", "showroom", "supplier", "worker", "transporter"],
 };
 
 export const searchSuggestions: Record<Profession, TranslationKey[]> = {
@@ -149,6 +158,7 @@ export const searchSuggestions: Record<Profession, TranslationKey[]> = {
   worker: ["search.jobs", "search.workshops", "search.sewing", "search.upholstery", "search.tools"],
   transporter: ["search.trips", "search.workshops", "search.showrooms", "search.orders", "search.fabric"],
   showroom: ["search.workshops", "search.sofas", "search.transport", "search.fabric", "search.orders"],
+  customer: ["search.workshops", "search.sofas", "search.fabric", "search.orders"],
 };
 
 export const notificationKey: Record<Profession, TranslationKey> = {
@@ -160,4 +170,5 @@ export const notificationKey: Record<Profession, TranslationKey> = {
   worker: "notify.worker",
   transporter: "notify.transporter",
   showroom: "notify.showroom",
+  customer: "notify.showroom",
 };

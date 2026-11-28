@@ -67,7 +67,6 @@ type SavedProfile = Omit<
 };
 type ImageKind = "avatar" | "cover";
 
-const MAX_IMAGE_BYTES = 5_000_000;
 const socialFields: Array<{ key: SocialLinkKey; label: string; placeholder: string }> = [
   { key: "facebook", label: "Facebook", placeholder: "https://facebook.com/..." },
   { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/..." },
@@ -184,8 +183,8 @@ export function ProfileEditor({
 
   const chooseImage = (kind: ImageKind, file?: File) => {
     if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > MAX_IMAGE_BYTES) {
-      setError("اختر صورة صالحة لا يتجاوز حجمها 5 ميغابايت.");
+    if (!file.type.startsWith("image/")) {
+      setError("اختر ملف صورة صالحاً.");
       return;
     }
     setError("");
@@ -754,8 +753,8 @@ export function ProfileImageQuickEdit({ kind }: { kind: ImageKind }) {
   const updateImage = async (file: File) => {
     if (!profile) return;
     setError("");
-    if (!file.type.startsWith("image/") || file.size > MAX_IMAGE_BYTES) {
-      setError("اختر صورة صالحة لا يتجاوز حجمها 5 ميغابايت.");
+    if (!file.type.startsWith("image/")) {
+      setError("اختر ملف صورة صالحاً.");
       return;
     }
 
