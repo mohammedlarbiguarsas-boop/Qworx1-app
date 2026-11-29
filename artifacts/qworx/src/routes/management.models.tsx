@@ -16,6 +16,7 @@ import {
 import { useState, type FormEvent } from "react";
 import type { QworxActionAction } from "@workspace/api-client-react";
 
+import { QuantityCounter } from "@/components/QuantityCounter";
 import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -488,17 +489,6 @@ function ReferenceModelWizard({
     setStep(nextStep);
   };
 
-  const adjustQuantity = (item: QworxInventoryItem, direction: -1 | 1) => {
-    const stepSize = isMeterUnit(item.unit) ? 0.5 : 1;
-    setQuantities((current) => {
-      const next = Math.max(
-        0,
-        Math.round(((current[item.id] ?? 0) + direction * stepSize) * 10) / 10,
-      );
-      return { ...current, [item.id]: next };
-    });
-  };
-
   const submit = async () => {
     setError("");
     if (!type) {
@@ -724,32 +714,20 @@ function ReferenceModelWizard({
                             </button>
                           ) : null}
                         </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => adjustQuantity(item, 1)}
-                            aria-label={`زيادة استهلاك ${item.name}`}
-                            data-testid={`button-increase-material-${item.id}`}
-                            className="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
-                          >
-                            <Plus className="size-6" />
-                          </button>
-                          <span
-                            data-testid={`text-material-quantity-${item.id}`}
-                            className="w-10 text-center text-lg font-extrabold tabular-nums"
-                          >
-                            {Number(value.toFixed(1))}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => adjustQuantity(item, -1)}
-                            aria-label={`إنقاص استهلاك ${item.name}`}
-                            data-testid={`button-decrease-material-${item.id}`}
-                            className="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb] text-[#58655d]"
-                          >
-                            <span className="text-2xl leading-none">−</span>
-                          </button>
-                        </div>
+                        <QuantityCounter
+                          value={value}
+                          step={stepSize}
+                          unit={unitLabel(item.unit)}
+                          ariaLabel={`استهلاك ${item.name}`}
+                          incrementTestId={`button-increase-material-${item.id}`}
+                          decrementTestId={`button-decrease-material-${item.id}`}
+                          inputTestId={`text-material-quantity-${item.id}`}
+                          incrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
+                          decrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb] text-[#58655d]"
+                          incrementIcon={<Plus className="size-6" />}
+                          decrementIcon={<span className="text-2xl leading-none">−</span>}
+                          onChange={(next) => setQuantities((current) => ({ ...current, [item.id]: next }))}
+                        />
                         <span className="sr-only">الزيادة بمقدار {stepSize}</span>
                       </article>
                     );
@@ -952,15 +930,6 @@ function WizardMaterialSheet({
   const quantityStep = isMeterUnit(draft.unit) ? 0.5 : 1;
   const change = (key: keyof WizardMaterialDraft, value: string | number) =>
     setDraft((current) => ({ ...current, [key]: value }));
-  const stepValue = (
-    key: "quantity" | "minimumQuantity" | "packageQuantity" | "packageTotal",
-    direction: -1 | 1,
-    amount: number,
-  ) => setDraft((current) => ({
-    ...current,
-    [key]: Math.max(0, Math.round((current[key] + direction * amount) * 100) / 100),
-  }));
-
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
@@ -1065,14 +1034,14 @@ function WizardMaterialSheet({
                   value={draft.quantity}
                   unit={unitLabel(draft.unit)}
                   step={quantityStep}
-                  onAdjust={(direction) => stepValue("quantity", direction, quantityStep)}
+                  onChange={(value) => change("quantity", value)}
                 />
                 <MaterialSheetCounter
                   label="حد التنبيه"
                   value={draft.minimumQuantity}
                   unit={unitLabel(draft.unit)}
                   step={quantityStep}
-                  onAdjust={(direction) => stepValue("minimumQuantity", direction, quantityStep)}
+                  onChange={(value) => change("minimumQuantity", value)}
                 />
               </div>
             </>
@@ -1085,7 +1054,7 @@ function WizardMaterialSheet({
               value={draft.packageQuantity}
               unit={unitLabel(draft.unit)}
               step={1}
-              onAdjust={(direction) => stepValue("packageQuantity", direction, 1)}
+              onChange={(value) => change("packageQuantity", value)}
             />
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
@@ -1106,29 +1075,21 @@ function WizardMaterialSheet({
                   </button>
                 ))}
               </div>
-              <div className="mt-2 flex items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => stepValue("packageTotal", -1, priceStep)}
-                  aria-label="إنقاص سعر العبوة"
-                  data-testid="button-decrease-package-price"
-                  className="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb]"
-                >
-                  <span className="text-2xl">−</span>
-                </button>
-                <span className="min-w-16 text-center text-lg font-extrabold tabular-nums">
-                  {money(draft.packageTotal)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => stepValue("packageTotal", 1, priceStep)}
-                  aria-label="زيادة سعر العبوة"
-                  data-testid="button-increase-package-price"
-                  className="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
-                >
-                  <Plus className="size-6" />
-                </button>
-              </div>
+              <QuantityCounter
+                value={draft.packageTotal}
+                step={priceStep}
+                unit="دج"
+                ariaLabel="سعر العبوة"
+                decrementFirst
+                decrementTestId="button-decrease-package-price"
+                incrementTestId="button-increase-package-price"
+                decrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb]"
+                incrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
+                decrementIcon={<span className="text-2xl">−</span>}
+                incrementIcon={<Plus className="size-6" />}
+                onChange={(value) => change("packageTotal", value)}
+                className="mt-2 justify-center gap-3"
+              />
               <p className="mt-2 text-center text-xs text-[#77817b]">
                 {money(draft.packageTotal / Math.max(1, draft.packageQuantity))} دج لكل {unitLabel(draft.unit)}
               </p>
@@ -1154,13 +1115,13 @@ function MaterialSheetCounter({
   value,
   unit,
   step,
-  onAdjust,
+  onChange,
 }: {
   label: string;
   value: number;
   unit: string;
   step: number;
-  onAdjust: (direction: -1 | 1) => void;
+  onChange: (value: number) => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -1168,27 +1129,20 @@ function MaterialSheetCounter({
         <p className="text-sm font-bold">{label}</p>
         <p className="text-xs text-[#77817b]">{unit} · زيادة {step}</p>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onAdjust(1)}
-          aria-label={`زيادة ${label}`}
-          data-testid={`button-increase-${label.replace(/\s+/g, "-")}`}
-          className="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
-        >
-          <Plus className="size-5" />
-        </button>
-        <span className="w-12 text-center text-base font-extrabold tabular-nums">{Number(value.toFixed(2))}</span>
-        <button
-          type="button"
-          onClick={() => onAdjust(-1)}
-          aria-label={`إنقاص ${label}`}
-          data-testid={`button-decrease-${label.replace(/\s+/g, "-")}`}
-          className="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb]"
-        >
-          <span className="text-2xl">−</span>
-        </button>
-      </div>
+      <QuantityCounter
+        value={value}
+        step={step}
+        unit={unit}
+        ariaLabel={label}
+        testId={`counter-${label.replace(/\s+/g, "-")}`}
+        incrementTestId={`button-increase-${label.replace(/\s+/g, "-")}`}
+        decrementTestId={`button-decrease-${label.replace(/\s+/g, "-")}`}
+        incrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
+        decrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb]"
+        incrementIcon={<Plus className="size-5" />}
+        decrementIcon={<span className="text-2xl">−</span>}
+        onChange={onChange}
+      />
     </div>
   );
 }

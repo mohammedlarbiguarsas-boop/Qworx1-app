@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Boxes, Plus, ShoppingCart, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { WesternNumericInput } from "@/components/WesternNumericInput";
+import { QuantityCounter } from "@/components/QuantityCounter";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 
@@ -30,6 +30,8 @@ function InventoryManagement() {
   const [unit, setUnit] = useState<(typeof units)[number][0]>("meter");
   const [quantity, setQuantity] = useState("0");
   const [minimumQuantity, setMinimumQuantity] = useState("0");
+  const [purchaseTarget, setPurchaseTarget] = useState<{ offerId: string; itemId?: string } | null>(null);
+  const [purchaseQuantity, setPurchaseQuantity] = useState(1);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -68,13 +70,16 @@ function InventoryManagement() {
     }
   };
 
-  const placeOrder = async (offerId: string, itemId?: string) => {
-    const quantity = window.prompt("ما الكمية المطلوبة؟");
-    if (!quantity || !Number.isFinite(Number(quantity)) || Number(quantity) <= 0) return;
+  const placeOrder = async (offerId: string, itemId?: string, quantity = purchaseQuantity) => {
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setError("أدخل كمية أكبر من صفر.");
+      return;
+    }
     try {
       await action.mutateAsync({ data: { action: "createPurchaseOrder", data: {
-        offerId, itemId, quantity: Number(quantity),
+        offerId, itemId, quantity,
       } } });
+      setPurchaseTarget(null);
       setNotice("تم إنشاء طلبية الشراء.");
     } catch {
       setError("تعذر إنشاء الطلبية.");
@@ -96,6 +101,10 @@ function InventoryManagement() {
   const offers = state?.supplierOffers ?? [];
   const orders = state?.purchaseOrders ?? [];
   const money = (value: string) => `${new Intl.NumberFormat("fr-DZ").format(Number(value))} دج`;
+  const selectedOffer = offers.find((offer) => offer.id === purchaseTarget?.offerId);
+  const purchaseUnit = selectedOffer
+    ? units.find(([value]) => value === selectedOffer.unit)?.[1] ?? selectedOffer.unit
+    : "";
 
   return (
     <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">
@@ -115,8 +124,14 @@ function InventoryManagement() {
           <select value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)} className="h-11 rounded-xl border border-border bg-background px-2 text-xs">
             {units.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <WesternNumericInput required min="0" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="الكمية الحالية" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
-          <WesternNumericInput required min="0" step="0.01" value={minimumQuantity} onChange={(e) => setMinimumQuantity(e.target.value)} placeholder="حد التنبيه" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
+          <div className="col-span-2 rounded-xl border border-border bg-background p-2 text-xs font-semibold">
+            <p>الكمية الحالية</p>
+            <QuantityCounter value={quantity} step={unit === "meter" ? 0.5 : 1} unit={units.find(([value]) => value === unit)?.[1] ?? unit} ariaLabel="الكمية الحالية" onChange={(value) => setQuantity(String(value))} className="mt-1 justify-between" />
+          </div>
+          <div className="col-span-2 rounded-xl border border-border bg-background p-2 text-xs font-semibold">
+            <p>حد التنبيه</p>
+            <QuantityCounter value={minimumQuantity} step={unit === "meter" ? 0.5 : 1} unit={units.find(([value]) => value === unit)?.[1] ?? unit} ariaLabel="حد التنبيه" onChange={(value) => setMinimumQuantity(String(value))} className="mt-1 justify-between" />
+          </div>
         </div>
         <button type="submit" disabled={action.isPending} aria-busy={action.isPending} data-testid="button-add-inventory-item" className="flex w-full items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:cursor-wait disabled:opacity-60">
           {action.isPending ? "جارٍ إضافة المادة…" : <><Plus className="size-4" /> إضافة المادة</>}
@@ -125,6 +140,32 @@ function InventoryManagement() {
 
       {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="mt-3 text-sm text-muted-foreground">{notice}</p>}
+      {purchaseTarget && selectedOffer ? (
+        <section role="dialog" aria-modal="true" aria-label="تحديد كمية الشراء" className="mt-4 rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-bold">طلب شراء من {selectedOffer.supplierName}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{selectedOffer.materialName} · {money(selectedOffer.unitPrice)} / {purchaseUnit}</p>
+            </div>
+            <button type="button" onClick={() => setPurchaseTarget(null)} aria-label="إغلاق" className="min-h-11 rounded-lg px-3 text-sm font-bold">إغلاق</button>
+          </div>
+          <div className="mt-4">
+            <p className="mb-2 text-sm font-semibold">الكمية المطلوبة</p>
+            <QuantityCounter
+              value={purchaseQuantity}
+              min={0}
+              step={selectedOffer.unit === "meter" ? 0.5 : 1}
+              unit={purchaseUnit}
+              ariaLabel="كمية الشراء"
+              testId="input-purchase-order-quantity"
+              onChange={setPurchaseQuantity}
+            />
+          </div>
+          <button type="button" disabled={action.isPending || purchaseQuantity <= 0} onClick={() => void placeOrder(purchaseTarget.offerId, purchaseTarget.itemId)} className="mt-4 min-h-12 w-full rounded-xl bg-foreground text-sm font-bold text-background disabled:opacity-50">
+            {action.isPending ? "جارٍ إرسال الطلب…" : "إرسال طلب الشراء"}
+          </button>
+        </section>
+      ) : null}
 
       <section className="mt-7 space-y-3">
         <h2 className="flex items-center gap-2 font-bold"><Boxes className="size-4" /> مواد الورشة</h2>
@@ -144,7 +185,7 @@ function InventoryManagement() {
                   <button onClick={() => void adjust(item.id, "manual")} className="rounded-xl border border-border px-2 py-2.5 text-xs font-bold">+ تزويد يدوي</button>
                 </div>
                 <div className="mt-2 space-y-2">
-                  {matchingOffers.map((offer) => <button key={offer.id} onClick={() => void placeOrder(offer.id, item.id)} className="flex w-full items-center justify-between rounded-xl bg-foreground px-3 py-3 text-start text-xs font-bold text-background"><span className="flex items-center gap-2"><ShoppingCart className="size-4" /> اطلب من {offer.supplierName}</span><span>{money(offer.unitPrice)} / {units.find(([v]) => v === offer.unit)?.[1] ?? offer.unit}</span></button>)}
+                  {matchingOffers.map((offer) => <button key={offer.id} onClick={() => { setPurchaseQuantity(1); setPurchaseTarget({ offerId: offer.id, itemId: item.id }); }} className="flex w-full items-center justify-between rounded-xl bg-foreground px-3 py-3 text-start text-xs font-bold text-background"><span className="flex items-center gap-2"><ShoppingCart className="size-4" /> اطلب من {offer.supplierName}</span><span>{money(offer.unitPrice)} / {units.find(([v]) => v === offer.unit)?.[1] ?? offer.unit}</span></button>)}
                   {!matchingOffers.length && <p className="rounded-xl bg-background/70 px-3 py-2 text-xs text-muted-foreground">لا توجد عروض لهذه الفئة حالياً.</p>}
                 </div>
               </article>
@@ -180,7 +221,7 @@ function InventoryManagement() {
 
       <section className="mt-7 space-y-3">
         <h2 className="font-bold">عروض الموردين</h2>
-        {offers.length ? offers.map((offer) => <article key={offer.id} className="flex items-center justify-between rounded-2xl bg-card p-4"><div><strong className="text-sm">{offer.materialName}</strong><p className="mt-1 text-xs text-muted-foreground">{offer.supplierName} · {units.find(([v]) => v === offer.unit)?.[1] ?? offer.unit}</p></div><div className="text-end"><strong className="text-sm">{money(offer.unitPrice)}</strong><button onClick={() => void placeOrder(offer.id)} className="mt-2 block rounded-lg bg-surface px-3 py-2 text-xs font-bold">اطلب الآن</button></div></article>) : <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">لا توجد عروض موردين منشورة حتى الآن.</p>}
+        {offers.length ? offers.map((offer) => <article key={offer.id} className="flex items-center justify-between rounded-2xl bg-card p-4"><div><strong className="text-sm">{offer.materialName}</strong><p className="mt-1 text-xs text-muted-foreground">{offer.supplierName} · {units.find(([v]) => v === offer.unit)?.[1] ?? offer.unit}</p></div><div className="text-end"><strong className="text-sm">{money(offer.unitPrice)}</strong><button onClick={() => { setPurchaseQuantity(1); setPurchaseTarget({ offerId: offer.id }); }} className="mt-2 block rounded-lg bg-surface px-3 py-2 text-xs font-bold">اطلب الآن</button></div></article>) : <p className="rounded-2xl bg-card p-4 text-sm text-muted-foreground">لا توجد عروض موردين منشورة حتى الآن.</p>}
       </section>
 
       <section className="mt-7 space-y-3">

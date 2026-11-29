@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { QuantityCounter } from "@/components/QuantityCounter";
 import { WesternDigitsInput, WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import { inventoryUnitLabel, useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
@@ -192,6 +193,10 @@ function WorkshopOrders() {
     event.preventDefault();
     setError("");
     setNotice("");
+    if (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
+      setError("أدخل كمية أكبر من صفر.");
+      return;
+    }
     if (Number(depositAmount || 0) > Number(totalAmount || 0)) {
       setError("لا يمكن أن يتجاوز العربون المبلغ الإجمالي.");
       return;
@@ -608,14 +613,17 @@ function WorkshopOrders() {
               </label>
               <label className="text-xs font-semibold text-muted-foreground">
                 الكمية
-                <input
-                  required
-                  type="number"
-                  min="0.01"
-                  step="0.01"
+                <QuantityCounter
                   value={quantity}
-                  onChange={(e) => {
-                    const nextQuantity = e.target.value;
+                  min={0}
+                  step={1}
+                  unit={productUnit}
+                  ariaLabel="كمية الطلبية"
+                  testId="input-order-quantity"
+                  inputTestId="input-order-quantity"
+                  className="mt-1"
+                  onChange={(nextValue) => {
+                    const nextQuantity = String(nextValue);
                     setQuantity(nextQuantity);
                     const model = models.find((entry) => entry.id === modelId);
                     if (model) {
@@ -637,8 +645,6 @@ function WorkshopOrders() {
                       setDraftMaterials(mapped);
                     }
                   }}
-                  className={fieldClass}
-                  data-testid="input-order-quantity"
                 />
               </label>
               <label className="text-xs font-semibold text-muted-foreground">
@@ -976,19 +982,21 @@ function WorkshopOrders() {
                 {order.status === "inProgress" && (
                   <label className="mt-3 block text-xs font-semibold text-muted-foreground">
                     الكمية المنجزة
-                    <WesternNumericInput
-                      type="number"
-                      min="0.01"
-                      step="0.01"
+                    <QuantityCounter
                       value={producedQuantities[order.id] ?? String(order.quantity ?? 1)}
-                      onChange={(e) =>
+                      min={0}
+                      step={1}
+                      unit={order.productUnit}
+                      ariaLabel={`الكمية المنجزة للطلبية ${order.title}`}
+                      testId={`input-produced-${order.id}`}
+                      inputTestId={`input-produced-${order.id}`}
+                      className="mt-1"
+                      onChange={(value) =>
                         setProducedQuantities((current) => ({
                           ...current,
-                          [order.id]: e.target.value,
+                          [order.id]: String(value),
                         }))
                       }
-                      className={fieldClass}
-                      data-testid={`input-produced-${order.id}`}
                     />
                   </label>
                 )}
