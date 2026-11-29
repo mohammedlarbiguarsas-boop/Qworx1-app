@@ -30,7 +30,11 @@ export const localeFlag: Record<Locale, string> = { en: "🇬🇧", fr: "🇫�
 
 const STORAGE_KEY = "qworx.locale";
 
-const localeTags: Record<Locale, string> = { en: "en-US", fr: "fr-FR", ar: "ar" };
+const localeTags: Record<Locale, string> = {
+  en: "en-US-u-nu-latn",
+  fr: "fr-FR-u-nu-latn",
+  ar: "ar-DZ-u-nu-latn",
+};
 
 function isLocale(value: string | null | undefined): value is Locale {
   return value === "en" || value === "fr" || value === "ar";
@@ -75,7 +79,7 @@ export function I18nProvider({
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.documentElement.lang = locale;
+    document.documentElement.lang = localeTags[locale];
     document.documentElement.dir = dir;
   }, [locale, dir]);
 
@@ -119,7 +123,7 @@ export function I18nProvider({
 
   return (
     <I18nContext.Provider value={value}>
-      <div dir={dir}>{children}</div>
+      <div dir={dir} lang={localeTags[locale]}>{children}</div>
     </I18nContext.Provider>
   );
 }

@@ -237,7 +237,7 @@ function WorkshopOwnerHome() {
     completed: "منجزة",
   };
   const money = (value: string | number) =>
-    new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+    new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
   const copyTracking = async (order: QworxWorkshopOrder) => {
     if (!order.trackingToken) return;
     try {
@@ -355,7 +355,7 @@ function WorkshopOwnerHome() {
                   {order.deliveryDate && (
                     <p className="mt-1 text-xs text-muted-foreground">
                       التسليم:{" "}
-                      {new Intl.DateTimeFormat("ar-DZ", {
+                      {new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
                         dateStyle: "medium",
                         timeZone: "Africa/Algiers",
                       }).format(new Date(`${order.deliveryDate}T12:00:00Z`))}
@@ -448,7 +448,7 @@ function SewingWorkshopHome() {
   const orders = state?.sewingOrders ?? [];
   const formatDate = (value: string | null) =>
     value
-      ? new Intl.DateTimeFormat("ar-DZ", {
+      ? new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
           dateStyle: "medium",
           timeZone: "Africa/Algiers",
         }).format(new Date(`${value}T12:00:00Z`))

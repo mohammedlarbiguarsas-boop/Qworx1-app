@@ -16,6 +16,7 @@ import {
 import { useState, type FormEvent } from "react";
 import type { QworxActionAction } from "@workspace/api-client-react";
 
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import {
   useQworxState,
@@ -407,11 +408,11 @@ function WorkshopModels() {
             </label>
             <label className="block text-xs font-bold text-[#65716a]">
               عدد الوحدات في العبوة
-              <input name="newMaterialPackageQuantity" type="number" min="0.001" step="0.001" required defaultValue="1" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
+              <WesternNumericInput name="newMaterialPackageQuantity" min="0.001" step="0.001" required defaultValue="1" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
             </label>
             <label className="block text-xs font-bold text-[#65716a]">
               سعر العبوة الإجمالي (دج)
-              <input name="newMaterialPackageTotal" type="number" min="0" step="0.01" required defaultValue="0" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
+              <WesternNumericInput name="newMaterialPackageTotal" min="0" step="0.01" required defaultValue="0" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
             </label>
             <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 self-end rounded-xl bg-[#17483d] px-4 text-xs font-bold text-white disabled:opacity-60">
               <Plus className="size-4" /> إضافة مادة
@@ -787,8 +788,7 @@ function ReferenceModelWizard({
               <label className="mt-6 block text-base font-bold">
                 أجرة الخدمة للصالون
                 <div className="mt-3 flex h-16 items-center rounded-2xl border border-[#dce0d8] bg-white px-4 focus-within:border-[#5d906f]">
-                  <input
-                    type="number"
+                  <WesternNumericInput
                     inputMode="decimal"
                     min="0"
                     step="1"
@@ -1366,10 +1366,10 @@ function ModelForm({
                   <input value={component.name} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, name: event.target.value } : entry))} placeholder="مثال: 3p أو فرماجة" className={input} />
                 </label>
                 <label className={label}>العدد القياسي
-                  <input type="number" min="1" step="1" value={component.defaultQuantity} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, defaultQuantity: Number(event.target.value) } : entry))} className={input} />
+                  <WesternNumericInput min="1" step="1" value={component.defaultQuantity} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, defaultQuantity: Number(event.target.value) } : entry))} className={input} />
                 </label>
                 <label className={label}>الطول
-                  <input type="number" min="0" step="0.1" value={component.length ?? ""} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, length: event.target.value === "" ? null : Number(event.target.value) } : entry))} placeholder="اختياري" className={input} />
+                  <WesternNumericInput min="0" step="0.1" value={component.length ?? ""} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, length: event.target.value === "" ? null : Number(event.target.value) } : entry))} placeholder="اختياري" className={input} />
                 </label>
                 <label className={label}>وحدة الطول
                   <select value={component.lengthUnit} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, lengthUnit: event.target.value as "cm" | "meter" } : entry))} className={input}>
@@ -1377,7 +1377,7 @@ function ModelForm({
                   </select>
                 </label>
                 <label className={label}>أجرة القطعة (دج)
-                  <input type="number" min="0" step="0.01" value={component.laborCost} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, laborCost: Number(event.target.value) } : entry))} className={input} />
+                  <WesternNumericInput min="0" step="0.01" value={component.laborCost} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, laborCost: Number(event.target.value) } : entry))} className={input} />
                 </label>
                 <button type="button" disabled={components.length === 1} onClick={() => setComponents((current) => current.filter((entry) => entry.id !== component.id))} aria-label={`حذف القطعة ${index + 1}`} className="mb-1 rounded-lg p-2 text-[#985744] disabled:opacity-30">
                   <Trash2 className="size-4" />
@@ -1390,7 +1390,7 @@ function ModelForm({
                     const scalesWithLength = use?.scaleWithLength ?? ["meter", "centimeter", "m", "cm"].includes(cost.unit);
                     return <label key={cost.materialKey} className={label}>
                       {cost.label || cost.materialKey} · {unitLabel(cost.unit)}
-                      <input type="number" min="0" step="0.001" value={use?.quantity ?? ""} onChange={(event) => setComponents((current) => current.map((entry) => {
+                      <WesternNumericInput min="0" step="0.001" value={use?.quantity ?? ""} onChange={(event) => setComponents((current) => current.map((entry) => {
                         if (entry.id !== component.id) return entry;
                         const remaining = entry.materialUse.filter((item) => item.materialKey !== cost.materialKey);
                         return { ...entry, materialUse: event.target.value === "" ? remaining : [...remaining, { materialKey: cost.materialKey, quantity: Number(event.target.value), unit: cost.unit, scaleWithLength: scalesWithLength }] };
@@ -1622,7 +1622,7 @@ function MaterialCostRow({
       </div>
       <label className="block text-[11px] font-bold text-[#65716a]">
         عدد الوحدات في العبوة
-        <input
+        <WesternNumericInput
           name="packageQuantity"
           type="number"
           min="0.001"
@@ -1638,7 +1638,7 @@ function MaterialCostRow({
       </label>
       <label className="block text-[11px] font-bold text-[#65716a]">
         سعر العبوة كاملة (دج)
-        <input
+        <WesternNumericInput
           name="packageTotal"
           type="number"
           min="0"

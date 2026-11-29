@@ -13,6 +13,7 @@ import {
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 
 import { QworxBottomNav } from "@/components/QworxBottomNav";
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useQworxState, type QworxShowroomInventoryItem } from "@/lib/qworx";
 import { useI18n } from "@/lib/i18n";
@@ -33,7 +34,7 @@ type OrderType = "purchase" | "sale";
 const fieldClass =
   "h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground";
 const money = (value: string | number) =>
-  new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+  new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 const purchaseStatuses: Record<string, string> = {
   preparing: "قيد التحضير",
   inTransit: "قيد النقل",
@@ -401,15 +402,15 @@ function ShowroomOrdersPage() {
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-xs font-bold">الكمية
-                    <input required min="0.01" step="0.01" type="number" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className={`${fieldClass} mt-1`} />
+                    <WesternNumericInput required min="0.01" step="0.01" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className={`${fieldClass} mt-1`} />
                   </label>
                   <label className="text-xs font-bold">الإجمالي · دج
-                    <input required min="0" step="0.01" type="number" value={totalAmount} onChange={(event) => setTotalAmount(event.target.value)} className={`${fieldClass} mt-1`} />
+                    <WesternNumericInput required min="0" step="0.01" value={totalAmount} onChange={(event) => setTotalAmount(event.target.value)} className={`${fieldClass} mt-1`} />
                   </label>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-xs font-bold">المدفوع نقداً · دج
-                    <input min="0" step="0.01" type="number" value={paidAmount} onChange={(event) => setPaidAmount(event.target.value)} className={`${fieldClass} mt-1`} />
+                    <WesternNumericInput min="0" step="0.01" value={paidAmount} onChange={(event) => setPaidAmount(event.target.value)} className={`${fieldClass} mt-1`} />
                   </label>
                   <div className="flex flex-col justify-end rounded-xl bg-surface p-3 text-xs">
                     <span className="text-muted-foreground">المتبقي</span>
@@ -459,12 +460,12 @@ function ShowroomOrdersPage() {
                   <label className="text-xs font-bold">الموديل<input value={itemModel} onChange={(event) => setItemModel(event.target.value)} className={`${fieldClass} mt-1`} /></label>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-xs font-bold">الكمية<input required min="0" step="0.01" type="number" value={itemQuantity} onChange={(event) => setItemQuantity(event.target.value)} className={`${fieldClass} mt-1`} /></label>
+                  <label className="text-xs font-bold">الكمية<WesternNumericInput required min="0" step="0.01" value={itemQuantity} onChange={(event) => setItemQuantity(event.target.value)} className={`${fieldClass} mt-1`} /></label>
                   <label className="text-xs font-bold">الوحدة<input value={itemUnit} onChange={(event) => setItemUnit(event.target.value)} className={`${fieldClass} mt-1`} /></label>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-xs font-bold">سعر الشراء المرجعي<input min="0" step="0.01" type="number" value={itemCost} onChange={(event) => setItemCost(event.target.value)} className={`${fieldClass} mt-1`} /></label>
-                  <label className="text-xs font-bold">سعر البيع<input min="0" step="0.01" type="number" value={itemSalePrice} onChange={(event) => setItemSalePrice(event.target.value)} className={`${fieldClass} mt-1`} /></label>
+                  <label className="text-xs font-bold">سعر الشراء المرجعي<WesternNumericInput min="0" step="0.01" value={itemCost} onChange={(event) => setItemCost(event.target.value)} className={`${fieldClass} mt-1`} /></label>
+                  <label className="text-xs font-bold">سعر البيع<WesternNumericInput min="0" step="0.01" value={itemSalePrice} onChange={(event) => setItemSalePrice(event.target.value)} className={`${fieldClass} mt-1`} /></label>
                 </div>
                 <label className="block text-xs font-bold">القماش المناسب
                   <input value={itemFabric} onChange={(event) => setItemFabric(event.target.value)} className={`${fieldClass} mt-1`} />
@@ -543,7 +544,7 @@ function ShowroomOrdersPage() {
                         </div>
                         {remaining > 0 ? (
                           <div className="mt-3 flex gap-2">
-                            <input aria-label="المبلغ المحصل أو المسدد" min="0.01" max={remaining} step="0.01" type="number" value={debtPayment[debt.id] ?? ""} onChange={(event) => setDebtPayment((current) => ({ ...current, [debt.id]: event.target.value }))} placeholder="المبلغ بالدينار" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-xs" />
+                            <WesternNumericInput aria-label="المبلغ المحصل أو المسدد" min="0.01" max={remaining} step="0.01" value={debtPayment[debt.id] ?? ""} onChange={(event) => setDebtPayment((current) => ({ ...current, [debt.id]: event.target.value }))} placeholder="المبلغ بالدينار" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-xs" />
                             <button type="button" onClick={() => void payDebt(debt.id)} disabled={action.isPending} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-foreground px-3 text-[10px] font-bold text-background disabled:opacity-50"><Check className="size-3.5" /> تسجيل</button>
                           </div>
                         ) : <p className="mt-2 text-[10px] font-semibold text-emerald-800">تمت التسوية</p>}
@@ -564,7 +565,7 @@ function ShowroomOrdersPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-xs">{movement.reason}</strong>
-                        <span className="text-[10px] text-muted-foreground">{new Intl.DateTimeFormat("ar-DZ", { dateStyle: "medium", timeZone: "Africa/Algiers" }).format(new Date(movement.createdAt))}</span>
+                        <span className="text-[10px] text-muted-foreground">{new Intl.DateTimeFormat("ar-DZ-u-nu-latn", { dateStyle: "medium", timeZone: "Africa/Algiers" }).format(new Date(movement.createdAt))}</span>
                       </span>
                       <strong className="text-xs">{movement.kind === "income" ? "+" : "−"}{money(movement.amount)} دج</strong>
                     </div>

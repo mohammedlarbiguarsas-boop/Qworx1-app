@@ -1158,14 +1158,14 @@ export function SupplierManagementPanel({
                             {product.specialOfferPrice != null && product.price != null ? (
                               <>
                                 <span className="me-1 text-muted-foreground line-through">
-                                  {new Intl.NumberFormat("ar-DZ").format(product.price)} دج
+                                  {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(product.price)} دج
                                 </span>
                                 <span className="text-primary">
-                                  {new Intl.NumberFormat("ar-DZ").format(product.specialOfferPrice)} دج · عرض خاص
+                                  {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(product.specialOfferPrice)} دج · عرض خاص
                                 </span>
                               </>
                             ) : product.price != null ? (
-                              `${new Intl.NumberFormat("ar-DZ").format(product.price)} دج`
+                              `${new Intl.NumberFormat("ar-DZ-u-nu-latn").format(product.price)} دج`
                             ) : "السعر عند الطلب"}
                             {" · "}المخزون {Number(product.quantity ?? 0)}
                           </p>
@@ -1580,7 +1580,7 @@ export function SupplierManagementPanel({
                   </div>
                   <p className="rounded-lg bg-surface px-3 py-2 text-[11px] font-bold">
                     تم الربط · فاتورة {supplierDemoResult.invoice.invoiceNumber} ·{" "}
-                    {new Intl.NumberFormat("ar-DZ").format(Number(supplierDemoResult.invoice.totalAmount))} دج
+                    {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(supplierDemoResult.invoice.totalAmount))} دج
                     · بالدين
                   </p>
                   <div className="space-y-2">
@@ -1604,8 +1604,8 @@ export function SupplierManagementPanel({
                     })}
                   </div>
                   <p className="text-[11px] font-bold text-destructive">
-                    دفتر المورد: {new Intl.NumberFormat("ar-DZ").format(Number(supplierDemoResult.debtAmount))} دج
-                    {" · "}دفتر الورشة: {new Intl.NumberFormat("ar-DZ").format(Number(supplierDemoResult.workshopDebtAmount))} دج
+                    دفتر المورد: {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(supplierDemoResult.debtAmount))} دج
+                    {" · "}دفتر الورشة: {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(supplierDemoResult.workshopDebtAmount))} دج
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -1917,11 +1917,11 @@ export function SupplierManagementPanel({
             <section className="grid grid-cols-2 gap-2">
               <div className="rounded-2xl bg-surface p-4">
                 <p className="text-[10px] text-muted-foreground">إجمالي الدخل</p>
-                <p className="mt-1 text-lg font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.totalIncome ?? 0))} دج</p>
+                <p className="mt-1 text-lg font-extrabold">{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(financeSummary?.totalIncome ?? 0))} دج</p>
               </div>
               <div className="rounded-2xl bg-surface p-4">
                 <p className="text-[10px] text-muted-foreground">إجمالي المصروفات</p>
-                <p className="mt-1 text-lg font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.totalExpenses ?? 0))} دج</p>
+                <p className="mt-1 text-lg font-extrabold">{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(financeSummary?.totalExpenses ?? 0))} دج</p>
               </div>
             </section>
             <form onSubmit={(event) => void saveInvoice(event)} className="space-y-2 rounded-2xl border border-border p-4">
@@ -2006,7 +2006,7 @@ export function SupplierManagementPanel({
                             otherIndex !== index && other.offerId === offer.id,
                           )}
                         >
-                          {offer.materialName} · {new Intl.NumberFormat("ar-DZ").format(Number(offer.unitPrice))} دج / {offer.unit}
+                          {offer.materialName} · {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(offer.unitPrice))} دج / {offer.unit}
                           {(() => {
                             const product = products.find((item) => item.id === offer.productId);
                             return product?.specialOfferPrice != null ? " · عرض خاص" : "";
@@ -2040,7 +2040,7 @@ export function SupplierManagementPanel({
                     const offer = supplierOffers.find((item) => item.id === line.offerId);
                     return offer ? (
                       <p className="pe-1 text-[10px] text-muted-foreground">
-                        {offer.unit} · {new Intl.NumberFormat("ar-DZ").format(Number(offer.unitPrice) * (Number(line.quantity) || 0))} دج
+                        {offer.unit} · {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(offer.unitPrice) * (Number(line.quantity) || 0))} دج
                       </p>
                     ) : null;
                   })() : null}
@@ -2075,7 +2075,7 @@ export function SupplierManagementPanel({
                 ) : null}
               </div>
               <p className="rounded-xl bg-surface px-3 py-2 text-xs font-bold">
-                الإجمالي المحسوب: {new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(invoicePreviewTotal)} دج
+                الإجمالي المحسوب: {new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(invoicePreviewTotal)} دج
               </p>
               <button type="submit" disabled={cloudAction.isPending || !linkedWorkshops.length} data-testid="button-create-supplier-invoice" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">
                 {cloudAction.isPending ? "جارٍ إتمام التوريد…" : "تأكيد الفاتورة وتحديث المخزون"}
@@ -2088,11 +2088,11 @@ export function SupplierManagementPanel({
                 return <article key={invoice.id} className={`rounded-2xl border border-border p-4 ${cancelled ? "opacity-75" : ""}`} data-testid={`card-supplier-invoice-${invoice.id}`}>
                   <div className="flex justify-between gap-3">
                     <div><p className="text-sm font-extrabold">فاتورة {invoice.invoiceNumber || invoice.id.slice(0, 8)}</p><p className="mt-1 text-xs text-muted-foreground">{invoice.customerName} · {invoice.description}</p></div>
-                    <span className="shrink-0 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(invoice.totalAmount))} دج</span>
+                    <span className="shrink-0 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(invoice.totalAmount))} دج</span>
                   </div>
                   <p className="mt-2 text-[11px] text-muted-foreground">
                     {invoice.workshopId ? "توريد لورشة" : "فاتورة عامة"} · {invoice.paymentMode === "credit" ? "بالآجل" : "نقداً"}
-                    {" · "}مدفوع {new Intl.NumberFormat("ar-DZ").format(Number(invoice.paidAmount))} دج · متبقٍ {new Intl.NumberFormat("ar-DZ").format(remaining)} دج
+                    {" · "}مدفوع {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(invoice.paidAmount))} دج · متبقٍ {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(remaining)} دج
                     {invoice.dueDate ? ` · الاستحقاق ${invoice.dueDate}` : ""}
                   </p>
                   {cancelled ? (
@@ -2103,7 +2103,7 @@ export function SupplierManagementPanel({
                   {(cloudState?.supplierInvoiceItems ?? []).filter((item) => item.invoiceId === invoice.id).length ? (
                     <ul className="mt-2 space-y-1 text-[10px] text-muted-foreground">
                       {(cloudState?.supplierInvoiceItems ?? []).filter((item) => item.invoiceId === invoice.id).map((item) => (
-                        <li key={item.id}>{item.materialName} · {item.quantity} {item.unit} · {new Intl.NumberFormat("ar-DZ").format(Number(item.totalAmount))} دج</li>
+                        <li key={item.id}>{item.materialName} · {item.quantity} {item.unit} · {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(item.totalAmount))} دج</li>
                       ))}
                     </ul>
                   ) : null}
@@ -2141,8 +2141,8 @@ export function SupplierManagementPanel({
             {supplierPayables.length ? supplierPayables.map((payable) => {
               const remaining = Math.max(0, Number(payable.amount) - Number(payable.paidAmount));
               return <article key={payable.id} className="rounded-2xl border border-border p-4" data-testid={`card-supplier-payable-${payable.id}`}>
-                <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-extrabold">{payable.providerName}</p>{payable.note ? <p className="mt-1 text-xs text-muted-foreground">{payable.note}</p> : null}</div><strong className="text-sm">{new Intl.NumberFormat("ar-DZ").format(remaining)} دج</strong></div>
-                <p className="mt-2 text-[11px] text-muted-foreground">الأصل {new Intl.NumberFormat("ar-DZ").format(Number(payable.amount))} دج · مدفوع {new Intl.NumberFormat("ar-DZ").format(Number(payable.paidAmount))} دج{payable.dueDate ? ` · الاستحقاق ${payable.dueDate}` : ""}</p>
+                <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-extrabold">{payable.providerName}</p>{payable.note ? <p className="mt-1 text-xs text-muted-foreground">{payable.note}</p> : null}</div><strong className="text-sm">{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(remaining)} دج</strong></div>
+                <p className="mt-2 text-[11px] text-muted-foreground">الأصل {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(payable.amount))} دج · مدفوع {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(payable.paidAmount))} دج{payable.dueDate ? ` · الاستحقاق ${payable.dueDate}` : ""}</p>
                 {remaining > 0 ? <div className="mt-3 flex gap-2"><Input type="number" min="1" max={remaining} value={settlementAmount[payable.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [payable.id]: event.target.value }))} placeholder="مبلغ السداد" aria-label={`مبلغ سداد ${payable.providerName}`} data-testid={`input-payable-settlement-${payable.id}`} /><button type="button" disabled={cloudAction.isPending} onClick={() => void settlePayable(payable.id)} data-testid={`button-settle-supplier-payable-${payable.id}`} className="shrink-0 rounded-xl bg-surface px-4 text-xs font-bold">تسجيل السداد</button></div> : <p className="mt-2 text-xs font-bold text-primary">مسدد بالكامل</p>}
               </article>;
             }) : <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">لا توجد مستحقات للمزوّدين مسجلة.</p>}
@@ -2150,9 +2150,9 @@ export function SupplierManagementPanel({
         ) : (
           <div className="mt-4 space-y-4">
             <section className="grid grid-cols-2 gap-2">
-              <div className="rounded-2xl bg-surface p-3"><p className="text-[10px] text-muted-foreground">إجمالي الدخل</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.totalIncome ?? 0))} دج</p></div>
-              <div className="rounded-2xl bg-surface p-3"><p className="text-[10px] text-muted-foreground">إجمالي المصروفات</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.totalExpenses ?? 0))} دج</p></div>
-              <div className="col-span-2 rounded-2xl bg-foreground p-3 text-background"><p className="text-[10px] opacity-75">الرصيد الصافي</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ").format(Number(financeSummary?.balance ?? 0))} دج</p></div>
+              <div className="rounded-2xl bg-surface p-3"><p className="text-[10px] text-muted-foreground">إجمالي الدخل</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(financeSummary?.totalIncome ?? 0))} دج</p></div>
+              <div className="rounded-2xl bg-surface p-3"><p className="text-[10px] text-muted-foreground">إجمالي المصروفات</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(financeSummary?.totalExpenses ?? 0))} دج</p></div>
+              <div className="col-span-2 rounded-2xl bg-foreground p-3 text-background"><p className="text-[10px] opacity-75">الرصيد الصافي</p><p className="mt-1 text-sm font-extrabold">{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(financeSummary?.balance ?? 0))} دج</p></div>
             </section>
             <form onSubmit={(event) => void saveMovement(event)} className="space-y-2 rounded-2xl border border-border p-4">
               <h3 className="text-sm font-extrabold">تسجيل حركة نقدية</h3>
@@ -2165,8 +2165,8 @@ export function SupplierManagementPanel({
               <button type="submit" disabled={cloudAction.isPending} data-testid="button-create-supplier-money-movement" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">حفظ الحركة</button>
             </form>
             {supplierMoneyMovements.length ? supplierMoneyMovements.map((movement) => <article key={movement.id} className="flex items-center justify-between gap-3 rounded-2xl border border-border p-4" data-testid={`row-supplier-money-movement-${movement.id}`}>
-              <div className="flex items-center gap-3"><span className={`flex size-9 items-center justify-center rounded-xl ${movement.kind === "income" ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"}`}>{movement.kind === "income" ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}</span><div><p className="text-xs font-bold">{movement.reason}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(movement.createdAt).toLocaleDateString("ar-DZ")}</p></div></div>
-              <strong className={`shrink-0 text-sm ${movement.kind === "income" ? "text-primary" : "text-destructive"}`}>{movement.kind === "expense" ? "−" : "+"}{new Intl.NumberFormat("ar-DZ").format(Number(movement.amount))} دج</strong>
+              <div className="flex items-center gap-3"><span className={`flex size-9 items-center justify-center rounded-xl ${movement.kind === "income" ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"}`}>{movement.kind === "income" ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}</span><div><p className="text-xs font-bold">{movement.reason}</p><p className="mt-1 text-[10px] text-muted-foreground">{new Date(movement.createdAt).toLocaleDateString("ar-DZ-u-nu-latn")}</p></div></div>
+              <strong className={`shrink-0 text-sm ${movement.kind === "income" ? "text-primary" : "text-destructive"}`}>{movement.kind === "expense" ? "−" : "+"}{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(movement.amount))} دج</strong>
             </article>) : <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">لم تسجل حركات نقدية بعد.</p>}
           </div>
         )}

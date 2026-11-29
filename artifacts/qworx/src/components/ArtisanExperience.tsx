@@ -22,6 +22,7 @@ import {
   UsersRound,
   Wrench,
 } from "lucide-react";
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
@@ -356,7 +357,7 @@ export function ArtisanProfileScreen() {
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-[11px] font-bold text-muted-foreground">{t("artisan.profile.experience")}</span>
-                <input value={profile.years} onChange={(event) => update("years", event.target.value)} disabled={!editing} data-testid="input-artisan-years" inputMode="numeric" className="w-full rounded-2xl border border-border bg-surface px-3.5 py-3 text-[13px] font-semibold text-foreground outline-none focus:border-foreground disabled:opacity-75" />
+                <WesternNumericInput value={profile.years} onChange={(event) => update("years", event.target.value)} disabled={!editing} data-testid="input-artisan-years" inputMode="numeric" step="1" min="0" className="w-full rounded-2xl border border-border bg-surface px-3.5 py-3 text-[13px] font-semibold text-foreground outline-none focus:border-foreground disabled:opacity-75" />
               </label>
               <div className="flex items-center justify-between rounded-2xl border border-border bg-surface px-3.5 py-3">
                 <div>

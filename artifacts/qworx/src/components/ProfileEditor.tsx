@@ -604,6 +604,9 @@ export function ProfileEditor({
                   >
                     سنوات الخبرة
                     <Input
+                      type="number"
+                      min="0"
+                      step="1"
                       inputMode="numeric"
                       maxLength={20}
                       data-testid="input-profile-experience-years"

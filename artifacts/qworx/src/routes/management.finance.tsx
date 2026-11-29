@@ -16,6 +16,7 @@ import {
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import {
   useQworxState,
@@ -46,13 +47,13 @@ const today = () => {
 };
 const amount = (value?: string | number | null) => Number(value ?? 0) || 0;
 const money = (value: number | string) =>
-  new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 0 }).format(amount(value));
+  new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 0 }).format(amount(value));
 const dateLabel = (value: string) => {
   if (!value) return "—";
   const date = new Date(`${value.slice(0, 10)}T12:00:00.000Z`);
   return Number.isNaN(date.getTime())
     ? "—"
-    : new Intl.DateTimeFormat("ar-DZ", {
+    : new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -677,7 +678,7 @@ function EntryForm({
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={labelClass}>
             اسم الطرف
-            <input
+            <WesternNumericInput
               className={inputClass}
               name="counterpartyName"
               required
@@ -703,7 +704,7 @@ function EntryForm({
           </label>
           <label className={labelClass}>
             المبلغ الإجمالي (دج)
-            <input
+            <WesternNumericInput
               className={inputClass}
               type="number"
               min="1"
@@ -716,7 +717,7 @@ function EntryForm({
           </label>
           <label className={labelClass}>
             المدفوع الآن (دج)
-            <input
+            <WesternNumericInput
               className={inputClass}
               type="number"
               min="0"
@@ -728,7 +729,7 @@ function EntryForm({
           </label>
           <label className={labelClass}>
             تاريخ الاستحقاق
-            <input
+            <WesternNumericInput
               className={inputClass}
               type="date"
               name="dueDate"
@@ -791,7 +792,7 @@ function EntryForm({
           {status === "deposit" && (
             <label className={labelClass}>
               مبلغ العربون (دج)
-              <input
+              <WesternNumericInput
                 className={inputClass}
                 type="number"
                 min="1"
@@ -806,7 +807,7 @@ function EntryForm({
           )}
           <label className={labelClass}>
             تاريخ البيع
-            <input
+                <WesternNumericInput
               className={inputClass}
               type="date"
               name="saleDate"
@@ -831,7 +832,7 @@ function EntryForm({
           </label>
           <label className={labelClass}>
             المبلغ (دج)
-            <input
+            <WesternNumericInput
               className={inputClass}
               type="number"
               min="1"
@@ -937,7 +938,7 @@ function PaymentForm({
       </p>
       <label className="mt-4 block text-xs font-bold text-[#526359]">
         مبلغ الدفعة (دج)
-        <input
+        <WesternNumericInput
           autoFocus
           data-testid="input-debt-payment-amount"
           className="mt-1.5 h-12 w-full rounded-xl border border-[#cad6ca] bg-[#fffefa] px-3 text-base font-bold outline-none focus:border-[#648675]"

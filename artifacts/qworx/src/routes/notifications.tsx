@@ -88,7 +88,7 @@ function relativeTime(value: string, locale: "ar" | "fr" | "en") {
     ["hour", 3_600],
     ["minute", 60],
   ];
-  const localeTag = locale === "ar" ? "ar-DZ" : locale === "fr" ? "fr-FR" : "en-US";
+  const localeTag = locale === "ar" ? "ar-DZ-u-nu-latn" : locale === "fr" ? "fr-FR-u-nu-latn" : "en-US-u-nu-latn";
   const formatter = new Intl.RelativeTimeFormat(localeTag, { numeric: "auto" });
   for (const [unit, size] of units) {
     if (Math.abs(seconds) >= size) return formatter.format(Math.round(seconds / size), unit);
@@ -212,7 +212,7 @@ function NotificationsPage() {
           <time
             className="mt-1 block text-[10px] font-medium text-muted-foreground"
             dateTime={item.createdAt}
-            title={new Intl.DateTimeFormat("ar-DZ", {
+            title={new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
               dateStyle: "medium",
               timeStyle: "short",
             }).format(new Date(item.createdAt))}

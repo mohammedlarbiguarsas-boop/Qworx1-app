@@ -28,7 +28,7 @@ const roleLabels: Record<string, string> = {
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("ar-DZ", {
+  return new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
     year: "numeric",
     month: "short",
     day: "numeric",

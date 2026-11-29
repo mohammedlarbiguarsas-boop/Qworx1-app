@@ -184,7 +184,7 @@ function ProfileSetupPage() {
           <ArrowRight className="size-4" /> خطوة اختيار الدور
         </Link>
         <header className="mt-6">
-          <p className="text-xs font-bold text-muted-foreground">الخطوة ٢ من ٣</p>
+          <p className="text-xs font-bold text-muted-foreground">الخطوة 2 من 3</p>
           <h1 className="mt-2 text-2xl font-extrabold text-foreground">إعداد الملف التجاري</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             أضف معلومات أساسية تساعد الآخرين على التعرف إلى نشاطك.

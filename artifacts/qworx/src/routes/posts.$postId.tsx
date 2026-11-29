@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { useI18n } from "@/lib/i18n";
+import { latinDigitLocale } from "@/lib/number-format";
 import { supplierPostsAsFeedPosts, useSupplierPosts } from "@/lib/supplier-local";
 import { PostMediaLightbox } from "@/components/PostMediaLightbox";
 import {
@@ -282,7 +283,7 @@ function PostDetails() {
             />
             <p className="mt-3 text-[13px] font-bold text-foreground">
               {post.supplierProduct.price !== undefined && !post.supplierProduct.priceHidden
-                ? `${new Intl.NumberFormat(locale).format(post.supplierProduct.price)} ${t("supplier.currency")}${post.supplierProduct.priceUnit ? ` / ${post.supplierProduct.priceUnit}` : ""}`
+                ? `${new Intl.NumberFormat(latinDigitLocale(locale)).format(post.supplierProduct.price)} ${t("supplier.currency")}${post.supplierProduct.priceUnit ? ` / ${post.supplierProduct.priceUnit}` : ""}`
                 : t("supplier.contactForPrice")}
             </p>
             {post.supplierProduct.description ? (

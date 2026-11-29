@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { WesternDigitsInput, WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import { inventoryUnitLabel, useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
 
@@ -48,15 +49,15 @@ const modelTypeLabels: Record<string, string> = {
 const specialties = ["تنجيد", "خياطة", "نجارة", "دهان وتلميع", "قص وتفصيل"];
 const materialKeys = ["wood", "fabric", "foam", "glue", "agrafes"] as const;
 const numberLabel = (value: string | number) =>
-  new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+  new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 const dateLabel = (value?: string | null) =>
   value
-    ? new Intl.DateTimeFormat("ar-DZ", { dateStyle: "medium", timeZone: "Africa/Algiers" }).format(
+    ? new Intl.DateTimeFormat("ar-DZ-u-nu-latn", { dateStyle: "medium", timeZone: "Africa/Algiers" }).format(
         new Date(`${value}T12:00:00Z`),
       )
     : "غير محدد";
 const timestampLabel = (value: string) =>
-  new Intl.DateTimeFormat("ar-DZ", {
+  new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: "Africa/Algiers",
@@ -384,7 +385,7 @@ function WorkshopOrders() {
           <section className="rounded-2xl border border-border bg-background p-4">
             <div className="mb-4 flex items-center gap-2">
               <span className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                ١
+                1
               </span>
               <div>
                 <h3 className="text-sm font-extrabold">الزبون والحساب</h3>
@@ -394,7 +395,7 @@ function WorkshopOrders() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-muted-foreground">
                 اسم الزبون
-                <input
+                <WesternNumericInput
                   required
                   maxLength={100}
                   value={customerName}
@@ -405,8 +406,7 @@ function WorkshopOrders() {
               </label>
               <label className="text-xs font-semibold text-muted-foreground">
                 رقم الهاتف
-                <input
-                  type="tel"
+                <WesternDigitsInput
                   maxLength={40}
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
@@ -416,7 +416,7 @@ function WorkshopOrders() {
               </label>
               <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">
                 العنوان
-                <input
+                <WesternNumericInput
                   maxLength={180}
                   value={customerAddress}
                   onChange={(e) => setCustomerAddress(e.target.value)}
@@ -426,7 +426,7 @@ function WorkshopOrders() {
               </label>
               <label className="text-xs font-semibold text-muted-foreground">
                 المبلغ الإجمالي (دج)
-                <input
+                <WesternNumericInput
                   required
                   type="number"
                   min="0"
@@ -439,7 +439,7 @@ function WorkshopOrders() {
               </label>
               <label className="text-xs font-semibold text-muted-foreground">
                 العربون (دج)
-                <input
+                <WesternNumericInput
                   type="number"
                   min="0"
                   step="0.01"
@@ -458,7 +458,7 @@ function WorkshopOrders() {
           <section className="rounded-2xl border border-border bg-background p-4">
             <div className="mb-4 flex items-center gap-2">
               <span className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                ٢
+                2
               </span>
               <div>
                 <h3 className="text-sm font-extrabold">مواصفات الإنتاج</h3>
@@ -488,7 +488,7 @@ function WorkshopOrders() {
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">
                 عنوان الطلبية
-                <input
+                <WesternNumericInput
                   required
                   maxLength={140}
                   value={title}
@@ -700,7 +700,7 @@ function WorkshopOrders() {
                           </option>
                         ))}
                       </select>
-                      <input
+                      <WesternNumericInput
                         type="number"
                         min="0.01"
                         step="0.01"
@@ -976,7 +976,7 @@ function WorkshopOrders() {
                 {order.status === "inProgress" && (
                   <label className="mt-3 block text-xs font-semibold text-muted-foreground">
                     الكمية المنجزة
-                    <input
+                    <WesternNumericInput
                       type="number"
                       min="0.01"
                       step="0.01"

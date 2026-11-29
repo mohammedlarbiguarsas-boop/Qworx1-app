@@ -294,7 +294,7 @@ function ManagementDashboard() {
                     >
                       <span className="font-semibold text-foreground">{profile.name}</span>
                       <span className="text-xs text-muted-foreground">
-                        {new Date(membership.joinedAt).toLocaleDateString()}
+                        {new Date(membership.joinedAt).toLocaleDateString("ar-DZ-u-nu-latn")}
                       </span>
                     </Link>,
                   ]

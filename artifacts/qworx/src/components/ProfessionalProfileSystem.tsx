@@ -925,7 +925,7 @@ export function ProfessionalProfileSystem({
                           <p className="text-[10px] font-semibold text-muted-foreground">
                             متوفر: {item.quantity} {item.unit}
                             {Number(item.salePrice) > 0
-                              ? ` · ${new Intl.NumberFormat("ar-DZ").format(Number(item.salePrice))} دج`
+                              ? ` · ${new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(item.salePrice))} دج`
                               : ""}
                           </p>
                           {publicView && !own ? (
@@ -1009,7 +1009,7 @@ export function ProfessionalProfileSystem({
                       </p>
                     ) : null}
                     <p className="mt-1 text-[10px] text-muted-foreground">
-                      {new Intl.DateTimeFormat("ar-DZ", {
+                      {new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
                         dateStyle: "medium",
                         timeZone: "Africa/Algiers",
                       }).format(new Date(review.createdAt))}

@@ -284,7 +284,7 @@ export function QworxPostCard({
             dateTime={post.createdAt}
             data-testid={`time-post-created-${post.id}`}
           >
-            {new Date(post.createdAt).toLocaleString()}
+            {new Date(post.createdAt).toLocaleString("ar-DZ-u-nu-latn")}
           </time>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -545,7 +545,7 @@ export function QworxPostCard({
           authorName={post.authorName}
           authorAvatarUrl={profileImageUrl(post.authorAvatarUrl)}
           authorDetails={roleName}
-          dateLabel={new Date(post.createdAt).toLocaleDateString("ar")}
+          dateLabel={new Date(post.createdAt).toLocaleDateString("ar-u-nu-latn")}
           likeCount={post.likeCount}
           commentCount={post.comments.length}
           shareCount={post.shareCount}

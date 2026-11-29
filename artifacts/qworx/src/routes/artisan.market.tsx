@@ -3,6 +3,7 @@ import { ClipboardList, Clock3, Package, PackageCheck } from "lucide-react";
 import { useState } from "react";
 
 import { ArtisanNav } from "@/components/ArtisanExperience";
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import {
   inventoryUnitLabel,
@@ -18,9 +19,9 @@ export const Route = createFileRoute("/artisan/market")({
 type ProductionOrder = QworxWorkshopOrder;
 
 const quantityLabel = (value: string | number) =>
-  new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+  new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 const eventDateLabel = (value: string) =>
-  new Intl.DateTimeFormat("ar-DZ", {
+  new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: "Africa/Algiers",
@@ -32,7 +33,7 @@ function LegacyWorkshopMarketRedirect() {
 
 function formatWorkDate(value?: string | null) {
   if (!value) return "غير محدد";
-  return new Intl.DateTimeFormat("ar-DZ", {
+  return new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
     dateStyle: "medium",
     timeZone: "Africa/Algiers",
   }).format(new Date(`${value}T12:00:00Z`));
@@ -257,7 +258,7 @@ export function WorkerMarket() {
                   {order.status === "inProgress" && (
                     <label className="mt-3 block text-xs font-semibold text-muted-foreground">
                       الكمية المنجزة
-                      <input
+                      <WesternNumericInput
                         type="number"
                         min="0.01"
                         step="0.01"
@@ -437,7 +438,7 @@ export function WorkerMarket() {
                     <div className="flex items-end gap-2 border-t border-border pt-3">
                       <label className="min-w-0 flex-1 text-[10px] font-semibold text-muted-foreground">
                         القماش المستلم (متر)
-                        <input
+                        <WesternNumericInput
                           value={sewingReceiptLengths[order.id] ?? order.fabricLengthMeters}
                           onChange={(event) => setSewingReceiptLengths((current) => ({ ...current, [order.id]: event.target.value }))}
                           type="number"

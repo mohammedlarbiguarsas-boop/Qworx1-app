@@ -14,6 +14,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useState, type FormEvent } from "react";
 
 import { QworxBottomNav } from "@/components/QworxBottomNav";
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { WorkshopQrScanner } from "@/components/WorkshopQrScanner";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState, type QworxSewingModel, type QworxSewingOrder } from "@/lib/qworx";
@@ -47,10 +48,10 @@ const stageTitle = (stage: string) =>
   (stage === "completed" ? "جاهز للاستلام" : stage);
 const fieldClass = "mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm";
 const numberLabel = (value: string | number) =>
-  new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+  new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 const dateLabel = (value?: string | null) =>
   value
-    ? new Intl.DateTimeFormat("ar-DZ", { dateStyle: "medium", timeZone: "Africa/Algiers" }).format(
+    ? new Intl.DateTimeFormat("ar-DZ-u-nu-latn", { dateStyle: "medium", timeZone: "Africa/Algiers" }).format(
         new Date(`${value}T12:00:00Z`),
       )
     : "غير محدد";
@@ -368,7 +369,7 @@ function SewingWorkshop() {
                 className={fieldClass}
               />
               <div className="grid grid-cols-2 gap-2">
-                <input
+                <WesternNumericInput
                   value={modelShape}
                   onChange={(event) => setModelShape(event.target.value)}
                   maxLength={80}
@@ -643,7 +644,7 @@ function SewingWorkshop() {
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-xs font-semibold text-muted-foreground">
                   الكمية
-                  <input
+                  <WesternNumericInput
                     value={orderQuantity}
                     onChange={(event) => setOrderQuantity(event.target.value)}
                     type="number"
@@ -894,7 +895,7 @@ function SewingOrderCard({
         <div className="flex items-center gap-2 border-t border-border pt-3">
           <label className="min-w-0 flex-1 text-[10px] font-semibold text-muted-foreground">
             القماش المستلم (متر)
-            <input
+            <WesternNumericInput
               value={receiptValue}
               onChange={(event) => onReceiptChange(event.target.value)}
               type="number"

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowLeftRight, CalendarDays, Truck } from "lucide-react";
 
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useQworxState } from "@/lib/qworx";
 import { WorkshopQrScanner } from "@/components/WorkshopQrScanner";
 import {
@@ -234,7 +235,7 @@ export function TransportBooking({
           )}
           <label className={fieldClass}>
             الكمية
-            <input
+            <WesternNumericInput
               className={selectClass}
               type="number"
               min="1"
@@ -284,7 +285,7 @@ export function TransportBooking({
           </label>
           <label className={fieldClass}>
             المبلغ (دج)
-            <input
+            <WesternNumericInput
               type="number"
               min="0"
               step="1"

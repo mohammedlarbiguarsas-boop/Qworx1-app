@@ -130,7 +130,7 @@ export function QworxCommentsSheet({
     const date = new Date(createdAt);
     return Number.isNaN(date.getTime())
       ? ""
-      : date.toLocaleString("ar", { dateStyle: "short", timeStyle: "short" });
+      : date.toLocaleString("ar-u-nu-latn", { dateStyle: "short", timeStyle: "short" });
   };
   const orderedComments = post.comments
     .filter((comment) => !comment.parentCommentId)

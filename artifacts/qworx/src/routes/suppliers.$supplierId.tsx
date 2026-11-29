@@ -16,6 +16,7 @@ import { ConnectedPostCard } from "@/components/QworxPostCard";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
+import { latinDigitLocale } from "@/lib/number-format";
 import { useProfession } from "@/lib/profession";
 import { useQworxState } from "@/lib/qworx";
 import { useSupplierFavorites } from "@/lib/supplier-local";
@@ -290,19 +291,19 @@ function SupplierProfile() {
             <div className="mt-3 grid grid-cols-3 divide-x divide-border border-y border-border py-3 text-center">
               <div className="px-2">
                 <p className="text-sm font-extrabold" data-testid="text-supplier-post-count">
-                  {new Intl.NumberFormat(locale).format(sharedPosts.length)}
+                  {new Intl.NumberFormat(latinDigitLocale(locale)).format(sharedPosts.length)}
                 </p>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">منشور</p>
               </div>
               <div className="px-2">
                 <p className="text-sm font-extrabold" data-testid="text-supplier-product-count">
-                  {new Intl.NumberFormat(locale).format(products.length)}
+                  {new Intl.NumberFormat(latinDigitLocale(locale)).format(products.length)}
                 </p>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">مادة</p>
               </div>
               <div className="px-2">
                 <p className="text-sm font-extrabold" data-testid="text-supplier-offer-count">
-                  {new Intl.NumberFormat(locale).format(offers.length)}
+                  {new Intl.NumberFormat(latinDigitLocale(locale)).format(offers.length)}
                 </p>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">عرض</p>
               </div>
@@ -481,11 +482,11 @@ function SupplierProfile() {
                             {offer.category} ·{" "}
                             {isSpecialOffer && linkedProduct?.price != null ? (
                               <span className="me-1 line-through">
-                                {new Intl.NumberFormat(locale).format(linkedProduct.price)} دج
+                                {new Intl.NumberFormat(latinDigitLocale(locale)).format(linkedProduct.price)} دج
                               </span>
                             ) : null}
                             <span className={isSpecialOffer ? "font-extrabold text-primary" : ""}>
-                              {new Intl.NumberFormat(locale).format(Number(offer.unitPrice))} دج
+                              {new Intl.NumberFormat(latinDigitLocale(locale)).format(Number(offer.unitPrice))} دج
                             </span>{" "}
                             / {offer.unit} · المتاح {offer.quantity}
                             {isSpecialOffer ? (
@@ -550,7 +551,7 @@ function SupplierProfile() {
                       : undefined;
                   const price =
                     product.price !== undefined && !product.priceHidden
-                      ? `${new Intl.NumberFormat(locale).format(specialPrice ?? product.price)} دج${product.priceUnit ? ` / ${product.priceUnit}` : ""}`
+                      ? `${new Intl.NumberFormat(latinDigitLocale(locale)).format(specialPrice ?? product.price)} دج${product.priceUnit ? ` / ${product.priceUnit}` : ""}`
                       : "السعر عند الطلب";
                   return (
                     <article
@@ -588,14 +589,14 @@ function SupplierProfile() {
                         {typeof product.quantity === "number" ? (
                           <p className="mt-1 text-[9px] text-muted-foreground">
                             المتاح في المخزون:{" "}
-                            {new Intl.NumberFormat(locale).format(product.quantity)}
+                            {new Intl.NumberFormat(latinDigitLocale(locale)).format(product.quantity)}
                             {product.priceUnit ? ` ${product.priceUnit}` : ""}
                           </p>
                         ) : null}
                         {specialPrice !== undefined ? (
                           <div className="mt-1 flex items-center justify-between text-[9px]">
                             <span className="text-muted-foreground line-through">
-                              {new Intl.NumberFormat(locale).format(product.price!)} دج
+                              {new Intl.NumberFormat(latinDigitLocale(locale)).format(product.price!)} دج
                             </span>
                             <span className="rounded-full bg-primary/10 px-2 py-1 font-bold text-primary">
                               عرض خاص

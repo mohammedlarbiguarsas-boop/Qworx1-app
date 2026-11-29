@@ -7,6 +7,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "test:number-format": "node --experimental-strip-types --test ./test/number-format.test.mjs",
     "start": "node .output/server/index.mjs",
     "preview": "vite preview",
     "cap:sync": "node scripts/prepare-capacitor-web.mjs && cap sync",

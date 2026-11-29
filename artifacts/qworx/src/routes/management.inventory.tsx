@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Boxes, Plus, ShoppingCart, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 
@@ -114,8 +115,8 @@ function InventoryManagement() {
           <select value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)} className="h-11 rounded-xl border border-border bg-background px-2 text-xs">
             {units.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <input required type="number" min="0" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="الكمية الحالية" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
-          <input required type="number" min="0" step="0.01" value={minimumQuantity} onChange={(e) => setMinimumQuantity(e.target.value)} placeholder="حد التنبيه" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
+          <WesternNumericInput required min="0" step="0.01" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="الكمية الحالية" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
+          <WesternNumericInput required min="0" step="0.01" value={minimumQuantity} onChange={(e) => setMinimumQuantity(e.target.value)} placeholder="حد التنبيه" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
         </div>
         <button type="submit" disabled={action.isPending} aria-busy={action.isPending} data-testid="button-add-inventory-item" className="flex w-full items-center justify-center gap-2 rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:cursor-wait disabled:opacity-60">
           {action.isPending ? "جارٍ إضافة المادة…" : <><Plus className="size-4" /> إضافة المادة</>}

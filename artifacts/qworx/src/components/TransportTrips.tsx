@@ -4,7 +4,7 @@ import { ArrowLeftRight, Banknote, Phone, RefreshCw, Truck } from "lucide-react"
 import { useQworxState, type QworxTransportTrip } from "@/lib/qworx";
 import { TRANSPORT_DIRECTIONS, transportStatusLabel } from "@/lib/transport";
 
-const money = (value: number) => new Intl.NumberFormat("ar-DZ").format(value);
+const money = (value: number) => new Intl.NumberFormat("ar-DZ-u-nu-latn").format(value);
 const statusRank: Record<string, number> = { accepted: 0, ready: 1, pickedUp: 2, delivered: 3 };
 
 export function TransportTrips({ initialTab }: { initialTab?: "ledger" }) {

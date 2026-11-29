@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Boxes, Calculator as CalculatorIcon, CircleDollarSign, Plus, Ruler, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import {
   calculateComponentConsumption,
@@ -381,7 +382,7 @@ function NumberField({
 }: {
   label: string; value: string; onChange: (value: string) => void; testId: string; min?: string; step?: string;
 }) {
-  return <label className="block text-xs font-bold text-[#65716a]">{label}<input type="number" min={min} step={step} value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" data-testid={testId} className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm tabular-nums text-[#27332e] outline-none focus:border-[#6f9381] focus:ring-2 focus:ring-[#6f9381]/15" /></label>;
+  return <label className="block text-xs font-bold text-[#65716a]">{label}<WesternNumericInput min={min} step={step} value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" data-testid={testId} className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm tabular-nums text-[#27332e] outline-none focus:border-[#6f9381] focus:ring-2 focus:ring-[#6f9381]/15" /></label>;
 }
 
 function InventoryStatus({ item }: {

@@ -144,7 +144,7 @@ function WorkshopModelsSetupPage() {
     <main dir="rtl" className="min-h-[100dvh] bg-background px-4 pb-10 pt-7">
       <div className="mx-auto max-w-xl">
         <header>
-          <p className="text-xs font-bold text-muted-foreground">الخطوة ٣ من ٣ · اختيارية</p>
+          <p className="text-xs font-bold text-muted-foreground">الخطوة 3 من 3 · اختيارية</p>
           <h1 className="mt-2 text-2xl font-extrabold text-foreground">موديلات الورشة الأولية</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             إدخال هذه المعلومات يساعدك في حساب تكلفة الصالون وتحديد سعره وتتبع مخزونك بدقة.

@@ -25,9 +25,9 @@ const labels: Record<string, string> = {
   completed: "اكتمل العمل",
 };
 const money = (value: string | number) =>
-  new Intl.NumberFormat("ar-DZ", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+  new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 const date = (value: string) =>
-  new Intl.DateTimeFormat("ar-DZ", {
+  new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: "Africa/Algiers",

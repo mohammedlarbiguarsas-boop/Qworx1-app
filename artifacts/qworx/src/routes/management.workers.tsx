@@ -123,7 +123,7 @@ function WorkerAccounts() {
                     <tr key={task.id} className="border-t border-border">
                       <td className="whitespace-nowrap px-3 py-3">
                         {task.completedAt
-                          ? new Intl.DateTimeFormat("ar-DZ", {
+                          ? new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
                               weekday: "long",
                               timeZone: "Africa/Algiers",
                             }).format(new Date(task.completedAt))
