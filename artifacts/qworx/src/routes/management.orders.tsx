@@ -14,7 +14,8 @@ import {
 import { useState, type FormEvent } from "react";
 
 import { QuantityCounter } from "@/components/QuantityCounter";
-import { WesternDigitsInput, WesternNumericInput } from "@/components/WesternNumericInput";
+import { PhoneInput, WesternNumericInput } from "@/components/WesternNumericInput";
+import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { inventoryUnitLabel, useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
 
@@ -400,7 +401,7 @@ function WorkshopOrders() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-muted-foreground">
                 اسم الزبون
-                <WesternNumericInput
+                <Input
                   required
                   maxLength={100}
                   value={customerName}
@@ -411,7 +412,7 @@ function WorkshopOrders() {
               </label>
               <label className="text-xs font-semibold text-muted-foreground">
                 رقم الهاتف
-                <WesternDigitsInput
+                <PhoneInput
                   maxLength={40}
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
@@ -421,7 +422,7 @@ function WorkshopOrders() {
               </label>
               <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">
                 العنوان
-                <WesternNumericInput
+                <Input
                   maxLength={180}
                   value={customerAddress}
                   onChange={(e) => setCustomerAddress(e.target.value)}
@@ -493,7 +494,7 @@ function WorkshopOrders() {
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">
                 عنوان الطلبية
-                <WesternNumericInput
+                <Input
                   required
                   maxLength={140}
                   value={title}

@@ -7,6 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import {
   availabilityKey,
   type Availability,
@@ -1331,11 +1332,12 @@ export function SupplierManagementPanel({
                   <div className="grid grid-cols-2 gap-2.5">
                     <label className="grid gap-1.5 text-[11px] font-bold">
                       {t("supplier.price")}
-                      <Input
+                      <WesternNumericInput
                         type="number"
                         min="0"
                         step="1"
                         inputMode="decimal"
+                        className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm"
                         data-testid="input-supplier-product-price"
                         {...productForm.register("price")}
                       />
@@ -1352,11 +1354,12 @@ export function SupplierManagementPanel({
                   </div>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     سعر العرض الخاص (اختياري)
-                    <Input
+                    <WesternNumericInput
                       type="number"
                       min="0"
                       step="1"
                       inputMode="decimal"
+                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm"
                       placeholder="أقل من السعر الأصلي"
                       data-testid="input-supplier-product-special-offer-price"
                       {...productForm.register("specialOfferPrice")}
@@ -1367,11 +1370,12 @@ export function SupplierManagementPanel({
                   </label>
                   <label className="grid gap-1.5 text-[11px] font-bold">
                     كمية المنتج في المخزن
-                    <Input
+                    <WesternNumericInput
                       type="number"
                       min="0"
                       step="1"
                       inputMode="numeric"
+                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm"
                       data-testid="input-supplier-product-quantity"
                       {...productForm.register("quantity", { required: true, min: 0 })}
                     />
@@ -1843,7 +1847,7 @@ export function SupplierManagementPanel({
                 </button>
               ) : null}
               <div className="grid grid-cols-2 gap-2">
-                <Input
+                <WesternNumericInput
                   type="number"
                   min="1"
                   value={debtAmount}
@@ -1851,6 +1855,7 @@ export function SupplierManagementPanel({
                   data-testid="input-supplier-debt-amount"
                   placeholder="المبلغ دج"
                   required
+                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm"
                 />
                 <Input
                   value={debtNote}
@@ -2014,7 +2019,7 @@ export function SupplierManagementPanel({
                         </option>
                       ))}
                     </select>
-                    <Input
+                    <WesternNumericInput
                       type="number"
                       min="0.01"
                       step="0.01"
@@ -2025,6 +2030,7 @@ export function SupplierManagementPanel({
                       aria-label={`الكمية في السطر ${index + 1}`}
                       data-testid={`input-supplier-invoice-quantity-${index}`}
                       required
+                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm"
                     />
                     <button
                       type="button"
@@ -2108,7 +2114,7 @@ export function SupplierManagementPanel({
                     </ul>
                   ) : null}
                   {!cancelled && remaining > 0 ? <div className="mt-3 flex gap-2">
-                    <Input type="number" min="1" max={remaining} value={settlementAmount[invoice.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [invoice.id]: event.target.value }))} placeholder="مبلغ الدفعة" aria-label={`مبلغ دفعة الفاتورة ${invoice.invoiceNumber || invoice.id.slice(0, 8)}`} data-testid={`input-invoice-payment-${invoice.id}`} />
+                    <WesternNumericInput type="number" min="1" max={remaining} value={settlementAmount[invoice.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [invoice.id]: event.target.value }))} placeholder="مبلغ الدفعة" aria-label={`مبلغ دفعة الفاتورة ${invoice.invoiceNumber || invoice.id.slice(0, 8)}`} data-testid={`input-invoice-payment-${invoice.id}`} className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm" />
                     <button type="button" disabled={cloudAction.isPending} onClick={() => void payInvoice(invoice.id)} data-testid={`button-record-invoice-payment-${invoice.id}`} className="shrink-0 rounded-xl bg-surface px-4 text-xs font-bold">تسجيل دفعة</button>
                   </div> : !cancelled ? <p className="mt-2 text-xs font-bold text-primary">مسددة بالكامل</p> : null}
                   {invoice.workshopId && !cancelled ? (
@@ -2133,7 +2139,7 @@ export function SupplierManagementPanel({
               <Input value={payableProvider} onChange={(event) => setPayableProvider(event.target.value)} placeholder="اسم المزوّد" maxLength={100} required data-testid="input-supplier-payable-provider" />
               <Input value={payableNote} onChange={(event) => setPayableNote(event.target.value)} placeholder="سبب أو ملاحظة" maxLength={200} data-testid="input-supplier-payable-note" />
               <div className="grid grid-cols-2 gap-2">
-                <Input type="number" min="1" value={payableAmount} onChange={(event) => setPayableAmount(event.target.value)} placeholder="المبلغ بالدينار" required data-testid="input-supplier-payable-amount" />
+                <WesternNumericInput type="number" min="1" value={payableAmount} onChange={(event) => setPayableAmount(event.target.value)} placeholder="المبلغ بالدينار" required data-testid="input-supplier-payable-amount" className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm" />
                 <Input type="date" value={payableDueDate} onChange={(event) => setPayableDueDate(event.target.value)} aria-label="تاريخ الاستحقاق" data-testid="input-supplier-payable-due-date" />
               </div>
               <button type="submit" disabled={cloudAction.isPending} data-testid="button-create-supplier-payable" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">حفظ المستحق</button>
@@ -2143,7 +2149,7 @@ export function SupplierManagementPanel({
               return <article key={payable.id} className="rounded-2xl border border-border p-4" data-testid={`card-supplier-payable-${payable.id}`}>
                 <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-extrabold">{payable.providerName}</p>{payable.note ? <p className="mt-1 text-xs text-muted-foreground">{payable.note}</p> : null}</div><strong className="text-sm">{new Intl.NumberFormat("ar-DZ-u-nu-latn").format(remaining)} دج</strong></div>
                 <p className="mt-2 text-[11px] text-muted-foreground">الأصل {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(payable.amount))} دج · مدفوع {new Intl.NumberFormat("ar-DZ-u-nu-latn").format(Number(payable.paidAmount))} دج{payable.dueDate ? ` · الاستحقاق ${payable.dueDate}` : ""}</p>
-                {remaining > 0 ? <div className="mt-3 flex gap-2"><Input type="number" min="1" max={remaining} value={settlementAmount[payable.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [payable.id]: event.target.value }))} placeholder="مبلغ السداد" aria-label={`مبلغ سداد ${payable.providerName}`} data-testid={`input-payable-settlement-${payable.id}`} /><button type="button" disabled={cloudAction.isPending} onClick={() => void settlePayable(payable.id)} data-testid={`button-settle-supplier-payable-${payable.id}`} className="shrink-0 rounded-xl bg-surface px-4 text-xs font-bold">تسجيل السداد</button></div> : <p className="mt-2 text-xs font-bold text-primary">مسدد بالكامل</p>}
+                {remaining > 0 ? <div className="mt-3 flex gap-2"><WesternNumericInput type="number" min="1" max={remaining} value={settlementAmount[payable.id] ?? ""} onChange={(event) => setSettlementAmount((value) => ({ ...value, [payable.id]: event.target.value }))} placeholder="مبلغ السداد" aria-label={`مبلغ سداد ${payable.providerName}`} data-testid={`input-payable-settlement-${payable.id}`} className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm" /><button type="button" disabled={cloudAction.isPending} onClick={() => void settlePayable(payable.id)} data-testid={`button-settle-supplier-payable-${payable.id}`} className="shrink-0 rounded-xl bg-surface px-4 text-xs font-bold">تسجيل السداد</button></div> : <p className="mt-2 text-xs font-bold text-primary">مسدد بالكامل</p>}
               </article>;
             }) : <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">لا توجد مستحقات للمزوّدين مسجلة.</p>}
           </div>
@@ -2160,7 +2166,7 @@ export function SupplierManagementPanel({
                 <button type="button" onClick={() => setMovementKind("income")} aria-pressed={movementKind === "income"} className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold ${movementKind === "income" ? "bg-foreground text-background" : "bg-surface"}`}><ArrowDownLeft className="size-4" />دخل</button>
                 <button type="button" onClick={() => setMovementKind("expense")} aria-pressed={movementKind === "expense"} className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold ${movementKind === "expense" ? "bg-foreground text-background" : "bg-surface"}`}><ArrowUpRight className="size-4" />مصروف</button>
               </div>
-              <Input type="number" min="1" value={movementAmount} onChange={(event) => setMovementAmount(event.target.value)} placeholder="المبلغ بالدينار" required data-testid="input-supplier-movement-amount" />
+              <WesternNumericInput type="number" min="1" value={movementAmount} onChange={(event) => setMovementAmount(event.target.value)} placeholder="المبلغ بالدينار" required data-testid="input-supplier-movement-amount" className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm" />
               <Input value={movementReason} onChange={(event) => setMovementReason(event.target.value)} placeholder="سبب الحركة" maxLength={200} required data-testid="input-supplier-movement-reason" />
               <button type="submit" disabled={cloudAction.isPending} data-testid="button-create-supplier-money-movement" className="w-full rounded-xl bg-foreground py-3 text-xs font-bold text-background disabled:opacity-50">حفظ الحركة</button>
             </form>

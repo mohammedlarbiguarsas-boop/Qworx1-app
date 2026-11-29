@@ -1,9 +1,10 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
-import { normalizeNumericInput, normalizeWesternDigits } from "@/lib/number-format";
+import { normalizeNumericInput, toWesternDigits } from "@/lib/number-format";
 
 type WesternNumericInputProps = React.ComponentProps<"input">;
+const normalizeNumber = (value: string) => normalizeNumericInput(toWesternDigits(value));
 
 export const WesternNumericInput = React.forwardRef<HTMLInputElement, WesternNumericInputProps>(
   ({ className, type: _type, inputMode, min, max, step, onChange, onBlur, ...props }, ref) => {
@@ -48,9 +49,9 @@ export const WesternNumericInput = React.forwardRef<HTMLInputElement, WesternNum
           const input = event.currentTarget;
           const before = input.value;
           const selectionStart = input.selectionStart ?? before.length;
-          const normalized = normalizeNumericInput(before);
+          const normalized = normalizeNumber(before);
           if (normalized !== before) {
-            const cursor = normalizeNumericInput(before.slice(0, selectionStart)).length;
+            const cursor = normalizeNumber(before.slice(0, selectionStart)).length;
             input.value = normalized;
             input.setSelectionRange(cursor, cursor);
           }
@@ -59,7 +60,7 @@ export const WesternNumericInput = React.forwardRef<HTMLInputElement, WesternNum
         }}
         onBlur={(event) => {
           const input = event.currentTarget;
-          const normalized = normalizeNumericInput(input.value);
+          const normalized = normalizeNumber(input.value);
           if (normalized !== input.value) input.value = normalized;
           if (normalized === "" || normalized === ".") {
             input.value = "0";
@@ -77,22 +78,25 @@ export const WesternNumericInput = React.forwardRef<HTMLInputElement, WesternNum
 
 WesternNumericInput.displayName = "WesternNumericInput";
 
-export const WesternDigitsInput = React.forwardRef<HTMLInputElement, WesternNumericInputProps>(
+const normalizePhoneInput = (value: string) =>
+  toWesternDigits(value).replace(/[^0-9+\s-]/g, "");
+
+export const PhoneInput = React.forwardRef<HTMLInputElement, WesternNumericInputProps>(
   ({ className, type: _type, inputMode, onChange, ...props }, ref) => (
     <input
       {...props}
       ref={ref}
-      type="text"
-      inputMode={inputMode ?? "numeric"}
+      type="tel"
+      inputMode={inputMode ?? "tel"}
       className={cn(className)}
       onChange={(event) => {
         const input = event.currentTarget;
         const before = input.value;
         const cursor = input.selectionStart ?? before.length;
-        const normalized = normalizeWesternDigits(before);
+        const normalized = normalizePhoneInput(before);
         if (normalized !== before) {
-          const nextCursor = normalizeWesternDigits(before.slice(0, cursor)).length;
           input.value = normalized;
+          const nextCursor = normalizePhoneInput(before.slice(0, cursor)).length;
           input.setSelectionRange(nextCursor, nextCursor);
         }
         onChange?.(event);
@@ -101,4 +105,4 @@ export const WesternDigitsInput = React.forwardRef<HTMLInputElement, WesternNume
   ),
 );
 
-WesternDigitsInput.displayName = "WesternDigitsInput";
+PhoneInput.displayName = "PhoneInput";

@@ -6,6 +6,7 @@ import { Camera, Pencil, Trash2 } from "lucide-react";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { PhoneInput, WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState, type QworxProfileDetails } from "@/lib/qworx";
 import { ALGERIAN_WILAYAS, TRANSPORT_DIRECTIONS } from "@/lib/transport";
@@ -417,7 +418,7 @@ export function ProfileEditor({
                 </label>
                 <label className="grid gap-1.5 text-[11px] font-bold">
                   رقم الهاتف
-                  <Input
+                  <PhoneInput
                     type="tel"
                     maxLength={40}
                     data-testid="input-profile-phone"
@@ -603,8 +604,7 @@ export function ProfileEditor({
                     data-testid="section-worker-profile-fields"
                   >
                     سنوات الخبرة
-                    <Input
-                      type="number"
+                    <WesternNumericInput
                       min="0"
                       step="1"
                       inputMode="numeric"

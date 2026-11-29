@@ -369,7 +369,7 @@ function SewingWorkshop() {
                 className={fieldClass}
               />
               <div className="grid grid-cols-2 gap-2">
-                <WesternNumericInput
+                <input
                   value={modelShape}
                   onChange={(event) => setModelShape(event.target.value)}
                   maxLength={80}
@@ -386,7 +386,7 @@ function SewingWorkshop() {
               </div>
               <label className="block text-xs font-semibold text-muted-foreground">
                 طول القماش للموديل (متر)
-                <input
+                <WesternNumericInput
                   value={modelFabricLength}
                   onChange={(event) => setModelFabricLength(event.target.value)}
                   type="number"

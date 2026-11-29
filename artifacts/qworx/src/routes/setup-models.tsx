@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useQworxState } from "@/lib/qworx";
 
 type WorkshopModelSetup = {
@@ -191,7 +192,7 @@ function WorkshopModelsSetupPage() {
               {numericFields.map(({ key, label, min, max, step }) => (
                 <label key={key} className="block space-y-1.5 text-xs font-bold text-muted-foreground">
                   {label}
-                  <Input
+                  <WesternNumericInput
                     {...form.register(key, {
                       valueAsNumber: true,
                       min: { value: min, message: `القيمة يجب ألا تقل عن ${min}.` },

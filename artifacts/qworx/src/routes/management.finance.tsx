@@ -678,7 +678,7 @@ function EntryForm({
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={labelClass}>
             اسم الطرف
-            <WesternNumericInput
+            <input
               className={inputClass}
               name="counterpartyName"
               required
@@ -729,7 +729,7 @@ function EntryForm({
           </label>
           <label className={labelClass}>
             تاريخ الاستحقاق
-            <WesternNumericInput
+            <input
               className={inputClass}
               type="date"
               name="dueDate"
@@ -766,7 +766,7 @@ function EntryForm({
           </label>
           <label className={labelClass}>
             السعر الإجمالي (دج)
-            <input
+            <WesternNumericInput
               className={inputClass}
               type="number"
               min="1"
@@ -807,7 +807,7 @@ function EntryForm({
           )}
           <label className={labelClass}>
             تاريخ البيع
-                <WesternNumericInput
+            <input
               className={inputClass}
               type="date"
               name="saleDate"

@@ -14,6 +14,7 @@
     "cap:sync:all": "pnpm run build && pnpm run cap:sync",
     "cap:open:android": "cap open android",
     "cap:open:ios": "cap open ios",
+    "test:input": "node --experimental-strip-types --test ./test/text-input.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
