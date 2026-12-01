@@ -14,13 +14,47 @@ import {
 
 test("workshop settings accept ordered custom stages and preserve an explicit empty workflow", () => {
   const stages = validateWorkshopStages([
-    { key: "finish", label: "التشطيب", position: 1, active: true, workMode: "assigned" },
-    { key: "custom_cut", label: "القص", position: 0, active: true, workMode: "self_report" },
+    {
+      key: "finish",
+      label: "التشطيب",
+      position: 1,
+      active: true,
+      workMode: "assigned",
+    },
+    {
+      key: "custom_cut",
+      label: "القص",
+      position: 0,
+      active: true,
+      workMode: "self_report",
+    },
   ]);
-  assert.deepEqual(stages?.map((stage) => stage.key), ["custom_cut", "finish"]);
-  assert.equal(validateWorkshopStages([{ key: "same", label: "A", position: 0, active: true, workMode: "market" }, { key: "same", label: "B", position: 1, active: true, workMode: "market" }]), null);
+  assert.deepEqual(
+    stages?.map((stage) => stage.key),
+    ["custom_cut", "finish"],
+  );
+  assert.equal(
+    validateWorkshopStages([
+      {
+        key: "same",
+        label: "A",
+        position: 0,
+        active: true,
+        workMode: "market",
+      },
+      {
+        key: "same",
+        label: "B",
+        position: 1,
+        active: true,
+        workMode: "market",
+      },
+    ]),
+    null,
+  );
   assert.deepEqual(getWorkshopStages({ stages: [] }), []);
   assert.ok(getWorkshopStages(null).some((stage) => stage.key === "carcass"));
+  assert.deepEqual(getWorkshopStages(null, false), []);
 });
 
 test("each configured work mode permits only its matching operation", () => {
@@ -44,52 +78,92 @@ test("price snapshots prefer model overrides and distribute order prices exactly
     units: 2,
   });
   assert.deepEqual(savedSnapshot, { basis: "unit", prices: [800, 800] });
-  assert.deepEqual(resolveTaskPrice({
-    stagePrice: { basis: "unit", priceDzd: 900 },
-    units: 2,
-  }), { basis: "unit", prices: [900, 900] });
+  assert.deepEqual(
+    resolveTaskPrice({
+      stagePrice: { basis: "unit", priceDzd: 900 },
+      units: 2,
+    }),
+    { basis: "unit", prices: [900, 900] },
+  );
   assert.deepEqual(savedSnapshot?.prices, [800, 800]);
-  assert.deepEqual(resolveTaskPrice({
-    stagePrice: { basis: "unit", priceDzd: 500 },
-    manualPriceDzd: 1100,
-    units: 2,
-  }), { basis: "manual", prices: [550, 550] });
-  assert.equal(resolveTaskPrice({ stagePrice: { basis: "manual", priceDzd: 0 }, units: 1 }), null);
+  assert.deepEqual(
+    resolveTaskPrice({
+      stagePrice: { basis: "unit", priceDzd: 500 },
+      manualPriceDzd: 1100,
+      units: 2,
+    }),
+    { basis: "manual", prices: [550, 550] },
+  );
+  assert.equal(
+    resolveTaskPrice({
+      stagePrice: { basis: "manual", priceDzd: 0 },
+      units: 1,
+    }),
+    null,
+  );
 });
 
 test("weekly, biweekly, and monthly payroll periods include work across historical periods", () => {
   const weekly = { payrollPeriod: "weekly", payrollStartDay: 6 };
-  assert.equal(payrollPeriodFor("2026-06-05T12:00:00.000Z", weekly)?.key, "weekly:2026-05-30");
-  assert.equal(payrollPeriodFor("2026-06-06T12:00:00.000Z", weekly)?.key, "weekly:2026-06-06");
+  assert.equal(
+    payrollPeriodFor("2026-06-05T12:00:00.000Z", weekly)?.key,
+    "weekly:2026-05-30",
+  );
+  assert.equal(
+    payrollPeriodFor("2026-06-06T12:00:00.000Z", weekly)?.key,
+    "weekly:2026-06-06",
+  );
   const biweekly = { payrollPeriod: "biweekly", payrollStartDay: 6 };
-  assert.equal(payrollPeriodFor("2026-06-05T12:00:00.000Z", biweekly)?.key, "biweekly:2026-05-30");
-  assert.equal(payrollPeriodFor("2026-06-12T12:00:00.000Z", biweekly)?.key, "biweekly:2026-05-30");
-  assert.equal(payrollPeriodFor("2026-06-20T12:00:00.000Z", biweekly)?.key, "biweekly:2026-06-13");
-  assert.equal(payrollPeriodFor("2026-06-30T12:00:00.000Z", { payrollPeriod: "monthly" })?.key, "monthly:2026-06-01");
+  assert.equal(
+    payrollPeriodFor("2026-06-05T12:00:00.000Z", biweekly)?.key,
+    "biweekly:2026-05-30",
+  );
+  assert.equal(
+    payrollPeriodFor("2026-06-12T12:00:00.000Z", biweekly)?.key,
+    "biweekly:2026-05-30",
+  );
+  assert.equal(
+    payrollPeriodFor("2026-06-20T12:00:00.000Z", biweekly)?.key,
+    "biweekly:2026-06-13",
+  );
+  assert.equal(
+    payrollPeriodFor("2026-06-30T12:00:00.000Z", { payrollPeriod: "monthly" })
+      ?.key,
+    "monthly:2026-06-01",
+  );
 });
 
 test("workshop owner and worker authorization does not cross workshop boundaries", () => {
   assert.equal(canManageWorkshop("owner-a", "owner-a"), true);
   assert.equal(canManageWorkshop("owner-a", "owner-b"), false);
-  assert.equal(canWorkerUseWorkshop({
-    profileRole: "worker",
-    workerId: "worker-a",
-    membershipWorkerId: "worker-a",
-    workshopId: "workshop-a",
-    membershipWorkshopId: "workshop-a",
-  }), true);
-  assert.equal(canWorkerUseWorkshop({
-    profileRole: "worker",
-    workerId: "worker-a",
-    membershipWorkerId: "worker-a",
-    workshopId: "workshop-a",
-    membershipWorkshopId: "workshop-b",
-  }), false);
-  assert.equal(canWorkerUseWorkshop({
-    profileRole: "customer",
-    workerId: "worker-a",
-    membershipWorkerId: "worker-a",
-    workshopId: "workshop-a",
-    membershipWorkshopId: "workshop-a",
-  }), false);
+  assert.equal(
+    canWorkerUseWorkshop({
+      profileRole: "worker",
+      workerId: "worker-a",
+      membershipWorkerId: "worker-a",
+      workshopId: "workshop-a",
+      membershipWorkshopId: "workshop-a",
+    }),
+    true,
+  );
+  assert.equal(
+    canWorkerUseWorkshop({
+      profileRole: "worker",
+      workerId: "worker-a",
+      membershipWorkerId: "worker-a",
+      workshopId: "workshop-a",
+      membershipWorkshopId: "workshop-b",
+    }),
+    false,
+  );
+  assert.equal(
+    canWorkerUseWorkshop({
+      profileRole: "customer",
+      workerId: "worker-a",
+      membershipWorkerId: "worker-a",
+      workshopId: "workshop-a",
+      membershipWorkshopId: "workshop-a",
+    }),
+    false,
+  );
 });

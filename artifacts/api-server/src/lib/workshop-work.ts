@@ -1,4 +1,5 @@
-export type WorkshopWorkMode = "market" | "assigned" | "self_report" | "owner_record";
+export type WorkshopWorkMode =
+  "market" | "assigned" | "self_report" | "owner_record";
 export type WorkshopPricingBasis = "unit" | "order" | "manual";
 export type WorkshopPayrollPeriod = "weekly" | "biweekly" | "monthly";
 
@@ -16,16 +17,55 @@ export type WorkshopPayrollSettings = {
 };
 
 export const legacyWorkshopStages: WorkshopStage[] = [
-  { key: "carcass", label: "الهيكل", position: 0, active: true, workMode: "market" },
-  { key: "foam", label: "الإسفنج", position: 1, active: true, workMode: "market" },
-  { key: "upholstery", label: "التنجيد", position: 2, active: true, workMode: "market" },
-  { key: "assembly", label: "التركيب", position: 3, active: true, workMode: "market" },
-  { key: "ready", label: "الإنجاز", position: 4, active: true, workMode: "market" },
+  {
+    key: "carcass",
+    label: "الهيكل",
+    position: 0,
+    active: true,
+    workMode: "market",
+  },
+  {
+    key: "foam",
+    label: "الإسفنج",
+    position: 1,
+    active: true,
+    workMode: "market",
+  },
+  {
+    key: "upholstery",
+    label: "التنجيد",
+    position: 2,
+    active: true,
+    workMode: "market",
+  },
+  {
+    key: "assembly",
+    label: "التركيب",
+    position: 3,
+    active: true,
+    workMode: "market",
+  },
+  {
+    key: "ready",
+    label: "الإنجاز",
+    position: 4,
+    active: true,
+    workMode: "market",
+  },
 ];
 
-const workModes = new Set<WorkshopWorkMode>(["market", "assigned", "self_report", "owner_record"]);
+const workModes = new Set<WorkshopWorkMode>([
+  "market",
+  "assigned",
+  "self_report",
+  "owner_record",
+]);
 const pricingBases = new Set<WorkshopPricingBasis>(["unit", "order", "manual"]);
-const payrollPeriods = new Set<WorkshopPayrollPeriod>(["weekly", "biweekly", "monthly"]);
+const payrollPeriods = new Set<WorkshopPayrollPeriod>([
+  "weekly",
+  "biweekly",
+  "monthly",
+]);
 
 export function validateWorkshopStages(value: unknown): WorkshopStage[] | null {
   if (!Array.isArray(value) || value.length > 40) return null;
@@ -66,20 +106,33 @@ export function validateWorkshopStages(value: unknown): WorkshopStage[] | null {
 
 export function getWorkshopStages(
   settings: { stages?: unknown } | null | undefined,
+  allowLegacyFallback = true,
 ): WorkshopStage[] {
-  if (!settings) return legacyWorkshopStages.map((stage) => ({ ...stage }));
+  if (!settings) {
+    return allowLegacyFallback
+      ? legacyWorkshopStages.map((stage) => ({ ...stage }))
+      : [];
+  }
   return validateWorkshopStages(settings.stages) ?? [];
 }
 
-export function isPayrollPeriod(value: unknown): value is WorkshopPayrollPeriod {
-  return typeof value === "string" && payrollPeriods.has(value as WorkshopPayrollPeriod);
+export function isPayrollPeriod(
+  value: unknown,
+): value is WorkshopPayrollPeriod {
+  return (
+    typeof value === "string" &&
+    payrollPeriods.has(value as WorkshopPayrollPeriod)
+  );
 }
 
 export function isPricingBasis(value: unknown): value is WorkshopPricingBasis {
-  return typeof value === "string" && pricingBases.has(value as WorkshopPricingBasis);
+  return (
+    typeof value === "string" && pricingBases.has(value as WorkshopPricingBasis)
+  );
 }
 
-export type WorkshopWorkOperation = "create_market" | "assign" | "claim" | "self_report" | "owner_record";
+export type WorkshopWorkOperation =
+  "create_market" | "assign" | "claim" | "self_report" | "owner_record";
 
 const modeOperations: Record<WorkshopWorkMode, WorkshopWorkOperation[]> = {
   market: ["create_market", "claim"],
@@ -88,7 +141,10 @@ const modeOperations: Record<WorkshopWorkMode, WorkshopWorkOperation[]> = {
   owner_record: ["owner_record"],
 };
 
-export function workModeAllows(mode: WorkshopWorkMode, operation: WorkshopWorkOperation) {
+export function workModeAllows(
+  mode: WorkshopWorkMode,
+  operation: WorkshopWorkOperation,
+) {
   return modeOperations[mode].includes(operation);
 }
 
@@ -97,13 +153,22 @@ export function allocateTaskPrice(
   priceDzd: number,
   units: number,
 ): number[] | null {
-  if (!Number.isSafeInteger(priceDzd) || priceDzd < 0 || !Number.isSafeInteger(units) || units < 1 || units > 1000) {
+  if (
+    !Number.isSafeInteger(priceDzd) ||
+    priceDzd < 0 ||
+    !Number.isSafeInteger(units) ||
+    units < 1 ||
+    units > 1000
+  ) {
     return null;
   }
   if (basis === "unit") return Array.from({ length: units }, () => priceDzd);
   const base = Math.floor(priceDzd / units);
   const remainder = priceDzd % units;
-  return Array.from({ length: units }, (_, index) => base + (index < remainder ? 1 : 0));
+  return Array.from(
+    { length: units },
+    (_, index) => base + (index < remainder ? 1 : 0),
+  );
 }
 
 export function resolveTaskPrice(input: {
@@ -113,13 +178,21 @@ export function resolveTaskPrice(input: {
   units: number;
 }): { basis: WorkshopPricingBasis; prices: number[] } | null {
   if (input.manualPriceDzd !== undefined && input.manualPriceDzd !== null) {
-    const prices = allocateTaskPrice("manual", input.manualPriceDzd, input.units);
+    const prices = allocateTaskPrice(
+      "manual",
+      input.manualPriceDzd,
+      input.units,
+    );
     return prices ? { basis: "manual", prices } : null;
   }
   const selected = input.modelPrice ?? input.stagePrice;
   if (!selected || !isPricingBasis(selected.basis)) return null;
   if (selected.basis === "manual") return null;
-  const prices = allocateTaskPrice(selected.basis, selected.priceDzd, input.units);
+  const prices = allocateTaskPrice(
+    selected.basis,
+    selected.priceDzd,
+    input.units,
+  );
   return prices ? { basis: selected.basis, prices } : null;
 }
 
@@ -132,7 +205,8 @@ function algiersDateParts(value: Date | string) {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(date);
-  const get = (kind: string) => Number(parts.find((part) => part.type === kind)?.value);
+  const get = (kind: string) =>
+    Number(parts.find((part) => part.type === kind)?.value);
   return { year: get("year"), month: get("month"), day: get("day") };
 }
 
@@ -146,12 +220,18 @@ export function payrollPeriodFor(
 ) {
   const parts = algiersDateParts(value);
   if (!parts) return null;
-  const period = isPayrollPeriod(settings?.payrollPeriod) ? settings.payrollPeriod : "weekly";
-  const startDay = Number.isInteger(settings?.payrollStartDay) && Number(settings?.payrollStartDay) >= 0 &&
+  const period = isPayrollPeriod(settings?.payrollPeriod)
+    ? settings.payrollPeriod
+    : "weekly";
+  const startDay =
+    Number.isInteger(settings?.payrollStartDay) &&
+    Number(settings?.payrollStartDay) >= 0 &&
     Number(settings?.payrollStartDay) <= 6
-    ? Number(settings?.payrollStartDay)
-    : 6;
-  const calendarDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+      ? Number(settings?.payrollStartDay)
+      : 6;
+  const calendarDate = new Date(
+    Date.UTC(parts.year, parts.month - 1, parts.day),
+  );
   let periodStart: Date;
   let periodEnd: Date;
   if (period === "monthly") {
@@ -164,10 +244,16 @@ export function payrollPeriodFor(
     weekStart.setUTCDate(weekStart.getUTCDate() - offset);
     if (period === "biweekly") {
       const epoch = new Date(Date.UTC(1970, 0, 4));
-      epoch.setUTCDate(epoch.getUTCDate() + ((startDay - epoch.getUTCDay() + 7) % 7));
-      const elapsedDays = Math.floor((weekStart.getTime() - epoch.getTime()) / 86_400_000);
+      epoch.setUTCDate(
+        epoch.getUTCDate() + ((startDay - epoch.getUTCDay() + 7) % 7),
+      );
+      const elapsedDays = Math.floor(
+        (weekStart.getTime() - epoch.getTime()) / 86_400_000,
+      );
       const blockStart = new Date(epoch);
-      blockStart.setUTCDate(blockStart.getUTCDate() + Math.floor(elapsedDays / 14) * 14);
+      blockStart.setUTCDate(
+        blockStart.getUTCDate() + Math.floor(elapsedDays / 14) * 14,
+      );
       periodStart = blockStart;
       periodEnd = new Date(blockStart);
       periodEnd.setUTCDate(periodEnd.getUTCDate() + 13);
@@ -193,9 +279,11 @@ export function canWorkerUseWorkshop(input: {
   workshopId: string;
   membershipWorkshopId?: string | null;
 }) {
-  return input.profileRole === "worker" &&
+  return (
+    input.profileRole === "worker" &&
     input.workerId.length > 0 &&
     input.workerId === input.membershipWorkerId &&
     input.workshopId.length > 0 &&
-    input.workshopId === input.membershipWorkshopId;
+    input.workshopId === input.membershipWorkshopId
+  );
 }

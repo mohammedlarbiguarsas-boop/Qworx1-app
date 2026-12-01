@@ -100,6 +100,40 @@ function ManagementDashboard() {
       note: "التكلفة الحقيقية · سعر البيع · الربح",
     },
   ];
+  const isSewingOwner = state?.profile?.role === "sewing";
+
+  if (isSewingOwner) {
+    return (
+      <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">
+        <Link
+          to="/sewing"
+          search={{ tab: "orders" }}
+          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
+        >
+          <ArrowRight className="size-4 rtl:rotate-180" /> إدارة ورشة الخياطة
+        </Link>
+        <h1 className="mt-6 text-2xl font-extrabold text-foreground">إدارة العمل والأجور</h1>
+        <section className="mt-6 space-y-3">
+          {links.slice(0, 2).map(({ to, icon: Icon, title, note }) => (
+            <Link
+              key={to}
+              to={to}
+              className="flex items-center gap-4 rounded-2xl bg-card p-5 shadow-sm"
+            >
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface">
+                <Icon className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-foreground">{title}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">{note}</span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            </Link>
+          ))}
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">

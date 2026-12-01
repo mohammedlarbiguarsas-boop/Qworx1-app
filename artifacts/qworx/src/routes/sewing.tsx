@@ -51,9 +51,10 @@ const numberLabel = (value: string | number) =>
   new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 const dateLabel = (value?: string | null) =>
   value
-    ? new Intl.DateTimeFormat("ar-DZ-u-nu-latn", { dateStyle: "medium", timeZone: "Africa/Algiers" }).format(
-        new Date(`${value}T12:00:00Z`),
-      )
+    ? new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
+        dateStyle: "medium",
+        timeZone: "Africa/Algiers",
+      }).format(new Date(`${value}T12:00:00Z`))
     : "غير محدد";
 
 function SewingWorkshop() {
@@ -320,6 +321,25 @@ function SewingWorkshop() {
               </button>
             ))}
           </nav>
+        ) : null}
+
+        {isSewingOwner ? (
+          <section className="grid grid-cols-2 gap-2">
+            <Link
+              to="/management/work-settings"
+              className="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-border bg-card p-3 text-xs font-bold"
+            >
+              إعداد مراحل العمل والأجور
+              <ArrowRight className="size-4 shrink-0 rtl:rotate-180" />
+            </Link>
+            <Link
+              to="/management/workers"
+              className="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-border bg-card p-3 text-xs font-bold"
+            >
+              تسجيل العمل وتسوية الأجور
+              <ArrowRight className="size-4 shrink-0 rtl:rotate-180" />
+            </Link>
+          </section>
         ) : null}
 
         {message ? (

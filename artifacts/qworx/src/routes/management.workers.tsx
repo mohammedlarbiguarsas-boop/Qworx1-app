@@ -39,13 +39,16 @@ function WorkerAccounts() {
   const [workMessage, setWorkMessage] = useState("");
   const [workError, setWorkError] = useState("");
   const workers = (state?.relations ?? []).flatMap((item) => (item.profile ? [item.profile] : []));
+  const isSewingOwner = state?.profile?.role === "sewing";
   const entries = (state?.payroll ?? []).filter((task) => task.workerId === selectedWorker);
   const total = entries.reduce((sum, entry) => sum + entry.payDzd, 0);
   const settings = state?.workshopSettings?.find((item) => item.workshopId === state?.workshop?.id);
-  const stages = (settings?.stages ?? legacyStages).filter((stage) => stage.active);
+  const stages = (settings?.stages ?? (isSewingOwner ? [] : legacyStages)).filter(
+    (stage) => stage.active,
+  );
   const selectedStage = stages.find((stage) => stage.key === workStage) ?? stages[0];
-  const orders = state?.workshopOrders ?? [];
-  const models = state?.workshopModels ?? [];
+  const orders = isSewingOwner ? (state?.sewingOrders ?? []) : (state?.workshopOrders ?? []);
+  const models = isSewingOwner ? (state?.sewingModels ?? []) : (state?.workshopModels ?? []);
   const availableOwnerTasks = (state?.tasks ?? []).filter(
     (task) => task.status === "available" && !task.workerId,
   );
@@ -56,7 +59,9 @@ function WorkerAccounts() {
     (price) => price.modelId === workModelId && price.stageKey === selectedStage?.key,
   );
   const selectedPriceBasis = modelStagePrice?.basis ?? stagePrice?.basis;
-  const needsManualPrice = !selectedPriceBasis || selectedPriceBasis === "manual";
+  const needsManualPrice =
+    selectedPriceBasis === "manual" ||
+    (!selectedPriceBasis && (isSewingOwner || Boolean(settings)));
   const taskStageLabel = (task: (typeof availableOwnerTasks)[number]) =>
     settings?.stages.find((stage) => stage.key === task.stage)?.label ?? task.stage;
   const periodGroups = useMemo(() => {
@@ -182,12 +187,22 @@ function WorkerAccounts() {
 
   return (
     <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">
-      <Link
-        to="/management"
-        className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
-      >
-        <ArrowRight className="size-4 rtl:rotate-180" /> لوحة الإدارة
-      </Link>
+      {isSewingOwner ? (
+        <Link
+          to="/sewing"
+          search={{ tab: "orders" }}
+          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
+        >
+          <ArrowRight className="size-4 rtl:rotate-180" /> إدارة ورشة الخياطة
+        </Link>
+      ) : (
+        <Link
+          to="/management"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
+        >
+          <ArrowRight className="size-4 rtl:rotate-180" /> لوحة الإدارة
+        </Link>
+      )}
       <h1 className="mt-6 text-2xl font-extrabold text-foreground">إدارة العمال والمحاسبة</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         الأجور محفوظة مع كل عمل، وتظهر كل الأعمال المنجزة غير المسوّاة ضمن فتراتها.
@@ -199,24 +214,31 @@ function WorkerAccounts() {
         <span>إعداد مراحل العمل وفترات الأجور</span>
         <ArrowRight className="size-4 text-muted-foreground rtl:rotate-180" />
       </Link>
-      <Link
-        to="/management/orders"
-        className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-bold text-foreground"
-      >
-        <span className="inline-flex items-center gap-3">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-surface">
-            <ClipboardList className="size-4" />
+      {!isSewingOwner && (
+        <Link
+          to="/management/orders"
+          className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-sm font-bold text-foreground"
+        >
+          <span className="inline-flex items-center gap-3">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-surface">
+              <ClipboardList className="size-4" />
+            </span>
+            طلبات وسوق عمل الورشة
           </span>
-          طلبات وسوق عمل الورشة
-        </span>
-        <ArrowRight className="size-4 text-muted-foreground rtl:rotate-180" />
-      </Link>
+          <ArrowRight className="size-4 text-muted-foreground rtl:rotate-180" />
+        </Link>
+      )}
 
       <section className="mt-5 rounded-2xl bg-card p-4">
         <h2 className="font-extrabold">إضافة عمل يدوياً</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           يُحفظ السعر الحالي كنسخة ثابتة لهذا العمل.
         </p>
+        {isSewingOwner && !settings && (
+          <p className="mt-3 rounded-xl bg-surface p-3 text-xs text-muted-foreground">
+            ابدأ بإعداد مراحل الخياطة وطريقة العمل قبل إضافة أعمال يدوية.
+          </p>
+        )}
         <Input
           value={workTitle}
           onChange={(event) => setWorkTitle(event.target.value)}
@@ -312,7 +334,7 @@ function WorkerAccounts() {
             <option value="">موديل للتسعير (اختياري)</option>
             {models.map((model) => (
               <option key={model.id} value={model.id}>
-                {model.name || model.typeLabel || "موديل"}
+                {model.name || ("typeLabel" in model ? model.typeLabel : "") || "موديل"}
               </option>
             ))}
           </select>
@@ -330,7 +352,12 @@ function WorkerAccounts() {
         <Button
           type="button"
           onClick={() => void recordWork()}
-          disabled={action.isPending || selectedStage?.workMode === "self_report"}
+          disabled={
+            action.isPending ||
+            (isSewingOwner && !settings) ||
+            !selectedStage ||
+            selectedStage?.workMode === "self_report"
+          }
           className="mt-4 min-h-11 w-full"
         >
           <Plus className="me-2 size-4" />

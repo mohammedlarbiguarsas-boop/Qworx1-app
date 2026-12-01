@@ -8,10 +8,11 @@ export const Route = createFileRoute("/management")({ component: ManagementLayou
 function ManagementLayout() {
   const { profession, ready } = useProfession();
   const navigate = useNavigate();
+  const allowed = profession === "workshopOwner" || profession === "sewing";
 
   useEffect(() => {
-    if (ready && profession !== "workshopOwner") navigate({ to: "/profile" });
-  }, [navigate, profession, ready]);
+    if (ready && !allowed) navigate({ to: "/profile" });
+  }, [allowed, navigate, ready]);
 
-  return ready && profession === "workshopOwner" ? <Outlet /> : null;
+  return ready && allowed ? <Outlet /> : null;
 }

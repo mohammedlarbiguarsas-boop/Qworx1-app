@@ -68,7 +68,9 @@ function WorkshopWorkSettings() {
   );
   const currentStagePrices = state?.workshopStagePrices ?? [];
   const modelPrices = state?.workshopModelStagePrices ?? [];
-  const models = state?.workshopModels ?? [];
+  const models =
+    state?.profile?.role === "sewing" ? (state?.sewingModels ?? []) : (state?.workshopModels ?? []);
+  const isSewingOwner = state?.profile?.role === "sewing";
 
   const applyStagePreset = (preset: QworxWorkshopStage[]) => {
     setStages(preset.map((stage) => ({ ...stage })));
@@ -181,12 +183,22 @@ function WorkshopWorkSettings() {
 
   return (
     <main dir={dir} className="mx-auto min-h-screen max-w-md bg-background px-5 pb-12 pt-10">
-      <Link
-        to="/management"
-        className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
-      >
-        <ArrowRight className="size-4 rtl:rotate-180" /> لوحة الإدارة
-      </Link>
+      {isSewingOwner ? (
+        <Link
+          to="/sewing"
+          search={{ tab: "orders" }}
+          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
+        >
+          <ArrowRight className="size-4 rtl:rotate-180" /> إدارة ورشة الخياطة
+        </Link>
+      ) : (
+        <Link
+          to="/management"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground"
+        >
+          <ArrowRight className="size-4 rtl:rotate-180" /> لوحة الإدارة
+        </Link>
+      )}
       <h1 className="mt-6 text-2xl font-extrabold">إعدادات سير العمل والأجور</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         هذه الإعدادات اختيارية. إذا لم تحفظها، يستمر سوق العمل الحالي كما هو.
@@ -419,7 +431,7 @@ function WorkshopWorkSettings() {
             <option value="">اختر الموديل</option>
             {models.map((model) => (
               <option key={model.id} value={model.id}>
-                {model.name || model.typeLabel || "موديل"}
+                {model.name || ("typeLabel" in model ? model.typeLabel : "") || "موديل"}
               </option>
             ))}
           </select>
