@@ -58,6 +58,12 @@ function ManagementDashboard() {
   };
   const links = [
     {
+      to: "/management/work-settings" as const,
+      icon: Settings2,
+      title: "إعدادات سير العمل والأجور",
+      note: "المراحل · طريقة العمل · فترات المحاسبة والأسعار",
+    },
+    {
       to: "/management/workers" as const,
       icon: Users,
       title: "إدارة العمال والمحاسبة",
@@ -123,7 +129,10 @@ function ManagementDashboard() {
           </Link>
         ))}
       </section>
-      <section className="mt-5 rounded-2xl border border-border bg-card p-4" data-testid="section-workshop-identity">
+      <section
+        className="mt-5 rounded-2xl border border-border bg-card p-4"
+        data-testid="section-workshop-identity"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="font-bold text-foreground">معرّف الورشة وربط الموردين</h2>
@@ -137,7 +146,11 @@ function ManagementDashboard() {
           <div className="mt-4 grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl bg-surface p-3">
             <div>
               <p className="text-[10px] text-muted-foreground">معرّف الورشة</p>
-              <p className="mt-1 font-mono text-lg font-extrabold tracking-wider" dir="ltr" data-testid="text-workshop-public-code">
+              <p
+                className="mt-1 font-mono text-lg font-extrabold tracking-wider"
+                dir="ltr"
+                data-testid="text-workshop-public-code"
+              >
                 {state.workshop.publicCode}
               </p>
             </div>
@@ -185,14 +198,24 @@ function ManagementDashboard() {
             </button>
           </div>
         ) : null}
-        {workshopCodeNotice ? <p role="status" className="mt-2 text-center text-xs text-muted-foreground">{workshopCodeNotice}</p> : null}
+        {workshopCodeNotice ? (
+          <p role="status" className="mt-2 text-center text-xs text-muted-foreground">
+            {workshopCodeNotice}
+          </p>
+        ) : null}
         {state?.linkedSuppliers?.length ? (
           <div className="mt-4 border-t border-border pt-3">
-            <h3 className="text-xs font-bold">الموردون المرتبطون ({state.linkedSuppliers.length})</h3>
+            <h3 className="text-xs font-bold">
+              الموردون المرتبطون ({state.linkedSuppliers.length})
+            </h3>
             <div className="mt-2 flex flex-wrap gap-2">
               {state.linkedSuppliers.map((supplier) => (
-                <span key={supplier.id} className="rounded-full bg-background px-3 py-1.5 text-[11px] font-semibold">
-                  {supplier.name}{supplier.city ? ` · ${supplier.city}` : ""}
+                <span
+                  key={supplier.id}
+                  className="rounded-full bg-background px-3 py-1.5 text-[11px] font-semibold"
+                >
+                  {supplier.name}
+                  {supplier.city ? ` · ${supplier.city}` : ""}
                 </span>
               ))}
             </div>
@@ -248,7 +271,9 @@ function ManagementDashboard() {
             </button>
             <QRCodeSVG value={inviteUrl} size={180} />
             <div className="w-full rounded-xl border border-border bg-background p-3" dir="rtl">
-              <p className="text-center text-xs font-bold text-foreground">كود ربط العامل بالورشة</p>
+              <p className="text-center text-xs font-bold text-foreground">
+                كود ربط العامل بالورشة
+              </p>
               <p
                 dir="ltr"
                 data-testid="text-workshop-worker-invite-code"
@@ -266,7 +291,10 @@ function ManagementDashboard() {
                 نسخ الكود
               </button>
               {inviteCopyNotice ? (
-                <p role="status" className="mt-2 text-center text-[11px] font-semibold text-primary">
+                <p
+                  role="status"
+                  className="mt-2 text-center text-[11px] font-semibold text-primary"
+                >
                   {inviteCopyNotice}
                 </p>
               ) : null}

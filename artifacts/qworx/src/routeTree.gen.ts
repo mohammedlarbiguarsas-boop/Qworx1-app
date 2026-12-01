@@ -44,6 +44,7 @@ import { Route as ManagementFinanceRouteImport } from './routes/management.finan
 import { Route as ManagementInventoryRouteImport } from './routes/management.inventory'
 import { Route as ManagementModelsRouteImport } from './routes/management.models'
 import { Route as ManagementOrdersRouteImport } from './routes/management.orders'
+import { Route as ManagementWorkSettingsRouteImport } from './routes/management.work-settings'
 import { Route as ManagementWorkersRouteImport } from './routes/management.workers'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as PostCommentsPostIdRouteImport } from './routes/post-comments.$postId'
@@ -241,6 +242,11 @@ const ManagementOrdersRoute = ManagementOrdersRouteImport.update({
   path: '/orders',
   getParentRoute: () => ManagementRoute,
 } as any)
+const ManagementWorkSettingsRoute = ManagementWorkSettingsRouteImport.update({
+  id: '/work-settings',
+  path: '/work-settings',
+  getParentRoute: () => ManagementRoute,
+} as any)
 const ManagementWorkersRoute = ManagementWorkersRouteImport.update({
   id: '/workers',
   path: '/workers',
@@ -386,6 +392,7 @@ export interface FileRoutesByFullPath {
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/models': typeof ManagementModelsRoute
   '/management/orders': typeof ManagementOrdersRoute
+  '/management/work-settings': typeof ManagementWorkSettingsRoute
   '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
@@ -439,6 +446,7 @@ export interface FileRoutesByTo {
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/models': typeof ManagementModelsRoute
   '/management/orders': typeof ManagementOrdersRoute
+  '/management/work-settings': typeof ManagementWorkSettingsRoute
   '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
@@ -497,6 +505,7 @@ export interface FileRoutesById {
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/models': typeof ManagementModelsRoute
   '/management/orders': typeof ManagementOrdersRoute
+  '/management/work-settings': typeof ManagementWorkSettingsRoute
   '/management/workers': typeof ManagementWorkersRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/post-comments/$postId': typeof PostCommentsPostIdRoute
@@ -557,6 +566,7 @@ export interface FileRouteTypes {
     | '/management/inventory'
     | '/management/models'
     | '/management/orders'
+    | '/management/work-settings'
     | '/management/workers'
     | '/orders/$orderId'
     | '/post-comments/$postId'
@@ -610,6 +620,7 @@ export interface FileRouteTypes {
     | '/management/inventory'
     | '/management/models'
     | '/management/orders'
+    | '/management/work-settings'
     | '/management/workers'
     | '/orders/$orderId'
     | '/post-comments/$postId'
@@ -667,6 +678,7 @@ export interface FileRouteTypes {
     | '/management/inventory'
     | '/management/models'
     | '/management/orders'
+    | '/management/work-settings'
     | '/management/workers'
     | '/orders/$orderId'
     | '/post-comments/$postId'
@@ -973,6 +985,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ManagementOrdersRouteImport
       parentRoute: typeof ManagementRoute
     }
+    '/management/work-settings': {
+      id: '/management/work-settings'
+      path: '/work-settings'
+      fullPath: '/management/work-settings'
+      preLoaderRoute: typeof ManagementWorkSettingsRouteImport
+      parentRoute: typeof ManagementRoute
+    }
     '/management/workers': {
       id: '/management/workers'
       path: '/workers'
@@ -1188,6 +1207,7 @@ interface ManagementRouteChildren {
   ManagementInventoryRoute: typeof ManagementInventoryRoute
   ManagementModelsRoute: typeof ManagementModelsRoute
   ManagementOrdersRoute: typeof ManagementOrdersRoute
+  ManagementWorkSettingsRoute: typeof ManagementWorkSettingsRoute
   ManagementWorkersRoute: typeof ManagementWorkersRoute
   ManagementIndexRoute: typeof ManagementIndexRoute
 }
@@ -1198,6 +1218,7 @@ const ManagementRouteChildren: ManagementRouteChildren = {
   ManagementInventoryRoute: ManagementInventoryRoute,
   ManagementModelsRoute: ManagementModelsRoute,
   ManagementOrdersRoute: ManagementOrdersRoute,
+  ManagementWorkSettingsRoute: ManagementWorkSettingsRoute,
   ManagementWorkersRoute: ManagementWorkersRoute,
   ManagementIndexRoute: ManagementIndexRoute,
 }

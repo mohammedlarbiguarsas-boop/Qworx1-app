@@ -7,3 +7,4 @@
 - [Qworx public profiles](qworx-public-profiles.md) — public profile responses expose curated catalog and safe partner names, never owner tools, saved lists, or QR codes.
 - [Qworx Clerk OAuth](qworx-clerk-oauth.md) — mobile and PWA sign-in must use same-tab redirects; managed callback values come from Replit's provider setup.
 - [Qworx private uploads](qworx-private-uploads.md) — App Storage signed uploads need a server finalization step to verify metadata and persist owner ACLs.
+- [Workshop worker pay](qworx-workshop-pay.md) — keep stages, work modes, payroll periods, and prices optional per workshop; snapshot each task’s agreed pay.

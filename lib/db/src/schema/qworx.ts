@@ -76,16 +76,27 @@ export const qworxInvites = pgTable("qworx_invites", {
 export const qworxTasks = pgTable("qworx_tasks", {
   id: uuid("id").defaultRandom().primaryKey(),
   workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+  batchId: uuid("batch_id"),
   title: text("title").notNull(),
   stage: text("stage").notNull().default("carcass"),
   workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "set null" }),
   status: text("status").notNull().default("available"),
   payDzd: integer("pay_dzd").notNull().default(0),
+  workMode: text("work_mode").notNull().default("market"),
+  pricingBasis: text("pricing_basis").notNull().default("unit"),
+  unitNumber: integer("unit_number").notNull().default(1),
+  unitCount: integer("unit_count").notNull().default(1),
+  workshopOrderId: uuid("workshop_order_id"),
+  workshopModelId: uuid("workshop_model_id"),
   bookedFor: date("booked_for", { mode: "string" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   settledAt: timestamp("settled_at", { withTimezone: true }),
-});
+}, (table) => [
+  index("qworx_tasks_workshop_stage_status_idx").on(table.workshopId, table.stage, table.status),
+  index("qworx_tasks_worker_payroll_idx").on(table.workerId, table.status, table.completedAt),
+  index("qworx_tasks_batch_unit_idx").on(table.batchId, table.unitNumber),
+]);
 
 export const qworxApplications = pgTable("qworx_applications", {
   id: uuid("id").defaultRandom().primaryKey(),

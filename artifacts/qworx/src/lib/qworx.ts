@@ -89,13 +89,47 @@ export type QworxTransportTrip = {
 
 export type QworxTask = {
   id: string;
+  batchId?: string | null;
+  workshopId?: string;
   title: string;
   stage: string;
   workerId: string | null;
   status: string;
   payDzd: number;
+  workMode?: "market" | "assigned" | "self_report" | "owner_record" | string;
+  pricingBasis?: "unit" | "order" | "manual" | string;
+  unitNumber?: number;
+  unitCount?: number;
+  workshopOrderId?: string | null;
+  workshopModelId?: string | null;
   bookedFor?: string | null;
   completedAt: string | null;
+  settledAt?: string | null;
+  payrollPeriod?: { key: string; start: string; end: string; period: string } | null;
+};
+
+export type QworxWorkshopStage = {
+  key: string;
+  label: string;
+  position: number;
+  active: boolean;
+  workMode: "market" | "assigned" | "self_report" | "owner_record";
+};
+
+export type QworxWorkshopSettings = {
+  workshopId: string;
+  stages: QworxWorkshopStage[];
+  payrollPeriod: "weekly" | "biweekly" | "monthly";
+  payrollStartDay: number;
+  updatedAt?: string;
+};
+
+export type QworxStagePrice = {
+  workshopId?: string;
+  modelId?: string;
+  stageKey: string;
+  basis: "unit" | "order" | "manual";
+  priceDzd: number;
 };
 
 export type QworxWorkshopOrder = {
@@ -409,7 +443,12 @@ export type QworxWorkshopModel = {
     length: number | null;
     lengthUnit: "cm" | "meter";
     laborCost: number;
-    materialUse: Array<{ materialKey: string; quantity: number; unit: string; scaleWithLength?: boolean }>;
+    materialUse: Array<{
+      materialKey: string;
+      quantity: number;
+      unit: string;
+      scaleWithLength?: boolean;
+    }>;
   }>;
   materialItems?: Array<{ id: string; modelId: string; materialId: string; quantity: string }>;
   createdAt: string;
@@ -642,6 +681,9 @@ export type QworxState = {
     createdAt: string;
   }>;
   payroll?: QworxTask[];
+  workshopSettings?: QworxWorkshopSettings[];
+  workshopStagePrices?: QworxStagePrice[];
+  workshopModelStagePrices?: QworxStagePrice[];
   workerDirectory?: Array<{ id: string; name: string }>;
   inventory?: QworxInventoryItem[];
   showroomInventory?: QworxShowroomInventoryItem[];
@@ -732,7 +774,8 @@ export function useQworxNotifications() {
   });
   const action = useQworxAction({
     mutation: {
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationQueryKey, exact: true }),
+      onSuccess: () =>
+        queryClient.invalidateQueries({ queryKey: notificationQueryKey, exact: true }),
     },
   });
   const notifications = (query.data?.notifications ?? []).filter(
