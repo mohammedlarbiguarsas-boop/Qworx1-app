@@ -365,6 +365,10 @@ components:
       required: [objectPath]
       properties:
         objectPath: { type: string, minLength: 1 }
+        visibility:
+          type: string
+          enum: [authenticated, private]
+          default: authenticated
     UploadFinalizationResponse:
       type: object
       required: [objectPath, contentType, size]

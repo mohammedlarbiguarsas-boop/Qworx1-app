@@ -34,6 +34,7 @@ export * from './qworxNotification';
 export * from './qworxNotificationList';
 export * from './qworxState';
 export * from './uploadFinalizationInput';
+export * from './uploadFinalizationInputVisibility';
 export * from './uploadFinalizationResponse';
 export * from './uploadUrlRequest';
 export * from './uploadUrlResponse';

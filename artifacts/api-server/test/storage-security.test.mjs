@@ -30,6 +30,20 @@ function privateObjectWithOwner(owner) {
   };
 }
 
+function objectWithVisibility(owner, visibility) {
+  return {
+    async getMetadata() {
+      return [
+        {
+          metadata: {
+            "custom:aclPolicy": JSON.stringify({ owner, visibility }),
+          },
+        },
+      ];
+    },
+  };
+}
+
 test("a signed-in non-owner is denied private object reads with 403", async () => {
   const file = privateObjectWithOwner("owner-user");
   const allowed = await canAccessObject({
@@ -40,6 +54,35 @@ test("a signed-in non-owner is denied private object reads with 403", async () =
 
   assert.equal(allowed, false);
   assert.equal(getPrivateObjectAccessStatus("other-user", allowed), 403);
+});
+
+test("another signed-in user can read post media but not a private voice note", async () => {
+  const postImage = objectWithVisibility("post-owner", "authenticated");
+  const voiceNote = objectWithVisibility("message-owner", "private");
+
+  const postImageAllowed = await canAccessObject({
+    userId: "second-user",
+    objectFile: postImage,
+    requestedPermission: ObjectPermission.READ,
+  });
+  const voiceNoteAllowed = await canAccessObject({
+    userId: "second-user",
+    objectFile: voiceNote,
+    requestedPermission: ObjectPermission.READ,
+  });
+
+  assert.equal(postImageAllowed, true);
+  assert.equal(getPrivateObjectAccessStatus("second-user", postImageAllowed), 200);
+  assert.equal(voiceNoteAllowed, false);
+  assert.equal(getPrivateObjectAccessStatus("second-user", voiceNoteAllowed), 403);
+  assert.equal(
+    await canAccessObject({
+      userId: undefined,
+      objectFile: postImage,
+      requestedPermission: ObjectPermission.READ,
+    }),
+    false,
+  );
 });
 
 test("private object owner is allowed and unauthenticated requests remain 401", async () => {

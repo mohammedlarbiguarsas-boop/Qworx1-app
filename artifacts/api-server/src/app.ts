@@ -6,6 +6,7 @@ import { clerkMiddleware } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { isRequestOriginAllowed } from "./lib/originPolicy";
 import {
   CLERK_PROXY_PATH,
   clerkProxyMiddleware,
@@ -13,6 +14,7 @@ import {
 } from "./middlewares/clerkProxyMiddleware";
 
 const app: Express = express();
+app.set("trust proxy", 1);
 
 app.use(
   pinoHttp({
@@ -45,14 +47,17 @@ const publicAppOrigin = new URL(
 ).origin;
 const allowedOrigins = new Set([publicAppOrigin, ...nativeAppOrigins]);
 
-app.use((req, res, next) => {
-  if (process.env.NODE_ENV === "development") {
-    next();
-    return;
-  }
+app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 
+app.use((req, res, next) => {
   const origin = req.get("origin");
-  if (origin && allowedOrigins.has(origin)) {
+  if (
+    isRequestOriginAllowed(
+      origin,
+      allowedOrigins,
+      process.env.NODE_ENV === "development",
+    )
+  ) {
     next();
     return;
   }
@@ -72,7 +77,6 @@ app.use(
     },
   }),
 );
-app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(

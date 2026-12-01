@@ -5,14 +5,20 @@ type UploadTarget = {
   objectPath: string;
 };
 
-export async function finalizeQworxUpload(objectPath: string): Promise<void> {
-  await finalizeUpload({ objectPath });
+export type UploadVisibility = "authenticated" | "private";
+
+export async function finalizeQworxUpload(
+  objectPath: string,
+  visibility: UploadVisibility = "authenticated",
+): Promise<void> {
+  await finalizeUpload({ objectPath, visibility });
 }
 
 export async function uploadQworxFile(
   file: File,
   uploadURL: string,
   objectPath: string,
+  visibility: UploadVisibility = "authenticated",
 ): Promise<string> {
   const response = await fetch(uploadURL, {
     method: "PUT",
@@ -20,7 +26,7 @@ export async function uploadQworxFile(
     body: file,
   });
   if (!response.ok) throw new Error("Media upload failed");
-  await finalizeQworxUpload(objectPath);
+  await finalizeQworxUpload(objectPath, visibility);
   return objectPath;
 }
 

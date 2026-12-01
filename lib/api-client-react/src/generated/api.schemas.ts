@@ -149,9 +149,18 @@ export interface UploadUrlResponse {
   objectPath: string;
 }
 
+export type UploadFinalizationInputVisibility = typeof UploadFinalizationInputVisibility[keyof typeof UploadFinalizationInputVisibility];
+
+
+export const UploadFinalizationInputVisibility = {
+  authenticated: 'authenticated',
+  private: 'private',
+} as const;
+
 export interface UploadFinalizationInput {
   /** @minLength 1 */
   objectPath: string;
+  visibility?: UploadFinalizationInputVisibility;
 }
 
 export interface UploadFinalizationResponse {

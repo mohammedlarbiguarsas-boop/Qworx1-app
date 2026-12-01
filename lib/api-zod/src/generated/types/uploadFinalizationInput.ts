@@ -5,8 +5,10 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { UploadFinalizationInputVisibility } from './uploadFinalizationInputVisibility';
 
 export interface UploadFinalizationInput {
   /** @minLength 1 */
   objectPath: string;
+  visibility?: UploadFinalizationInputVisibility;
 }

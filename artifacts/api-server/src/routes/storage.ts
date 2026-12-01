@@ -62,7 +62,7 @@ router.post(
 
       // The owner-scoped path records who may finalize this upload. The App
       // Storage signed-URL endpoint does not expose signed metadata headers, so
-      // the ACL is written after upload verification in /finalize.
+      // the access policy is written after upload verification in /finalize.
       const uploadURL = await objectStorageService.getObjectEntityUploadURL(userId);
       const objectPath =
         objectStorageService.normalizeObjectEntityPath(uploadURL);
@@ -112,7 +112,10 @@ router.post(
       );
       await objectStorageService.trySetObjectEntityAclPolicy(
         parsed.data.objectPath,
-        { owner: userId, visibility: 'private' },
+        {
+          owner: userId,
+          visibility: parsed.data.visibility ?? 'authenticated',
+        },
       );
       res.json(
         FinalizeUploadResponse.parse({

@@ -286,10 +286,11 @@ export const RequestUploadUrlResponse = zod.object({
  * @summary Verify an uploaded object and assign it to the signed-in owner
  */
 
-
+export const finalizeUploadBodyVisibilityDefault = `authenticated`;
 
 export const FinalizeUploadBody = zod.object({
-  "objectPath": zod.string().min(1)
+  "objectPath": zod.string().min(1),
+  "visibility": zod.enum(['authenticated', 'private']).default(finalizeUploadBodyVisibilityDefault)
 })
 
 

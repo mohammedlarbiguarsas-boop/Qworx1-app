@@ -32,7 +32,7 @@ export interface ObjectAclRule {
 // Stored as object custom metadata under "custom:aclPolicy" (JSON string).
 export interface ObjectAclPolicy {
   owner: string;
-  visibility: 'public' | 'private';
+  visibility: 'public' | 'authenticated' | 'private';
   aclRules?: Array<ObjectAclRule>;
 }
 
@@ -117,6 +117,13 @@ export async function canAccessObject({
 
   if (!userId) {
     return false;
+  }
+
+  if (
+    aclPolicy.visibility === 'authenticated' &&
+    requestedPermission === ObjectPermission.READ
+  ) {
+    return true;
   }
 
   if (aclPolicy.owner === userId) {
