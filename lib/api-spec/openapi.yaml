@@ -260,6 +260,28 @@ paths:
         "400": { description: Invalid upload metadata }
         "401": { description: Authentication required }
         "500": { description: Upload URL generation failed }
+  /storage/uploads/finalize:
+    post:
+      tags: [qworx]
+      operationId: finalizeUpload
+      summary: Verify an uploaded object and assign it to the signed-in owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UploadFinalizationInput" }
+      responses:
+        "200":
+          description: Upload verified and access policy saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadFinalizationResponse" }
+        "400": { description: Invalid object path }
+        "401": { description: Authentication required }
+        "403": { description: Object belongs to another user }
+        "404": { description: Uploaded object not found }
+        "413": { description: Uploaded object exceeds its size limit }
+        "415": { description: Uploaded object has an unsupported content type }
   /storage/objects/{objectPath}:
     get:
       tags: [qworx]
@@ -329,6 +351,18 @@ components:
       properties:
         uploadURL: { type: string }
         objectPath: { type: string }
+    UploadFinalizationInput:
+      type: object
+      required: [objectPath]
+      properties:
+        objectPath: { type: string, minLength: 1 }
+    UploadFinalizationResponse:
+      type: object
+      required: [objectPath, contentType, size]
+      properties:
+        objectPath: { type: string }
+        contentType: { type: string }
+        size: { type: number, minimum: 1 }
     QworxActionResult:
       type: object
       required: [ok]

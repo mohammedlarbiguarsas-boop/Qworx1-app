@@ -17,6 +17,7 @@ import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useQworxState, type QworxShowroomInventoryItem } from "@/lib/qworx";
 import { useI18n } from "@/lib/i18n";
+import { uploadQworxFile } from "@/lib/qworx-upload";
 
 export const Route = createFileRoute("/showroom/orders")({
   head: () => ({
@@ -148,12 +149,7 @@ function ShowroomOrdersPage() {
         const { uploadURL, objectPath } = await upload.mutateAsync({
           data: { name: itemImage.name, size: itemImage.size, contentType: itemImage.type },
         });
-        const response = await fetch(uploadURL, {
-          method: "PUT",
-          headers: { "Content-Type": itemImage.type },
-          body: itemImage,
-        });
-        if (!response.ok) throw new Error("تعذر رفع صورة المنتج.");
+        await uploadQworxFile(itemImage, uploadURL, objectPath);
         mediaUrl = objectPath;
       }
       await action.mutateAsync({

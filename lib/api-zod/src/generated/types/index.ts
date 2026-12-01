@@ -33,6 +33,8 @@ export * from './qworxMessageResponse';
 export * from './qworxNotification';
 export * from './qworxNotificationList';
 export * from './qworxState';
+export * from './uploadFinalizationInput';
+export * from './uploadFinalizationResponse';
 export * from './uploadUrlRequest';
 export * from './uploadUrlResponse';
 export * from './workshopOrderTracking';

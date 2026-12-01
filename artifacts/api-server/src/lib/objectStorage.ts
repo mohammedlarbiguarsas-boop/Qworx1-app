@@ -9,6 +9,10 @@ import {
   ObjectPermission,
   setObjectAclPolicy,
 } from './objectAcl';
+import {
+  isInlineMediaType,
+  validateServedObjectMetadata,
+} from './storagePolicy';
 
 const REPLIT_SIDECAR_ENDPOINT = 'http://127.0.0.1:1106';
 
@@ -35,6 +39,17 @@ export class ObjectNotFoundError extends Error {
     super('Object not found');
     this.name = 'ObjectNotFoundError';
     Object.setPrototypeOf(this, ObjectNotFoundError.prototype);
+  }
+}
+
+export class ObjectMetadataValidationError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: 413 | 415,
+  ) {
+    super(message);
+    this.name = 'ObjectMetadataValidationError';
+    Object.setPrototypeOf(this, ObjectMetadataValidationError.prototype);
   }
 }
 
@@ -91,8 +106,20 @@ export class ObjectStorageService {
   async downloadObject(
     file: File,
     cacheTtlSec: number = 3600,
+    requireUploadType = false,
   ): Promise<Response> {
     const [metadata] = await file.getMetadata();
+    const validation = validateServedObjectMetadata(
+      metadata.contentType,
+      metadata.size,
+      requireUploadType,
+    );
+    if (!validation.valid) {
+      throw new ObjectMetadataValidationError(
+        validation.error,
+        validation.statusCode,
+      );
+    }
     const aclPolicy = await getObjectAclPolicy(file);
     const isPublic = aclPolicy?.visibility === 'public';
 
@@ -100,18 +127,19 @@ export class ObjectStorageService {
     const webStream = Readable.toWeb(nodeStream) as ReadableStream;
 
     const headers: Record<string, string> = {
-      'Content-Type':
-        (metadata.contentType as string) || 'application/octet-stream',
+      'Content-Type': validation.contentType,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': isInlineMediaType(validation.contentType)
+        ? 'inline'
+        : 'attachment; filename="download"',
       'Cache-Control': `${isPublic ? 'public' : 'private'}, max-age=${cacheTtlSec}`,
+      'Content-Length': String(validation.size),
     };
-    if (metadata.size) {
-      headers['Content-Length'] = String(metadata.size);
-    }
 
     return new Response(webStream, { headers });
   }
 
-  async getObjectEntityUploadURL(): Promise<string> {
+  async getObjectEntityUploadURL(ownerUserId: string): Promise<string> {
     const privateObjectDir = this.getPrivateObjectDir();
     if (!privateObjectDir) {
       throw new Error(
@@ -119,9 +147,12 @@ export class ObjectStorageService {
           'tool and set PRIVATE_OBJECT_DIR env var.',
       );
     }
+    if (!/^[A-Za-z0-9_-]+$/.test(ownerUserId)) {
+      throw new Error('Invalid upload owner');
+    }
 
     const objectId = randomUUID();
-    const fullPath = `${privateObjectDir}/uploads/${objectId}`;
+    const fullPath = `${privateObjectDir}/uploads/${ownerUserId}/${objectId}`;
 
     const { bucketName, objectName } = parseObjectPath(fullPath);
 
@@ -131,6 +162,29 @@ export class ObjectStorageService {
       method: 'PUT',
       ttlSec: 900,
     });
+  }
+
+  async validateUploadedObject(objectPath: string): Promise<{
+    contentType: string;
+    size: number;
+  }> {
+    const objectFile = await this.getObjectEntityFile(objectPath);
+    const [metadata] = await objectFile.getMetadata();
+    const validation = validateServedObjectMetadata(
+      metadata.contentType,
+      metadata.size,
+      true,
+    );
+    if (!validation.valid) {
+      throw new ObjectMetadataValidationError(
+        validation.error,
+        validation.statusCode,
+      );
+    }
+    return {
+      contentType: validation.contentType,
+      size: validation.size,
+    };
   }
 
   async getObjectEntityFile(objectPath: string): Promise<File> {

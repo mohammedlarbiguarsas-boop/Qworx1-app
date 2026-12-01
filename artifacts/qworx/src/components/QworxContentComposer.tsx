@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
+import { uploadQworxFile } from "@/lib/qworx-upload";
 
 export type QworxComposerMode = "post" | "video";
 
@@ -93,12 +94,7 @@ export function QworxContentComposer({
         const upload = await requestUpload.mutateAsync({
           data: { name: file.name, size: file.size, contentType: file.type },
         });
-        const response = await fetch(upload.uploadURL, {
-          method: "PUT",
-          headers: { "Content-Type": file.type },
-          body: file,
-        });
-        if (!response.ok) throw new Error("Upload failed");
+        await uploadQworxFile(file, upload.uploadURL, upload.objectPath);
         mediaUrl = upload.objectPath;
       }
       await action.mutateAsync({

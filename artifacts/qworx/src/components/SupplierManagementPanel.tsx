@@ -25,6 +25,7 @@ import { useQworxState, type QworxState } from "@/lib/qworx";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { WorkshopQrScanner } from "@/components/WorkshopQrScanner";
+import { uploadQworxFile } from "@/lib/qworx-upload";
 
 type SupplierDemoResult = {
   workshop: { id: string; name: string; publicCode: string };
@@ -261,13 +262,7 @@ export function SupplierManagementPanel({
               const upload = await requestUploadUrl.mutateAsync({
                 data: { name: file.name, size: file.size, contentType: file.type },
               });
-              const response = await fetch(upload.uploadURL, {
-                method: "PUT",
-                headers: { "Content-Type": file.type },
-                body: file,
-              });
-              if (!response.ok) throw new Error("Legacy image upload failed");
-              mediaUrl = upload.objectPath;
+              mediaUrl = await uploadQworxFile(file, upload.uploadURL, upload.objectPath);
             }
             const suffix = images.length > 1 ? ` (${index + 1}/${images.length})` : "";
             await cloudAction.mutateAsync({
@@ -334,13 +329,7 @@ export function SupplierManagementPanel({
               const upload = await requestUploadUrl.mutateAsync({
                 data: { name: file.name, size: file.size, contentType: file.type },
               });
-              const response = await fetch(upload.uploadURL, {
-                method: "PUT",
-                headers: { "Content-Type": file.type },
-                body: file,
-              });
-              if (!response.ok) throw new Error("Legacy product image upload failed");
-              mediaUrl = upload.objectPath;
+              mediaUrl = await uploadQworxFile(file, upload.uploadURL, upload.objectPath);
             }
             await cloudAction.mutateAsync({
               data: {
@@ -496,12 +485,7 @@ export function SupplierManagementPanel({
       const upload = await requestUploadUrl.mutateAsync({
         data: { name: file.name, size: file.size, contentType: file.type },
       });
-      const response = await fetch(upload.uploadURL, {
-        method: "PUT",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
-      if (!response.ok) throw new Error("Upload failed");
+      await uploadQworxFile(file, upload.uploadURL, upload.objectPath);
       setProductImage(upload.objectPath);
     } catch {
       setMediaError("تعذر رفع صورة المنتج إلى التخزين السحابي.");
@@ -900,12 +884,7 @@ export function SupplierManagementPanel({
           contentType: postImageFile.type,
         },
       });
-      const response = await fetch(upload.uploadURL, {
-        method: "PUT",
-        headers: { "Content-Type": postImageFile.type },
-        body: postImageFile,
-      });
-      if (!response.ok) throw new Error("Image upload failed");
+      await uploadQworxFile(postImageFile, upload.uploadURL, upload.objectPath);
       await cloudAction.mutateAsync({
         data: {
           action: "publishPost",

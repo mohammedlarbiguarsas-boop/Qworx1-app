@@ -283,6 +283,26 @@ export const RequestUploadUrlResponse = zod.object({
 
 
 /**
+ * @summary Verify an uploaded object and assign it to the signed-in owner
+ */
+
+
+
+export const FinalizeUploadBody = zod.object({
+  "objectPath": zod.string().min(1)
+})
+
+
+
+
+export const FinalizeUploadResponse = zod.object({
+  "objectPath": zod.string(),
+  "contentType": zod.string(),
+  "size": zod.number().min(1)
+})
+
+
+/**
  * @summary Serve a stored profile image
  */
 export const GetStorageObjectParams = zod.object({

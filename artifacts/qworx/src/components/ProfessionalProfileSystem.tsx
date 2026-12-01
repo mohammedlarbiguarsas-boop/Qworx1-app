@@ -16,6 +16,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useState } from "react";
+import { uploadQworxFile } from "@/lib/qworx-upload";
 
 import { FeedComposer } from "@/components/ProfessionalFeed";
 import { ArtisanProfessionalProfile } from "@/components/ArtisanProfessionalProfile";
@@ -138,12 +139,7 @@ export function ProfessionalProfileSystem({
     const { uploadURL, objectPath } = await upload.mutateAsync({
       data: { name: file.name, size: file.size, contentType: file.type },
     });
-    const response = await fetch(uploadURL, {
-      method: "PUT",
-      headers: { "Content-Type": file.type },
-      body: file,
-    });
-    if (!response.ok) throw new Error("تعذر رفع الملف.");
+    await uploadQworxFile(file, uploadURL, objectPath);
     const work: QworxProfileWork = {
       id: globalThis.crypto.randomUUID(),
       title: title.trim(),
@@ -688,12 +684,11 @@ export function ProfessionalProfileSystem({
                               contentType: galleryFile.type,
                             },
                           });
-                          const response = await fetch(uploadURL, {
-                            method: "PUT",
-                            headers: { "Content-Type": galleryFile.type },
-                            body: galleryFile,
-                          });
-                          if (!response.ok) throw new Error("upload failed");
+                          await uploadQworxFile(
+                            galleryFile,
+                            uploadURL,
+                            objectPath,
+                          );
                           const next = [
                             {
                               id: `work-${Date.now()}`,

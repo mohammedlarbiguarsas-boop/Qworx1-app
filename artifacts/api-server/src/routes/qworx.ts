@@ -66,6 +66,10 @@ import {
   GetQworxStateResponse,
 } from "@workspace/api-zod";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
+import {
+  qworxStateWriteRateLimit,
+  trackingRateLimit,
+} from "../lib/rateLimits";
 
 const router: IRouter = Router();
 const objectStorage = new ObjectStorageService();
@@ -1364,7 +1368,10 @@ router.get("/qworx/public-gallery", async (_req, res): Promise<void> => {
   res.json(GetPublicWorkshopGalleryResponse.parse({ items }));
 });
 
-router.get("/qworx/workshop-orders/tracking/:token", async (req, res): Promise<void> => {
+router.get(
+  "/qworx/workshop-orders/tracking/:token",
+  trackingRateLimit,
+  async (req, res): Promise<void> => {
   const parsed = GetWorkshopOrderTrackingParams.safeParse(req.params);
   if (!parsed.success || !/^[A-Za-z0-9_-]{43}$/.test(parsed.data.token)) {
     res.status(404).json({ error: "Tracking link not found" });
@@ -1409,7 +1416,8 @@ router.get("/qworx/workshop-orders/tracking/:token", async (req, res): Promise<v
     status: order.status,
     events,
   }));
-});
+  },
+);
 
 router.get("/qworx/state", async (req, res): Promise<void> => {
   const userId = getAuth(req).userId;
@@ -2331,7 +2339,10 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   }));
 });
 
-router.post("/qworx/state", async (req, res): Promise<void> => {
+router.post(
+  "/qworx/state",
+  qworxStateWriteRateLimit,
+  async (req, res): Promise<void> => {
   const userId = getAuth(req).userId;
   if (!userId) {
     res.status(401).json({ error: "Sign in required" });
@@ -7522,6 +7533,7 @@ router.post("/qworx/state", async (req, res): Promise<void> => {
   }
 
   res.json(QworxActionResponse.parse({ ok: true, result }));
-});
+  },
+);
 
 export default router;

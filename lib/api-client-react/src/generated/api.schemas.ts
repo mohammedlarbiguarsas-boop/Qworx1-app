@@ -149,6 +149,18 @@ export interface UploadUrlResponse {
   objectPath: string;
 }
 
+export interface UploadFinalizationInput {
+  /** @minLength 1 */
+  objectPath: string;
+}
+
+export interface UploadFinalizationResponse {
+  objectPath: string;
+  contentType: string;
+  /** @minimum 1 */
+  size: number;
+}
+
 export type QworxActionResultResult = { [key: string]: unknown };
 
 export interface QworxActionResult {

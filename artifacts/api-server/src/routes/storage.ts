@@ -1,19 +1,27 @@
 import { Readable } from 'stream';
 import { getAuth } from "@clerk/express";
 import {
+  FinalizeUploadBody,
+  FinalizeUploadResponse,
   RequestUploadUrlBody,
   RequestUploadUrlResponse,
 } from '@workspace/api-zod';
 import { Router, type IRouter, type Request, type Response } from 'express';
 
+import { ObjectPermission } from '../lib/objectAcl';
 import {
+  ObjectMetadataValidationError,
   ObjectNotFoundError,
   ObjectStorageService,
 } from '../lib/objectStorage';
+import {
+  getPrivateObjectAccessStatus,
+  validateUploadMetadata,
+} from '../lib/storagePolicy';
+import { uploadUrlRateLimit } from '../lib/rateLimits';
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
-const MAX_HIGH_RES_IMAGE_BYTES = 100_000_000;
 
 /**
  * POST /storage/uploads/request-url
@@ -25,32 +33,37 @@ const MAX_HIGH_RES_IMAGE_BYTES = 100_000_000;
  */
 router.post(
   '/storage/uploads/request-url',
+  uploadUrlRateLimit,
   async (req: Request, res: Response) => {
-    if (!getAuth(req).userId) {
+    const userId = getAuth(req).userId;
+    if (!userId) {
       res.status(401).json({ error: 'Unauthorized' });
 
       return;
     }
 
     const parsed = RequestUploadUrlBody.safeParse(req.body);
-    const validImage = parsed.success &&
-      parsed.data.contentType.startsWith("image/") &&
-      parsed.data.size <= MAX_HIGH_RES_IMAGE_BYTES;
-    const validVideo = parsed.success &&
-      ["video/mp4", "video/webm", "video/quicktime"].includes(parsed.data.contentType) &&
-      parsed.data.size <= 30_000_000;
-    const validAudio = parsed.success &&
-      ["audio/webm", "audio/ogg", "audio/mp4"].includes(parsed.data.contentType) &&
-      parsed.data.size <= 15_000_000;
-    if (!parsed.success || (!validImage && !validVideo && !validAudio)) {
+    if (!parsed.success) {
       res.status(400).json({ error: 'Missing or invalid required fields' });
+      return;
+    }
+
+    const validation = validateUploadMetadata(
+      parsed.data.contentType,
+      parsed.data.size,
+    );
+    if (!validation.valid) {
+      res.status(validation.statusCode).json({ error: validation.error });
       return;
     }
 
     try {
       const { name, size, contentType } = parsed.data;
 
-      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      // The owner-scoped path records who may finalize this upload. The App
+      // Storage signed-URL endpoint does not expose signed metadata headers, so
+      // the ACL is written after upload verification in /finalize.
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL(userId);
       const objectPath =
         objectStorageService.normalizeObjectEntityPath(uploadURL);
 
@@ -64,6 +77,61 @@ router.post(
     } catch (error) {
       req.log.error({ err: error }, 'Error generating upload URL');
       res.status(500).json({ error: 'Failed to generate upload URL' });
+    }
+  },
+);
+
+router.post(
+  '/storage/uploads/finalize',
+  async (req: Request, res: Response): Promise<void> => {
+    const userId = getAuth(req).userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
+    const parsed = FinalizeUploadBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+
+    const expectedPrefix = `/objects/uploads/${userId}/`;
+    if (
+      !/^[A-Za-z0-9_-]+$/.test(userId) ||
+      !parsed.data.objectPath.startsWith(expectedPrefix) ||
+      !/^[0-9a-f-]{36}$/i.test(parsed.data.objectPath.slice(expectedPrefix.length))
+    ) {
+      res.status(403).json({ error: 'Object belongs to another user' });
+      return;
+    }
+
+    try {
+      const { contentType, size } = await objectStorageService.validateUploadedObject(
+        parsed.data.objectPath,
+      );
+      await objectStorageService.trySetObjectEntityAclPolicy(
+        parsed.data.objectPath,
+        { owner: userId, visibility: 'private' },
+      );
+      res.json(
+        FinalizeUploadResponse.parse({
+          objectPath: parsed.data.objectPath,
+          contentType,
+          size,
+        }),
+      );
+    } catch (error) {
+      if (error instanceof ObjectNotFoundError) {
+        res.status(404).json({ error: 'Uploaded object not found' });
+        return;
+      }
+      if (error instanceof ObjectMetadataValidationError) {
+        res.status(error.statusCode).json({ error: error.message });
+        return;
+      }
+      req.log.error({ err: error }, 'Error finalizing uploaded object');
+      res.status(500).json({ error: 'Failed to finalize upload' });
     }
   },
 );
@@ -115,7 +183,8 @@ router.get(
  * be protected with authentication or ACL checks based on the use case.
  */
 router.get('/storage/objects/*path', async (req: Request, res: Response) => {
-  if (!getAuth(req).userId) {
+  const userId = getAuth(req).userId;
+  if (!userId) {
     res.status(401).json({ error: 'Sign in required' });
     return;
   }
@@ -126,23 +195,22 @@ router.get('/storage/objects/*path', async (req: Request, res: Response) => {
     const objectPath = `/objects/${wildcardPath}`;
     const objectFile =
       await objectStorageService.getObjectEntityFile(objectPath);
+    const canAccess = await objectStorageService.canAccessObjectEntity({
+      userId,
+      objectFile,
+      requestedPermission: ObjectPermission.READ,
+    });
+    const accessStatus = getPrivateObjectAccessStatus(userId, canAccess);
+    if (accessStatus !== 200) {
+      res.status(accessStatus).json({ error: 'Forbidden' });
+      return;
+    }
 
-    // --- Protected route example (uncomment when using replit-auth) ---
-    // if (!req.isAuthenticated()) {
-    //   res.status(401).json({ error: "Unauthorized" });
-    //   return;
-    // }
-    // const canAccess = await objectStorageService.canAccessObjectEntity({
-    //   userId: req.user.id,
-    //   objectFile,
-    //   requestedPermission: ObjectPermission.READ,
-    // });
-    // if (!canAccess) {
-    //   res.status(403).json({ error: "Forbidden" });
-    //   return;
-    // }
-
-    const response = await objectStorageService.downloadObject(objectFile);
+    const response = await objectStorageService.downloadObject(
+      objectFile,
+      3600,
+      true,
+    );
 
     res.status(response.status);
     response.headers.forEach((value, key) => res.setHeader(key, value));
@@ -159,6 +227,10 @@ router.get('/storage/objects/*path', async (req: Request, res: Response) => {
     if (error instanceof ObjectNotFoundError) {
       req.log.warn({ err: error }, 'Object not found');
       res.status(404).json({ error: 'Object not found' });
+      return;
+    }
+    if (error instanceof ObjectMetadataValidationError) {
+      res.status(error.statusCode).json({ error: error.message });
       return;
     }
     req.log.error({ err: error }, 'Error serving object');

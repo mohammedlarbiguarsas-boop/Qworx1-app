@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { OnboardingImageCropper } from "@/components/OnboardingImageCropper";
 import { useQworxState } from "@/lib/qworx";
 import { useProfession, type Profession } from "@/lib/profession";
+import { uploadQworxFile } from "@/lib/qworx-upload";
 
 type ProfileSetupValues = { name: string; bio: string };
 
@@ -80,13 +81,7 @@ function ProfileSetupPage() {
     const target = await upload.mutateAsync({
       data: { name: file.name, size: file.size, contentType: file.type },
     });
-    const response = await fetch(target.uploadURL, {
-      method: "PUT",
-      headers: { "Content-Type": file.type },
-      body: file,
-    });
-    if (!response.ok) throw new Error("تعذر رفع الصورة.");
-    return target.objectPath;
+    return uploadQworxFile(file, target.uploadURL, target.objectPath);
   };
 
   const save = form.handleSubmit(async (values) => {

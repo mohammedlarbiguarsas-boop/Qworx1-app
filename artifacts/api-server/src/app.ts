@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import helmet from "helmet";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
@@ -32,6 +33,7 @@ app.use(
     },
   }),
 );
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 const nativeAppOrigins = new Set([
   "capacitor://localhost",
@@ -42,23 +44,32 @@ const nativeAppOrigins = new Set([
 const publicAppOrigin = new URL(
   process.env.QWORX_PUBLIC_URL ?? "https://qworx-restore.replit.app",
 ).origin;
+const allowedOrigins = new Set([publicAppOrigin, ...nativeAppOrigins]);
+
+app.use((req, res, next) => {
+  if (process.env.NODE_ENV === "development") {
+    next();
+    return;
+  }
+
+  const origin = req.get("origin");
+  if (origin && allowedOrigins.has(origin)) {
+    next();
+    return;
+  }
+
+  res.status(403).json({ error: "Origin is not allowed" });
+});
 
 app.use(
   cors({
     credentials: true,
     origin(origin, callback) {
-      // Local previews are dynamic; production accepts only the published app
-      // and Capacitor WebView origins used by Android and iOS.
-      if (
-        process.env.NODE_ENV !== "production" ||
-        !origin ||
-        origin === publicAppOrigin ||
-        nativeAppOrigins.has(origin)
-      ) {
-        callback(null, true);
-        return;
-      }
-      callback(new Error("Origin is not allowed by CORS"));
+      callback(
+        null,
+        process.env.NODE_ENV === "development" ||
+          (origin !== undefined && allowedOrigins.has(origin)),
+      );
     },
   }),
 );

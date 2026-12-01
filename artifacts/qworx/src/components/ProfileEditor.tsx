@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { uploadQworxFile } from "@/lib/qworx-upload";
 
 type SocialLinkKey = "facebook" | "instagram" | "tiktok" | "youtube" | "website";
 type ProfileDraft = {
@@ -99,13 +100,7 @@ async function uploadImage(
   const { uploadURL, objectPath } = await requestUpload({
     data: { name: file.name, size: file.size, contentType: file.type },
   });
-  const response = await fetch(uploadURL, {
-    method: "PUT",
-    headers: { "Content-Type": file.type },
-    body: file,
-  });
-  if (!response.ok) throw new Error("تعذر رفع الصورة.");
-  return objectPath;
+  return uploadQworxFile(file, uploadURL, objectPath);
 }
 
 export function ProfileEditor({

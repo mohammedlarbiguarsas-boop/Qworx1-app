@@ -37,6 +37,8 @@ import type {
   QworxMessageResponse,
   QworxNotificationList,
   QworxState,
+  UploadFinalizationInput,
+  UploadFinalizationResponse,
   UploadUrlRequest,
   UploadUrlResponse,
   WorkshopOrderTracking
@@ -1118,6 +1120,77 @@ export const useRequestUploadUrl = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getRequestUploadUrlMutationOptions(options));
+    }
+
+export const getFinalizeUploadUrl = () => {
+
+
+
+
+  return `/api/storage/uploads/finalize`
+}
+
+/**
+ * @summary Verify an uploaded object and assign it to the signed-in owner
+ */
+export const finalizeUpload = async (uploadFinalizationInput: UploadFinalizationInput, options?: Parameters<typeof customFetch>[1]): Promise<UploadFinalizationResponse> => {
+
+  return customFetch<UploadFinalizationResponse>(getFinalizeUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(uploadFinalizationInput)
+  }
+);}
+
+
+
+
+
+export const getFinalizeUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof finalizeUpload>>, TError,{data: BodyType<UploadFinalizationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof finalizeUpload>>, TError,{data: BodyType<UploadFinalizationInput>}, TContext> => {
+
+const mutationKey = ['finalizeUpload'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof finalizeUpload>>, {data: BodyType<UploadFinalizationInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  finalizeUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FinalizeUploadMutationResult = NonNullable<Awaited<ReturnType<typeof finalizeUpload>>>
+    export type FinalizeUploadMutationBody = BodyType<UploadFinalizationInput>
+    export type FinalizeUploadMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify an uploaded object and assign it to the signed-in owner
+ */
+export const useFinalizeUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof finalizeUpload>>, TError,{data: BodyType<UploadFinalizationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof finalizeUpload>>,
+        TError,
+        {data: BodyType<UploadFinalizationInput>},
+        TContext
+      > => {
+      return useMutation(getFinalizeUploadMutationOptions(options));
     }
 
 export const getGetStorageObjectUrl = (objectPath: string,) => {

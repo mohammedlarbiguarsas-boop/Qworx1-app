@@ -21,6 +21,7 @@ import {
   qworxNotifications,
   qworxProfiles,
 } from "@workspace/db";
+import { messageSendRateLimit } from "../lib/rateLimits";
 
 const router: IRouter = Router();
 
@@ -178,7 +179,10 @@ router.get("/qworx/conversations/:conversationId/messages", async (req, res): Pr
   }));
 });
 
-router.post("/qworx/conversations/:conversationId/messages", async (req, res): Promise<void> => {
+router.post(
+  "/qworx/conversations/:conversationId/messages",
+  messageSendRateLimit,
+  async (req, res): Promise<void> => {
   const userId = getUserId(req);
   if (!userId) {
     res.status(401).json({ error: "Sign in required" });
@@ -233,7 +237,8 @@ router.post("/qworx/conversations/:conversationId/messages", async (req, res): P
     return [created];
   });
   res.status(201).json(SendQworxMessageResponse.parse({ message }));
-});
+  },
+);
 
 router.patch("/qworx/conversations/:conversationId/read", async (req, res): Promise<void> => {
   const userId = getUserId(req);
