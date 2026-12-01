@@ -8,6 +8,8 @@ import {
   calculateComponentConsumption,
   calculateCustomSalePrice,
   convertMaterialQuantity,
+  getRequiredMaterialQuantity,
+  hasSufficientMaterialStock,
   roundSofaMoney,
   scaleSofaConsumption,
   sofaMaterials,
@@ -142,6 +144,10 @@ function WorkshopCalculator() {
     const convertedQuantity = cost
       ? convertMaterialQuantity(material.quantity, material.unit, cost.unit)
       : material.quantity;
+    const requiredQuantity = getRequiredMaterialQuantity(
+      material.quantity,
+      convertedQuantity,
+    );
     const hasUnitPrice = !!cost && convertedQuantity !== null && Number.isFinite(Number(cost.unitCost));
     const linked = cost?.inventoryItemId
       ? inventory.find((item) => item.id === cost.inventoryItemId)
@@ -150,7 +156,7 @@ function WorkshopCalculator() {
     const stock = validLinked ? num(validLinked.quantity) : null;
     return {
       ...material,
-      quantity: convertedQuantity ?? material.quantity,
+      quantity: requiredQuantity,
       unit: convertedQuantity === null ? material.unit : (cost?.unit ?? material.unit),
       unitCost: num(cost?.unitCost),
       hasUnitPrice,
@@ -158,7 +164,7 @@ function WorkshopCalculator() {
       incompatible: convertedQuantity === null,
       linked: validLinked,
       stock,
-      sufficient: stock === null ? null : stock >= material.quantity,
+      sufficient: hasSufficientMaterialStock(stock, requiredQuantity),
     };
   });
   const missingPrices = itemized.filter((item) => !item.hasUnitPrice);
@@ -277,7 +283,7 @@ function WorkshopCalculator() {
                             </select>
                           </label>
                           <NumberField label="العدد" value={String(part.quantity)} onChange={(value) => updatePart(part.id, { quantity: num(value) })} testId={`input-part-quantity-${part.id}`} min="1" step="1" />
-                          <NumberField label={`الطول (${part.lengthUnit === "cm" ? "سم" : "م"})`} value={part.length === null ? "" : String(part.length)} onChange={(value) => updatePart(part.id, { length: value === "" ? null : num(value) })} testId={`input-part-length-${part.id}`} min="0" step="0.1" />
+                          <NumberField label={`الطول (${part.lengthUnit === "cm" ? "سم" : "م"})`} value={part.length === null ? "" : String(part.length)} onChange={(value) => updatePart(part.id, { length: value === "" ? null : num(value) })} testId={`input-part-length-${part.id}`} min="1" step="0.1" />
                           <p className="pb-3 text-[10px] text-[#77817b]">{template?.materialUse.length ?? 0} مواد مسجلة</p>
                           <button type="button" onClick={() => setSelectedParts((current) => current.filter((entry) => entry.id !== part.id))} aria-label="حذف القطعة" className="mb-1 rounded-lg p-2 text-[#985744]"><Trash2 className="size-4" /></button>
                         </div>
