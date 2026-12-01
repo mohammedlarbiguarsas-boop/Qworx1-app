@@ -78,6 +78,7 @@ paths:
         "401": { description: Authentication required }
         "404": { description: Resource not found }
         "409": { description: Resource is no longer available }
+        "429": { description: Too many writes; retry later }
   /qworx/dev-test-login/status:
     get:
       operationId: getDevTestLoginStatus
@@ -129,6 +130,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WorkshopOrderTracking" }
         "404": { description: Tracking link not found }
+        "429": { description: Too many tracking requests; retry later }
   /qworx/public-gallery:
     get:
       operationId: getPublicWorkshopGallery
@@ -223,6 +225,7 @@ paths:
         "400": { description: Invalid message }
         "401": { description: Authentication required }
         "404": { description: Conversation not found }
+        "429": { description: Too many messages; retry later }
   /qworx/conversations/{conversationId}/read:
     patch:
       operationId: markQworxConversationRead
@@ -259,6 +262,9 @@ paths:
               schema: { $ref: "#/components/schemas/UploadUrlResponse" }
         "400": { description: Invalid upload metadata }
         "401": { description: Authentication required }
+        "413": { description: Upload exceeds the size limit }
+        "415": { description: Unsupported upload content type }
+        "429": { description: Too many upload URL requests; retry later }
         "500": { description: Upload URL generation failed }
   /storage/uploads/finalize:
     post:
@@ -299,6 +305,9 @@ paths:
             "*/*":
               schema: { type: string, format: binary }
         "404": { description: Image not found }
+        "403": { description: Object belongs to another user }
+        "413": { description: Stored object exceeds the allowed size }
+        "415": { description: Stored object has an unsupported content type }
 components:
   schemas:
     HealthStatus:

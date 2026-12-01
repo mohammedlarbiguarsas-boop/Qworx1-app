@@ -9,7 +9,7 @@
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:dev-test-login": "node --experimental-strip-types --test ./test/dev-test-login-guard.test.mjs",
-    "test:security": "node --experimental-strip-types --test ./test/storage-security.test.mjs ./test/dev-test-login-guard.test.mjs"
+    "test:security": "node --experimental-transform-types --test ./test/storage-security.test.mjs ./test/dev-test-login-guard.test.mjs"
   },
   "dependencies": {
     "@clerk/express": "^2.1.99",

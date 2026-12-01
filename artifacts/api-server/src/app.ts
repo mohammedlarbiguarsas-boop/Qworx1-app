@@ -34,7 +34,6 @@ app.use(
   }),
 );
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 const nativeAppOrigins = new Set([
   "capacitor://localhost",
   "https://localhost",
@@ -73,6 +72,7 @@ app.use(
     },
   }),
 );
+app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(
