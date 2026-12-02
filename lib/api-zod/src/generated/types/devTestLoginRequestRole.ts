@@ -11,6 +11,9 @@ export type DevTestLoginRequestRole = typeof DevTestLoginRequestRole[keyof typeo
 
 export const DevTestLoginRequestRole = {
   workshopOwner: 'workshopOwner',
+  sewing: 'sewing',
+  showroom: 'showroom',
+  customer: 'customer',
   supplier: 'supplier',
   transporter: 'transporter',
   worker: 'worker',

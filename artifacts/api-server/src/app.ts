@@ -7,6 +7,7 @@ import { publishableKeyFromHost } from "@clerk/shared/keys";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { isRequestOriginAllowed } from "./lib/originPolicy";
+import { warnIfDevTestLoginMisconfigured } from "./lib/devTestLoginGuard";
 import {
   CLERK_PROXY_PATH,
   clerkProxyMiddleware,
@@ -15,6 +16,7 @@ import {
 
 const app: Express = express();
 app.set("trust proxy", 1);
+warnIfDevTestLoginMisconfigured();
 
 app.use(
   pinoHttp({

@@ -1,7 +1,7 @@
 import { useAuth, useSignIn } from "@clerk/react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { createDevTestLogin } from "@workspace/api-client-react";
 import { useDevTestLoginStatus, devTestRoles, type DevTestRole } from "@/lib/dev-test-login";
@@ -20,6 +20,10 @@ function DevTestLoginScreen() {
   const { data: status, isLoading: checkingStatus, isError } = useDevTestLoginStatus();
   const [pendingRole, setPendingRole] = useState<DevTestRole | null>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) void navigate({ to: "/", replace: true });
+  }, [navigate]);
 
   const startTestSession = async (role: DevTestRole) => {
     if (!signIn || pendingRole) return;
@@ -44,7 +48,7 @@ function DevTestLoginScreen() {
   };
 
   if (!import.meta.env.DEV) {
-    return <DevTestLoginUnavailable message="هذه الصفحة متاحة في بيئة التطوير فقط." />;
+    return null;
   }
 
   return (
@@ -120,20 +124,6 @@ function DevTestLoginScreen() {
           </p>
         ) : null}
       </section>
-    </main>
-  );
-}
-
-function DevTestLoginUnavailable({ message }: { message: string }) {
-  return (
-    <main
-      dir="rtl"
-      className="mx-auto flex min-h-[100dvh] max-w-md flex-col items-center justify-center px-6 text-center"
-    >
-      <p className="text-base font-semibold text-foreground">{message}</p>
-      <Link to="/" className="mt-4 rounded-xl border border-border px-4 py-2 text-sm font-bold">
-        العودة
-      </Link>
     </main>
   );
 }

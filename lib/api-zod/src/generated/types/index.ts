@@ -33,6 +33,7 @@ export * from './qworxMessageResponse';
 export * from './qworxNotification';
 export * from './qworxNotificationList';
 export * from './qworxState';
+export * from './seedDevTestData200';
 export * from './uploadFinalizationInput';
 export * from './uploadFinalizationInputVisibility';
 export * from './uploadFinalizationResponse';

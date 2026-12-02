@@ -113,6 +113,25 @@ paths:
         "403": { description: Same-origin request required }
         "404": { description: Development test login is disabled }
         "503": { description: Test identity could not be prepared }
+  /qworx/dev-test-login/seed:
+    post:
+      operationId: seedDevTestData
+      tags: [qworx]
+      summary: Idempotently seed data owned by development test identities
+      responses:
+        "200":
+          description: Development test data is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [seeded, message]
+                properties:
+                  seeded: { type: boolean }
+                  message: { type: string }
+        "403": { description: Same-origin request required }
+        "404": { description: Development test login is disabled }
+        "503": { description: Test data could not be prepared }
   /qworx/workshop-orders/tracking/{token}:
     get:
       operationId: getWorkshopOrderTracking
@@ -328,7 +347,7 @@ components:
       properties:
         role:
           type: string
-          enum: [workshopOwner, supplier, transporter, worker]
+          enum: [workshopOwner, sewing, showroom, customer, supplier, transporter, worker]
     DevTestLoginTicket:
       type: object
       required: [ticket, role]
@@ -336,7 +355,7 @@ components:
         ticket: { type: string }
         role:
           type: string
-          enum: [workshopOwner, supplier, transporter, worker]
+          enum: [workshopOwner, sewing, showroom, customer, supplier, transporter, worker]
     QworxAction:
       type: object
       required: [action, data]

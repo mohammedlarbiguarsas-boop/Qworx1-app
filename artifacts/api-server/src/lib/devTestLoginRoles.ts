@@ -3,19 +3,38 @@ export const devTestRoleDefinitions = {
     email: "qworx-dev-workshop-owner@example.com",
     name: "صاحب ورشة للاختبار",
     specialties: [],
-    profileDetails: {},
+    profileDetails: { onboardingStage: "complete" },
+  },
+  sewing: {
+    email: "qworx-dev-sewing@example.com",
+    name: "صاحب ورشة خياطة للاختبار",
+    specialties: [],
+    profileDetails: { onboardingStage: "complete" },
+  },
+  showroom: {
+    email: "qworx-dev-showroom@example.com",
+    name: "معرض بيع للاختبار",
+    specialties: [],
+    profileDetails: { onboardingStage: "complete" },
+  },
+  customer: {
+    email: "qworx-dev-customer@example.com",
+    name: "زبون للاختبار",
+    specialties: [],
+    profileDetails: { onboardingStage: "complete" },
   },
   supplier: {
     email: "qworx-dev-supplier@example.com",
     name: "مورد للاختبار",
     specialties: [],
-    profileDetails: {},
+    profileDetails: { onboardingStage: "complete" },
   },
   transporter: {
     email: "qworx-dev-transporter@example.com",
     name: "ناقل للاختبار",
     specialties: [],
     profileDetails: {
+      onboardingStage: "complete",
       vehicleType: "شاحنة اختبار",
       availability: "available",
       loadCapacity: "متوسطة",
@@ -25,7 +44,7 @@ export const devTestRoleDefinitions = {
     email: "qworx-dev-worker@example.com",
     name: "حرفي للاختبار",
     specialties: ["نجارة", "تنجيد"],
-    profileDetails: {},
+    profileDetails: { onboardingStage: "complete" },
   },
 } as const;
 

@@ -18,6 +18,9 @@ export type DevTestLoginRequestRole = typeof DevTestLoginRequestRole[keyof typeo
 
 export const DevTestLoginRequestRole = {
   workshopOwner: 'workshopOwner',
+  sewing: 'sewing',
+  showroom: 'showroom',
+  customer: 'customer',
   supplier: 'supplier',
   transporter: 'transporter',
   worker: 'worker',
@@ -32,6 +35,9 @@ export type DevTestLoginTicketRole = typeof DevTestLoginTicketRole[keyof typeof 
 
 export const DevTestLoginTicketRole = {
   workshopOwner: 'workshopOwner',
+  sewing: 'sewing',
+  showroom: 'showroom',
+  customer: 'customer',
   supplier: 'supplier',
   transporter: 'transporter',
   worker: 'worker',
@@ -306,5 +312,10 @@ authorRole?: string;
 postId?: string;
 includeFinance?: boolean;
 includeWorkshopCalculator?: boolean;
+};
+
+export type SeedDevTestData200 = {
+  seeded: boolean;
+  message: string;
 };
 

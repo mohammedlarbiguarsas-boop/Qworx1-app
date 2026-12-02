@@ -37,6 +37,8 @@ function OnboardingScreen() {
   const { state, isLoading, isError: profileLoadError, refetch } = useQworxState();
   const saveProfile = useQworxAction();
   const profile = state?.profile;
+  const devTestRole = user?.publicMetadata["qworxDevTestRole"];
+  const userId = user?.id;
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [selectedProfession, setSelectedProfession] = useState<Profession | null>(null);
@@ -62,6 +64,22 @@ function OnboardingScreen() {
   };
   useEffect(() => {
     if (isLoading || !isSignedIn || !profile?.role) return;
+    if (typeof devTestRole === "string") {
+      if (profile.role === "supplier" && userId) {
+        void navigate({
+          to: "/suppliers/$supplierId",
+          params: { supplierId: userId },
+          replace: true,
+        });
+      } else if (profile.role === "transporter") {
+        void navigate({ to: "/transporter/trips", replace: true });
+      } else if (profile.role === "customer") {
+        void navigate({ to: "/workshop-gallery", replace: true });
+      } else {
+        void navigate({ to: "/", replace: true });
+      }
+      return;
+    }
     const stage = profile.profileDetails?.onboardingStage;
     if (stage === "profile") {
       void navigate({ to: "/setup-profile", replace: true });
@@ -76,7 +94,7 @@ function OnboardingScreen() {
     } else {
       void navigate({ to: "/", replace: true });
     }
-  }, [isLoading, isSignedIn, navigate, profile, user?.id]);
+  }, [devTestRole, isLoading, isSignedIn, navigate, profile, userId]);
 
   const returnToHome = async () => {
     setReturnError("");

@@ -57,12 +57,21 @@ export const GetDevTestLoginStatusResponse = zod.object({
  * @summary Issue a short-lived Clerk ticket for an allowlisted development test role
  */
 export const CreateDevTestLoginBody = zod.object({
-  "role": zod.enum(['workshopOwner', 'supplier', 'transporter', 'worker'])
+  "role": zod.enum(['workshopOwner', 'sewing', 'showroom', 'customer', 'supplier', 'transporter', 'worker'])
 })
 
 export const CreateDevTestLoginResponse = zod.object({
   "ticket": zod.string(),
-  "role": zod.enum(['workshopOwner', 'supplier', 'transporter', 'worker'])
+  "role": zod.enum(['workshopOwner', 'sewing', 'showroom', 'customer', 'supplier', 'transporter', 'worker'])
+})
+
+
+/**
+ * @summary Idempotently seed data owned by development test identities
+ */
+export const SeedDevTestDataResponse = zod.object({
+  "seeded": zod.boolean(),
+  "message": zod.string()
 })
 
 

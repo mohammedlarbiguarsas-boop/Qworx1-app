@@ -1,10 +1,30 @@
 import { clerkClient } from "@clerk/express";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
 
-import { db, qworxProfiles, qworxWorkshops } from "@workspace/db";
-import { isDevTestLoginEnabled } from "../lib/devTestLoginGuard";
+import {
+  db,
+  qworxInventoryItems,
+  qworxInventoryMovements,
+  qworxMemberships,
+  qworxProfiles,
+  qworxSewingModelStagePrices,
+  qworxSewingModels,
+  qworxSewingOrderSteps,
+  qworxSewingOrders,
+  qworxTasks,
+  qworxWorkshopMaterialCosts,
+  qworxWorkshopModelItems,
+  qworxWorkshopModelStagePrices,
+  qworxWorkshopModels,
+  qworxWorkshopOrders,
+  qworxWorkshops,
+} from "@workspace/db";
+import {
+  getDevTestLoginStatus,
+  requireDevTestLoginEnabled,
+} from "../lib/devTestLoginGuard";
 import {
   devTestProfileForRole,
   devTestRoleDefinitions,
@@ -56,10 +76,13 @@ async function getOrCreateTestClerkUser(role: DevTestRole) {
 async function ensureQworxProfile(userId: string, role: DevTestRole) {
   const profileSeed = devTestProfileForRole(role);
 
-  await db.insert(qworxProfiles).values({
-    id: userId,
-    ...profileSeed,
-  }).onConflictDoNothing();
+  await db
+    .insert(qworxProfiles)
+    .values({
+      id: userId,
+      ...profileSeed,
+    })
+    .onConflictDoNothing();
 
   const [storedProfile] = await db
     .select({ role: qworxProfiles.role, name: qworxProfiles.name })
@@ -69,53 +92,452 @@ async function ensureQworxProfile(userId: string, role: DevTestRole) {
     throw new Error("Development test profile does not match its Clerk identity.");
   }
 
-  if (role === "workshopOwner") {
+  return storedProfile;
+}
+
+async function ensureWorkshop(userId: string, role: "workshopOwner" | "sewing") {
+  const profile = await ensureQworxProfile(userId, role);
+  let [workshop] = await db
+    .select()
+    .from(qworxWorkshops)
+    .where(eq(qworxWorkshops.ownerId, userId));
+  if (!workshop) {
     await db
       .insert(qworxWorkshops)
       .values({
         ownerId: userId,
-        name: storedProfile.name,
-        publicCode: `WRK-${randomBytes(5).toString("hex").toUpperCase()}`,
+        name: profile.name,
+        publicCode: `DEV-${role.toUpperCase()}-${randomBytes(4).toString("hex").toUpperCase()}`,
       })
+      .onConflictDoNothing();
+    [workshop] = await db
+      .select()
+      .from(qworxWorkshops)
+      .where(eq(qworxWorkshops.ownerId, userId));
+  }
+  if (!workshop) throw new Error(`Could not prepare the development ${role} workshop.`);
+  return workshop;
+}
+
+async function ensureDevelopmentIdentity(role: DevTestRole) {
+  const user = await getOrCreateTestClerkUser(role);
+  const profile = await ensureQworxProfile(user.id, role);
+  if (role === "workshopOwner" || role === "sewing") {
+    const workshop = await ensureWorkshop(user.id, role);
+    return { user, profile, workshop };
+  }
+  return { user, profile, workshop: null };
+}
+
+async function ensureWorkerMemberships(workerId: string) {
+  const [upholsteryOwner, sewingOwner] = await Promise.all([
+    ensureDevelopmentIdentity("workshopOwner"),
+    ensureDevelopmentIdentity("sewing"),
+  ]);
+  if (!upholsteryOwner.workshop || !sewingOwner.workshop) {
+    throw new Error("Development workshops are not ready for worker membership.");
+  }
+
+  await db
+    .insert(qworxMemberships)
+    .values([
+      { workshopId: upholsteryOwner.workshop.id, workerId },
+      {
+        workshopId: sewingOwner.workshop.id,
+        workerId,
+        sewingRoles: ["cutting", "padding", "sewing"],
+        canConfirmSewingReceipt: true,
+      },
+    ])
+    .onConflictDoNothing();
+}
+
+const seedIds = {
+  wood: "d0000000-0000-4000-8000-000000000001",
+  foam: "d0000000-0000-4000-8000-000000000002",
+  fabric: "d0000000-0000-4000-8000-000000000003",
+  modelClassic: "d0000000-0000-4000-8000-000000000011",
+  modelCorner: "d0000000-0000-4000-8000-000000000012",
+  modelClassicOrder: "d0000000-0000-4000-8000-000000000021",
+  taskCarcass: [
+    "d0000000-0000-4000-8000-000000000031",
+    "d0000000-0000-4000-8000-000000000032",
+    "d0000000-0000-4000-8000-000000000033",
+  ],
+  taskPadding: [
+    "d0000000-0000-4000-8000-000000000034",
+    "d0000000-0000-4000-8000-000000000035",
+    "d0000000-0000-4000-8000-000000000036",
+  ],
+  taskAssembly: [
+    "d0000000-0000-4000-8000-000000000037",
+    "d0000000-0000-4000-8000-000000000038",
+    "d0000000-0000-4000-8000-000000000039",
+  ],
+  batchCarcass: "d0000000-0000-4000-8000-000000000051",
+  batchPadding: "d0000000-0000-4000-8000-000000000052",
+  batchAssembly: "d0000000-0000-4000-8000-000000000053",
+  sewingModel: "d0000000-0000-4000-8000-000000000041",
+  sewingOrder: "d0000000-0000-4000-8000-000000000042",
+} as const;
+
+async function seedWorkshopOwnerData(workshopId: string) {
+  const [existingInventory, existingModels, existingOrders, existingTasks] = await Promise.all([
+    db
+      .select({ id: qworxInventoryItems.id, workshopId: qworxInventoryItems.workshopId })
+      .from(qworxInventoryItems)
+      .where(inArray(qworxInventoryItems.id, [seedIds.wood, seedIds.foam, seedIds.fabric])),
+    db
+      .select({ id: qworxWorkshopModels.id, workshopId: qworxWorkshopModels.workshopId })
+      .from(qworxWorkshopModels)
+      .where(inArray(qworxWorkshopModels.id, [seedIds.modelClassic, seedIds.modelCorner])),
+    db
+      .select({ id: qworxWorkshopOrders.id, workshopId: qworxWorkshopOrders.workshopId })
+      .from(qworxWorkshopOrders)
+      .where(eq(qworxWorkshopOrders.id, seedIds.modelClassicOrder)),
+    db
+      .select({ id: qworxTasks.id, workshopId: qworxTasks.workshopId })
+      .from(qworxTasks)
+      .where(
+        inArray(qworxTasks.id, [
+          ...seedIds.taskCarcass,
+          ...seedIds.taskPadding,
+          ...seedIds.taskAssembly,
+        ]),
+      ),
+  ]);
+  if (
+    [...existingInventory, ...existingModels, ...existingOrders, ...existingTasks].some(
+      (row) => row.workshopId !== workshopId,
+    )
+  ) {
+    throw new Error("A development seed record ID is owned by another workshop.");
+  }
+
+  const inventory = [
+    {
+      id: seedIds.wood,
+      name: "خشب ميتبلاكس للاختبار",
+      category: "wood",
+      quantity: "40",
+      unit: "لوح",
+      unitCost: "2500",
+      materialKey: "wood",
+    },
+    {
+      id: seedIds.foam,
+      name: "إسفنج للاختبار",
+      category: "foam",
+      quantity: "20",
+      unit: "لوح",
+      unitCost: "1500",
+      materialKey: "foam",
+    },
+    {
+      id: seedIds.fabric,
+      name: "قماش للاختبار",
+      category: "fabric",
+      quantity: "100",
+      unit: "متر",
+      unitCost: "900",
+      materialKey: "fabric",
+    },
+  ];
+  for (const item of inventory) {
+    await db
+      .insert(qworxInventoryItems)
+      .values({
+        id: item.id,
+        workshopId,
+        name: item.name,
+        category: item.category,
+        quantity: item.quantity,
+        unit: item.unit,
+        minimumQuantity: "2",
+      })
+      .onConflictDoNothing();
+    await db
+      .insert(qworxWorkshopMaterialCosts)
+      .values({
+        workshopId,
+        materialKey: item.materialKey,
+        label: item.name,
+        unit: item.unit,
+        unitCost: item.unitCost,
+        inventoryItemId: item.id,
+      })
+      .onConflictDoUpdate({
+        target: [qworxWorkshopMaterialCosts.workshopId, qworxWorkshopMaterialCosts.materialKey],
+        set: { unitCost: item.unitCost, inventoryItemId: item.id, label: item.name },
+      });
+    await db
+      .insert(qworxInventoryMovements)
+      .values({
+        workshopId,
+        itemId: item.id,
+        kind: "in",
+        quantity: item.quantity,
+        note: "رصيد بيانات الاختبار",
+        referenceType: "dev-test-seed",
+        referenceId: `qworx-dev-seed:${item.id}`,
+      })
+      .onConflictDoNothing();
+  }
+
+  const models = [
+    {
+      id: seedIds.modelClassic,
+      name: "فيرونا اختبار",
+      type: "seven_seats",
+      typeLabel: "",
+      sofaType: "seven_seats",
+      laborCost: "12000",
+    },
+    {
+      id: seedIds.modelCorner,
+      name: "زاوية لونا اختبار",
+      type: "corner_l",
+      typeLabel: "",
+      sofaType: "corner_l",
+      laborCost: "15000",
+    },
+  ];
+  for (const model of models) {
+    await db
+      .insert(qworxWorkshopModels)
+      .values({
+        ...model,
+        workshopId,
+        category: "صالون",
+      })
+      .onConflictDoNothing();
+    const items = [
+      { materialId: seedIds.wood, quantity: "3" },
+      { materialId: seedIds.foam, quantity: "4" },
+      { materialId: seedIds.fabric, quantity: "18" },
+    ];
+    await db
+      .insert(qworxWorkshopModelItems)
+      .values(items.map((item) => ({ modelId: model.id, ...item })))
+      .onConflictDoNothing();
+
+    for (const [stageKey, priceDzd] of [
+      ["carcass", 8000],
+      ["padding", 5000],
+      ["assembly", 4000],
+    ] as const) {
+      await db
+        .insert(qworxWorkshopModelStagePrices)
+        .values({ modelId: model.id, stageKey, basis: "unit", priceDzd })
+        .onConflictDoUpdate({
+          target: [qworxWorkshopModelStagePrices.modelId, qworxWorkshopModelStagePrices.stageKey],
+          set: { basis: "unit", priceDzd },
+        });
+    }
+  }
+
+  await db
+    .insert(qworxWorkshopOrders)
+    .values({
+      id: seedIds.modelClassicOrder,
+      workshopId,
+      title: "طلبية اختبار · فيرونا 3 وحدات",
+      customerName: "زبون الاختبار",
+      modelName: "فيرونا اختبار",
+      workshopModelId: seedIds.modelClassic,
+      shape: "7 مقاعد",
+      dimensions: "قياس تجريبي",
+      specialty: "تنجيد",
+      quantity: "3",
+      productUnit: "صالون",
+      totalAmount: "210000",
+      depositAmount: "50000",
+      status: "available",
+      assignmentMode: "open",
+    })
+    .onConflictDoNothing();
+
+  for (const { ids, batchId, stage, payDzd } of [
+    {
+      ids: seedIds.taskCarcass,
+      batchId: seedIds.batchCarcass,
+      stage: "carcass",
+      payDzd: 8000,
+    },
+    {
+      ids: seedIds.taskPadding,
+      batchId: seedIds.batchPadding,
+      stage: "padding",
+      payDzd: 5000,
+    },
+    {
+      ids: seedIds.taskAssembly,
+      batchId: seedIds.batchAssembly,
+      stage: "assembly",
+      payDzd: 4000,
+    },
+  ]) {
+    await db
+      .insert(qworxTasks)
+      .values(
+        ids.map((id, index) => ({
+          id,
+          batchId,
+          workshopId,
+          title: `طلبية الاختبار · ${stage}`,
+          stage,
+          status: "available",
+          payDzd,
+          workMode: "market",
+          pricingBasis: "unit",
+          unitNumber: index + 1,
+          unitCount: ids.length,
+          workshopOrderId: seedIds.modelClassicOrder,
+          workshopModelId: seedIds.modelClassic,
+        })),
+      )
       .onConflictDoNothing();
   }
 }
 
-router.get("/qworx/dev-test-login/status", (_req, res): void => {
-  res.set("Cache-Control", "no-store");
-  res.json({ enabled: isDevTestLoginEnabled() });
-});
-
-router.post("/qworx/dev-test-login", async (req: Request, res: Response): Promise<void> => {
-  if (!isDevTestLoginEnabled()) {
-    res.status(404).json({ error: "Not found" });
-    return;
-  }
-  if (!isSameOriginRequest(req)) {
-    res.status(403).json({ error: "Same-origin request required" });
-    return;
-  }
-
-  const role = parseDevTestRole(req.body);
-  if (!role) {
-    res.status(400).json({ error: "Choose a supported development test role." });
-    return;
+async function seedSewingOwnerData(workshopId: string) {
+  const [existingModels, existingOrders] = await Promise.all([
+    db
+      .select({ id: qworxSewingModels.id, workshopId: qworxSewingModels.workshopId })
+      .from(qworxSewingModels)
+      .where(eq(qworxSewingModels.id, seedIds.sewingModel)),
+    db
+      .select({ id: qworxSewingOrders.id, workshopId: qworxSewingOrders.workshopId })
+      .from(qworxSewingOrders)
+      .where(eq(qworxSewingOrders.id, seedIds.sewingOrder)),
+  ]);
+  if ([...existingModels, ...existingOrders].some((row) => row.workshopId !== workshopId)) {
+    throw new Error("A development sewing seed record ID is owned by another workshop.");
   }
 
-  try {
-    const user = await getOrCreateTestClerkUser(role);
-    await ensureQworxProfile(user.id, role);
-    const signInToken = await clerkClient.signInTokens.createSignInToken({
-      userId: user.id,
-      expiresInSeconds: 300,
-    });
+  await db
+    .insert(qworxSewingModels)
+    .values({
+      id: seedIds.sewingModel,
+      workshopId,
+      name: "موديل خياطة اختبار",
+      shape: "7 مقاعد",
+      dimensions: "3 قطع",
+      fabricLengthMeters: "18",
+      requiresPadding: true,
+    })
+    .onConflictDoNothing();
 
-    res.set("Cache-Control", "no-store");
-    res.json({ ticket: signInToken.token, role });
-  } catch (error) {
-    req.log.error({ err: error, role }, "Could not issue a Qworx development test login.");
-    res.status(503).json({ error: "Could not prepare this development test account." });
+  for (const [stageKey, priceDzd] of [
+    ["cutting", 5000],
+    ["padding", 3500],
+    ["sewing", 7000],
+  ] as const) {
+    await db
+      .insert(qworxSewingModelStagePrices)
+      .values({ modelId: seedIds.sewingModel, stageKey, basis: "unit", priceDzd })
+      .onConflictDoUpdate({
+        target: [qworxSewingModelStagePrices.modelId, qworxSewingModelStagePrices.stageKey],
+        set: { basis: "unit", priceDzd },
+      });
   }
-});
+
+  await db
+    .insert(qworxSewingOrders)
+    .values({
+      id: seedIds.sewingOrder,
+      workshopId,
+      modelId: seedIds.sewingModel,
+      title: "طلبية خياطة اختبار",
+      modelName: "موديل خياطة اختبار",
+      shape: "7 مقاعد",
+      dimensions: "3 قطع",
+      quantity: "1",
+      fabricLengthMeters: "18",
+      requiresPadding: true,
+      currentStage: "cutting",
+      status: "available",
+    })
+    .onConflictDoNothing();
+  await db
+    .insert(qworxSewingOrderSteps)
+    .values(
+      ["cutting", "padding", "sewing"].map((stage) => ({
+        orderId: seedIds.sewingOrder,
+        workshopId,
+        stage,
+        status: "available",
+      })),
+    )
+    .onConflictDoNothing();
+}
+
+async function seedDevelopmentTestData() {
+  const [upholsteryOwner, sewingOwner, worker] = await Promise.all([
+    ensureDevelopmentIdentity("workshopOwner"),
+    ensureDevelopmentIdentity("sewing"),
+    ensureDevelopmentIdentity("worker"),
+  ]);
+  if (!upholsteryOwner.workshop || !sewingOwner.workshop) {
+    throw new Error("Development test workshops are not ready.");
+  }
+  await ensureWorkerMemberships(worker.user.id);
+  await seedWorkshopOwnerData(upholsteryOwner.workshop.id);
+  await seedSewingOwnerData(sewingOwner.workshop.id);
+}
+
+router.get("/qworx/dev-test-login/status", getDevTestLoginStatus);
+
+router.post(
+  "/qworx/dev-test-login",
+  requireDevTestLoginEnabled,
+  async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ error: "Same-origin request required" });
+      return;
+    }
+
+    const role = parseDevTestRole(req.body);
+    if (!role) {
+      res.status(400).json({ error: "Choose a supported development test role." });
+      return;
+    }
+
+    try {
+      const { user } = await ensureDevelopmentIdentity(role);
+      if (role === "worker") await ensureWorkerMemberships(user.id);
+      const signInToken = await clerkClient.signInTokens.createSignInToken({
+        userId: user.id,
+        expiresInSeconds: 300,
+      });
+
+      res.set("Cache-Control", "no-store");
+      res.json({ ticket: signInToken.token, role });
+    } catch (error) {
+      req.log.error({ err: error, role }, "Could not issue a Qworx development test login.");
+      res.status(503).json({ error: "Could not prepare this development test account." });
+    }
+  },
+);
+
+router.post(
+  "/qworx/dev-test-login/seed",
+  requireDevTestLoginEnabled,
+  async (req: Request, res: Response): Promise<void> => {
+    if (!isSameOriginRequest(req)) {
+      res.status(403).json({ error: "Same-origin request required" });
+      return;
+    }
+
+    try {
+      await seedDevelopmentTestData();
+      res.set("Cache-Control", "no-store");
+      res.json({ seeded: true, message: "بيانات الاختبار جاهزة ويمكن إعادة إنشاءها بأمان." });
+    } catch (error) {
+      req.log.error({ err: error }, "Could not seed Qworx development test data.");
+      res.status(503).json({ error: "Could not prepare the development test data." });
+    }
+  },
+);
 
 export default router;

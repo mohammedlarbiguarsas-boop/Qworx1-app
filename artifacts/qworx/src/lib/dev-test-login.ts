@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 
 export const devTestRoles = [
   { id: "workshopOwner", label: "صاحب ورشة", icon: "🛋" },
+  { id: "sewing", label: "صاحب ورشة خياطة", icon: "🧵" },
+  { id: "showroom", label: "معرض بيع", icon: "🪑" },
+  { id: "customer", label: "زبون", icon: "👤" },
   { id: "supplier", label: "المورّد", icon: "🏪" },
   { id: "transporter", label: "الناقل", icon: "🚚" },
   { id: "worker", label: "الحرفي", icon: "🧵" },

@@ -8,7 +8,7 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:dev-test-login": "node --experimental-strip-types --test ./test/dev-test-login-guard.test.mjs",
+    "test:dev-test-login": "node --experimental-strip-types --test ./test/dev-test-login-*.test.mjs",
     "test:security": "node --experimental-transform-types --test ./test/*.test.mjs",
     "backfill:storage-acls": "tsx ./src/scripts/backfill-storage-acls.ts"
   },

@@ -37,6 +37,7 @@ import type {
   QworxMessageResponse,
   QworxNotificationList,
   QworxState,
+  SeedDevTestData200,
   UploadFinalizationInput,
   UploadFinalizationResponse,
   UploadUrlRequest,
@@ -450,6 +451,77 @@ export const useCreateDevTestLogin = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateDevTestLoginMutationOptions(options));
+    }
+
+export const getSeedDevTestDataUrl = () => {
+
+
+
+
+  return `/api/qworx/dev-test-login/seed`
+}
+
+/**
+ * @summary Idempotently seed data owned by development test identities
+ */
+export const seedDevTestData = async ( options?: Parameters<typeof customFetch>[1]): Promise<SeedDevTestData200> => {
+
+  return customFetch<SeedDevTestData200>(getSeedDevTestDataUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSeedDevTestDataMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof seedDevTestData>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof seedDevTestData>>, TError,void, TContext> => {
+
+const mutationKey = ['seedDevTestData'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof seedDevTestData>>, void> = () => {
+
+
+          return  seedDevTestData(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SeedDevTestDataMutationResult = NonNullable<Awaited<ReturnType<typeof seedDevTestData>>>
+
+    export type SeedDevTestDataMutationError = ErrorType<void>
+
+    /**
+ * @summary Idempotently seed data owned by development test identities
+ */
+export const useSeedDevTestData = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof seedDevTestData>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof seedDevTestData>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getSeedDevTestDataMutationOptions(options));
     }
 
 export const getGetWorkshopOrderTrackingUrl = (token: string,) => {

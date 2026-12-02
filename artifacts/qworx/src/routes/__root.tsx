@@ -27,6 +27,7 @@ import {
 import { useQworxState } from "../lib/qworx";
 import { saveSpecialties } from "../lib/artisan";
 import { QworxHeader, QworxHeaderProvider } from "../components/QworxHeader";
+import { DevTestRoleSwitcher } from "../components/DevTestRoleSwitcher";
 
 const nativeApiUrl = (
   import.meta.env["VITE_NATIVE_API_URL"] || "https://qworx-restore.replit.app"
@@ -230,6 +231,7 @@ function RootComponent() {
               <RouteAwareQworxHeader pathname={pathname} />
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
               <Outlet />
+              <DevTestRoleSwitcher />
             </QworxHeaderProvider>
           </ProfessionProvider>
         </I18nProvider>

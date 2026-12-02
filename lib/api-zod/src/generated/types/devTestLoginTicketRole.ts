@@ -11,6 +11,9 @@ export type DevTestLoginTicketRole = typeof DevTestLoginTicketRole[keyof typeof 
 
 export const DevTestLoginTicketRole = {
   workshopOwner: 'workshopOwner',
+  sewing: 'sewing',
+  showroom: 'showroom',
+  customer: 'customer',
   supplier: 'supplier',
   transporter: 'transporter',
   worker: 'worker',
