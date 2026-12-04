@@ -20,18 +20,11 @@ import {
 } from "lucide-react";
 
 import { ProfileEditor, ProfileImageQuickEdit, profileImageUrl } from "@/components/ProfileEditor";
+import { useI18n } from "@/lib/i18n";
+import { professionTitleKey } from "@/lib/profession";
 import type { QworxProfile, QworxState } from "@/lib/qworx";
 
 export type ProfileTabKey = "posts" | "works" | "tools" | "relationships";
-
-export const roleLabels: Record<string, string> = {
-  workshopOwner: "صاحب ورشة",
-  supplier: "مورد",
-  worker: "حرفي",
-  sewing: "ورشة خياطة",
-  transporter: "ناقل",
-  showroom: "معرض أثاث",
-};
 
 export function ProfileTabs({
   active,
@@ -44,23 +37,29 @@ export function ProfileTabs({
   role: string;
   publicView?: boolean;
 }) {
+  const { t } = useI18n();
   const roleTabs: Array<{ key: ProfileTabKey; label: string; icon: typeof ImageIcon }> =
     role === "worker"
       ? [
-          { key: "works", label: "أعمالي", icon: ImageIcon },
-          { key: "posts", label: "منشوراتي", icon: MessageCircle },
-          { key: "relationships", label: "الورش المرتبطة", icon: UsersRound },
-          { key: "tools", label: "المهارات والتخصص", icon: Wrench },
+          { key: "works", label: t("profile.tabs.myWorks"), icon: ImageIcon },
+          { key: "posts", label: t("profile.tabs.myPosts"), icon: MessageCircle },
+          { key: "relationships", label: t("profile.tabs.linkedWorkshops"), icon: UsersRound },
+          { key: "tools", label: t("profile.tabs.skills"), icon: Wrench },
         ]
       : [
-          { key: "posts", label: "المنشورات", icon: MessageCircle },
+          { key: "posts", label: t("profile.tabs.posts"), icon: MessageCircle },
           {
             key: "works",
-            label: role === "supplier" ? "الكتالوج" : role === "showroom" ? "المجموعة" : "الأعمال",
+            label:
+              role === "supplier"
+                ? t("profile.tabs.catalog")
+                : role === "showroom"
+                  ? t("profile.tabs.collection")
+                  : t("profile.tabs.works"),
             icon: ImageIcon,
           },
-          { key: "tools", label: "الأدوات", icon: Wrench },
-          { key: "relationships", label: "العلاقات", icon: UsersRound },
+          { key: "tools", label: t("profile.tabs.tools"), icon: Wrench },
+          { key: "relationships", label: t("profile.tabs.relationships"), icon: UsersRound },
         ];
   const tabs =
     publicView && role !== "worker" ? roleTabs.filter((item) => item.key !== "tools") : roleTabs;
@@ -97,7 +96,8 @@ export function ProfileHero({
   editable: boolean;
   backTo?: "/";
 }) {
-  const role = roleLabels[profile.role] ?? "محترف";
+  const { t } = useI18n();
+  const role = t(professionTitleKey(profile.role));
   const avatar = profileImageUrl(profile.avatarUrl);
   const cover = profileImageUrl(profile.coverUrl);
   return (

@@ -86,7 +86,7 @@ function JoinWorkshop() {
       const response = await action.mutateAsync({
         data: {
           action: "joinWorkshop",
-          data: { token: token.trim(), name: user?.fullName || user?.username || "Worker" },
+          data: { token: token.trim(), name: user?.fullName || user?.username || "حرفي" },
         },
       });
       const workshopName = response.result?.["workshop"] as { name?: string } | undefined;

@@ -182,7 +182,7 @@ function PostDetails() {
             <Link
               to="/reels"
               search={{ postId: post.id }}
-              aria-label={`مشاهدة فيديو ${post.author} في Reels`}
+              aria-label={`مشاهدة فيديو ${post.author} في ${t("nav.reels")}`}
               data-testid={`link-post-details-reel-${post.id}`}
               className="relative block overflow-hidden rounded-3xl bg-black"
             >

@@ -28,6 +28,22 @@ export type ProfessionInfo = {
   descKey: TranslationKey;
 };
 
+export function professionTitleKey(role: string): TranslationKey {
+  const roleKeys: Record<string, TranslationKey> = {
+    workshopOwner: "profession.workshopOwner.title",
+    sewing: "profession.sewing.title",
+    supplier: "profession.supplier.title",
+    worker: "profession.worker.title",
+    transporter: "profession.transporter.title",
+    showroom: "profession.showroom.title",
+    customer: "profession.customer.title",
+    workshop: "feed.role.workshop",
+    wood: "profession.worker.title",
+    metal: "profession.worker.title",
+  };
+  return roleKeys[role] ?? "search.role.unknown";
+}
+
 export const professions: ProfessionInfo[] = [
   {
     id: "workshopOwner",

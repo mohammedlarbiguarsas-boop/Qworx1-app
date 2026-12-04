@@ -7,7 +7,7 @@ import { useProfession } from "@/lib/profession";
 export const Route = createFileRoute("/artisan/opportunities/")({
   head: () => ({
     meta: [
-      { title: "My Opportunities — Qworx Artisan" },
+      { title: "فرص العمل — Qworx" },
       { name: "description", content: "Find furniture workshops looking for skilled artisans." },
     ],
   }),

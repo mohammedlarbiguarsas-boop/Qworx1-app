@@ -7,6 +7,8 @@ import {
 import { Image as ImageIcon, RefreshCw, Video } from "lucide-react";
 
 import { profileImageUrl } from "@/components/ProfileEditor";
+import { useI18n } from "@/lib/i18n";
+import { professionTitleKey } from "@/lib/profession";
 
 export const Route = createFileRoute("/workshop-gallery")({
   head: () => ({
@@ -17,13 +19,6 @@ export const Route = createFileRoute("/workshop-gallery")({
   }),
   component: PublicWorkshopGalleryPage,
 });
-
-const roleLabels: Record<string, string> = {
-  workshopOwner: "صاحب ورشة",
-  worker: "حرفي",
-  sewing: "ورشة خياطة",
-  showroom: "معرض أثاث",
-};
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -36,9 +31,10 @@ function formatDate(value: string) {
 }
 
 function GalleryCard({ item }: { item: PublicWorkshopGalleryItem }) {
+  const { t } = useI18n();
   const authorAvatar = profileImageUrl(item.authorAvatarUrl);
   const mediaUrl = profileImageUrl(item.mediaUrl);
-  const roleLabel = roleLabels[item.authorRole] ?? "محترف";
+  const roleLabel = t(professionTitleKey(item.authorRole));
   return (
     <article
       data-testid={`card-public-gallery-item-${item.id}`}

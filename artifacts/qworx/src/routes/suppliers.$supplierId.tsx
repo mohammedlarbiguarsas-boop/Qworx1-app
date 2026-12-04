@@ -25,12 +25,12 @@ import { type Availability, type Material } from "@/lib/suppliers";
 export const Route = createFileRoute("/suppliers/$supplierId")({
   head: () => ({
     meta: [
-      { title: "Supplier Profile — Qworx Business Page" },
+      { title: "ملف المورد — Qworx" },
       {
         name: "description",
         content: "Store information, materials, offers and shared updates from a Qworx supplier.",
       },
-      { property: "og:title", content: "Supplier Profile — Qworx Business Page" },
+      { property: "og:title", content: "ملف المورد — Qworx" },
       { property: "og:type", content: "profile" },
     ],
   }),

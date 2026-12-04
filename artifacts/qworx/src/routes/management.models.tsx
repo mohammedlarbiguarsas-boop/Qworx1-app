@@ -18,6 +18,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { QuantityCounter } from "@/components/QuantityCounter";
 import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
+import { formatNumber } from "@/lib/number-format";
 import {
   useQworxState,
   type QworxWorkshopModel,
@@ -75,9 +76,9 @@ const n = (value: string | number | null | undefined) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 const money = (value: number) =>
-  new Intl.NumberFormat("fr-DZ", { maximumFractionDigits: 2 }).format(value);
+  formatNumber(value, { maximumFractionDigits: 2 });
 const niceNumber = (value: number) =>
-  new Intl.NumberFormat("fr-DZ", { maximumFractionDigits: 2 }).format(value);
+  formatNumber(value, { maximumFractionDigits: 2 });
 const labelUnit = (unit: string) =>
   unitOptions.find(([value]) => value === unit)?.[1] ?? unit;
 

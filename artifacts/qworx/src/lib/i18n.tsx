@@ -40,16 +40,6 @@ function isLocale(value: string | null | undefined): value is Locale {
   return value === "en" || value === "fr" || value === "ar";
 }
 
-function detectLocale(fallback: Locale): Locale {
-  if (typeof navigator === "undefined") return fallback;
-  const candidates = navigator.languages?.length ? navigator.languages : [navigator.language];
-  for (const tag of candidates) {
-    const base = tag?.split("-")[0]?.toLowerCase();
-    if (isLocale(base)) return base;
-  }
-  return fallback;
-}
-
 type I18nValue = {
   locale: Locale;
   setLocale: (l: Locale) => void;
@@ -62,17 +52,17 @@ const I18nContext = createContext<I18nValue | null>(null);
 
 export function I18nProvider({
   children,
-  defaultLocale = "fr",
+  defaultLocale = "ar",
 }: {
   children: ReactNode;
   defaultLocale?: Locale;
 }) {
   const [locale, setLocaleState] = useState<Locale>(defaultLocale);
 
-  // Resolve stored preference, then device language, after hydration.
+  // Arabic is the product default; only an explicit saved choice overrides it.
   useEffect(() => {
     const stored = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-    setLocaleState(isLocale(stored) ? stored : detectLocale(defaultLocale));
+    setLocaleState(isLocale(stored) ? stored : defaultLocale);
   }, [defaultLocale]);
 
   const dir = locale === "ar" ? "rtl" : "ltr";

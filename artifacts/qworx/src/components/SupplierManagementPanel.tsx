@@ -21,6 +21,7 @@ import {
   type SupplierPost,
 } from "@/lib/supplier-local";
 import { useI18n } from "@/lib/i18n";
+import { formatNumber } from "@/lib/number-format";
 import { useQworxState, type QworxState } from "@/lib/qworx";
 import { useRequestUploadUrl } from "@workspace/api-client-react";
 import { profileImageUrl } from "@/components/ProfileEditor";
@@ -1210,7 +1211,7 @@ export function SupplierManagementPanel({
                         <div className="min-w-0">
                           <p className="truncate text-[12px] font-bold">{offer.materialName}</p>
                           <p className="text-[10px] text-muted-foreground">
-                            {new Intl.NumberFormat("fr-DZ").format(Number(offer.unitPrice))} دج /{" "}
+                            {formatNumber(Number(offer.unitPrice))} دج /{" "}
                             {offer.unit}
                           </p>
                         </div>
@@ -1728,7 +1729,7 @@ export function SupplierManagementPanel({
                   </div>
                   <p className="mt-1 text-[10px] text-muted-foreground">
                     {order.workshopName} ·{" "}
-                    {new Intl.NumberFormat("fr-DZ").format(Number(order.totalPrice))} دج
+                    {formatNumber(Number(order.totalPrice))} دج
                   </p>
                   {(order.status === "preparing" || order.status === "pending" || order.status === "confirmed") && (
                     <div className="mt-3 space-y-2 rounded-xl bg-surface p-3">
@@ -1867,12 +1868,12 @@ export function SupplierManagementPanel({
                     <div className="flex items-start justify-between gap-2">
                       <strong className="text-[12px]">{debt.workshopName}</strong>
                       <span className="text-[10px] font-bold text-destructive">
-                        {new Intl.NumberFormat("fr-DZ").format(remaining)} دج مستحق
+                        {formatNumber(remaining)} دج مستحق
                       </span>
                     </div>
                     <p className="mt-1 text-[10px] text-muted-foreground">
-                      الأصل {new Intl.NumberFormat("fr-DZ").format(Number(debt.amount))} دج · مسدد{" "}
-                      {new Intl.NumberFormat("fr-DZ").format(Number(debt.paidAmount))} دج
+                      الأصل {formatNumber(Number(debt.amount))} دج · مسدد{" "}
+                      {formatNumber(Number(debt.paidAmount))} دج
                       {debt.dueDate ? ` · الاستحقاق ${debt.dueDate}` : ""}
                     </p>
                     {debt.note ? (

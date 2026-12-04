@@ -19,7 +19,7 @@ export const Route = createFileRoute("/post-comments/$postId")({
 
 function PostCommentsPage() {
   const { postId } = Route.useParams();
-  const { dir, formatDate } = useI18n();
+  const { dir, formatDate, t } = useI18n();
   const { state, isLoading, isError, action } = useQworxState(undefined, { postId });
   const post = state?.feedPosts?.find((item) => item.id === postId);
   const currentUserId = state?.profile?.id;
@@ -135,7 +135,7 @@ function PostCommentsPage() {
             search={{ postId: post.id }}
             data-testid={`link-comment-post-reel-${post.id}`}
             className="relative block bg-black"
-            aria-label={`مشاهدة فيديو ${post.authorName} في Reels`}
+            aria-label={`مشاهدة فيديو ${post.authorName} في ${t("nav.reels")}`}
           >
             <video
               src={profileImageUrl(post.mediaUrl)}

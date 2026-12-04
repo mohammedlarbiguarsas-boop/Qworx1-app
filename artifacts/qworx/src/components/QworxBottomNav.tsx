@@ -53,23 +53,23 @@ export function QworxBottomNav({
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
   const items: NavItem[] = isTransporter
     ? [
-        { id: "marketplace", to: "/transporter/trips", icon: Truck, label: "سوق الرحلات" },
-        { id: "ledger", to: "/transporter/trips", icon: Boxes, label: "دفتر الرحلات" },
-        { id: "notifications", to: "/notifications", icon: Bell, label: "الإشعارات" },
-        { id: "profile", to: "/profile", icon: UserRound, label: "الملف الشخصي" },
+        { id: "marketplace", to: "/transporter/trips", icon: Truck, label: t("nav.trips") },
+        { id: "ledger", to: "/transporter/trips", icon: Boxes, label: t("nav.tripLedger") },
+        { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
+        { id: "profile", to: "/profile", icon: UserRound, label: t("nav.profile") },
       ]
     : isShowroom
       ? [
           { id: "home", to: "/", icon: House, label: "الرئيسية" },
           { id: "reels", to: "/reels", icon: Clapperboard, label: "الريلز" },
-          { id: "orders", to: "/showroom/orders", icon: ShoppingBag, label: "طلباتي" },
+          { id: "orders", to: "/showroom/orders", icon: ShoppingBag, label: t("nav.showroomOrders") },
           { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
           { id: "profile", to: "/profile", icon: UserRound, label: t("nav.profile") },
         ]
       : [
           { id: "home", to: homeTo, icon: House, label: t("nav.home") },
           isOwner
-            ? { id: "reels", to: "/reels", icon: Clapperboard, label: "Reels" }
+            ? { id: "reels", to: "/reels", icon: Clapperboard, label: t("nav.reels") }
             : { id: "marketplace", to: marketplaceTo, icon: Boxes, label: t("nav.marketplace") },
           { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
           { id: "profile", to: profileTo, icon: UserRound, label: t("nav.profile") },

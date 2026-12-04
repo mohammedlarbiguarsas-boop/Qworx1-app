@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { profileImageUrl } from "@/components/ProfileEditor";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useProfession, searchSuggestions } from "@/lib/profession";
 import { useQworxState, type QworxDirectoryProfile, type QworxState } from "@/lib/qworx";
 
@@ -95,64 +95,7 @@ function SearchPage() {
   const [followError, setFollowError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const isRtl = dir === "rtl";
-  const isFrench = !isRtl;
-  const copy = isFrench
-    ? {
-        title: "Recherche",
-        placeholder: "Personnes, métiers, lieux…",
-        recent: "Recherches récentes",
-        suggested: "À découvrir",
-        viewAll: "Voir tout",
-        viewLess: "Voir moins",
-        accounts: "Comptes",
-        posts: "Publications",
-        noHistory: "Vos recherches récentes apparaîtront ici.",
-        noSuggestions: "Aucun compte à suggérer pour le moment.",
-        noAccounts: "Aucun compte correspondant.",
-        noPosts: "Aucune publication correspondante.",
-        loading: "Chargement des comptes et publications…",
-        error: "Impossible de charger les résultats.",
-        retry: "Réessayer",
-        deleteHistory: "Supprimer cette recherche",
-        openOptions: "Options de recherche",
-        delete: "Supprimer",
-        follow: "Suivre",
-        following: "Suivi",
-        unfollow: "Ne plus suivre",
-        followFailed: "Impossible de modifier l’abonnement. Réessayez.",
-        results: "résultats",
-        searchAccounts: "Rechercher des comptes",
-        searchPosts: "Rechercher des publications",
-        back: "Retour",
-      }
-    : {
-        title: "البحث",
-        placeholder: "أشخاص، حرف، أماكن…",
-        recent: "عمليات البحث الأخيرة",
-        suggested: "حسابات مقترحة",
-        viewAll: "عرض الكل",
-        viewLess: "عرض أقل",
-        accounts: "الحسابات",
-        posts: "المنشورات",
-        noHistory: "ستظهر عمليات البحث الأخيرة هنا.",
-        noSuggestions: "لا توجد حسابات مقترحة حالياً.",
-        noAccounts: "لا توجد حسابات مطابقة.",
-        noPosts: "لا توجد منشورات مطابقة.",
-        loading: "جارٍ تحميل الحسابات والمنشورات…",
-        error: "تعذر تحميل نتائج البحث.",
-        retry: "حاول مجدداً",
-        deleteHistory: "حذف عملية البحث",
-        openOptions: "خيارات البحث",
-        delete: "حذف",
-        follow: "متابعة",
-        following: "متابَع",
-        unfollow: "إلغاء المتابعة",
-        followFailed: "تعذر تغيير حالة المتابعة. حاول مجدداً.",
-        results: "نتيجة",
-        searchAccounts: "ابحث عن الحسابات",
-        searchPosts: "ابحث عن المنشورات",
-        back: "العودة",
-      };
+  const copy = searchCopy(t);
 
   const profiles = state?.profileDirectory ?? EMPTY_PROFILES;
   const feedPosts = state?.feedPosts ?? EMPTY_FEED_POSTS;
@@ -187,7 +130,7 @@ function SearchPage() {
         const searchable = [
           profile.name,
           profile.role,
-          roleLabel(profile.role, isFrench),
+          roleLabel(profile.role, t),
           profile.bio,
           profile.city,
         ]
@@ -195,7 +138,7 @@ function SearchPage() {
           .toLocaleLowerCase();
         return !normalizedQuery || searchable.includes(normalizedQuery);
       }),
-    [isFrench, normalizedQuery, profiles],
+    [normalizedQuery, profiles, t],
   );
   const matchingPosts = useMemo(
     () =>
@@ -293,9 +236,7 @@ function SearchPage() {
                 }}
                 placeholder={copy.placeholder}
                 aria-label={
-                  isFrench
-                    ? "Rechercher des personnes et des publications"
-                    : "ابحث عن أشخاص أو منشورات"
+                  t("search.searchAccounts")
                 }
                 data-testid="input-search"
                 className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/75"
@@ -307,7 +248,7 @@ function SearchPage() {
                     setQuery("");
                     inputRef.current?.focus();
                   }}
-                  aria-label={isFrench ? "Effacer la recherche" : "مسح البحث"}
+                  aria-label={copy.clear}
                   data-testid="button-clear-search"
                   className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface"
                 >
@@ -374,7 +315,7 @@ function SearchPage() {
                     <AccountRow
                       key={profile.id}
                       profile={profile}
-                      isFrench={isFrench}
+                      t={t}
                       onVisit={() => {
                         saveCurrentQuery();
                         recordProfile(profile);
@@ -513,7 +454,7 @@ function SearchPage() {
                             <span className="min-w-0 flex-1">
                               <strong className="block truncate text-sm">{entry.name}</strong>
                               <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
-                                {roleLabel(entry.role, isFrench)}
+                                {roleLabel(entry.role, t)}
                                 {entry.city ? ` · ${entry.city}` : ""}
                               </span>
                             </span>
@@ -599,7 +540,7 @@ function SearchPage() {
                     <SuggestedAccountCard
                       key={profile.id}
                       profile={profile}
-                      isFrench={isFrench}
+                      t={t}
                       isFollowing={followOverrides[profile.id] ?? followingIds.has(profile.id)}
                       isPending={followingId === profile.id}
                       onToggle={() => void toggleFollow(profile)}
@@ -645,17 +586,52 @@ function SearchPage() {
   );
 }
 
-function roleLabel(role: string, isFrench: boolean) {
-  const labels: Record<string, { ar: string; fr: string }> = {
-    supplier: { ar: "مورد", fr: "Fournisseur" },
-    worker: { ar: "حرفي", fr: "Artisan" },
-    customer: { ar: "زبون", fr: "Client" },
-    showroom: { ar: "معرض", fr: "Showroom" },
-    workshop: { ar: "ورشة", fr: "Atelier" },
-    workshopOwner: { ar: "صاحب ورشة", fr: "Atelier" },
-    transporter: { ar: "ناقل", fr: "Transporteur" },
+type Translator = (key: TranslationKey, vars?: Record<string, string | number>) => string;
+
+function searchCopy(t: Translator) {
+  return {
+    title: t("search.title"),
+    placeholder: t("search.placeholder"),
+    recent: t("search.recent"),
+    suggested: t("search.suggested"),
+    viewAll: t("search.viewAll"),
+    viewLess: t("search.viewLess"),
+    accounts: t("search.accounts"),
+    posts: t("search.posts"),
+    noHistory: t("search.noHistory"),
+    noSuggestions: t("search.noSuggestions"),
+    noAccounts: t("search.noAccounts"),
+    noPosts: t("search.noPosts"),
+    loading: t("search.loading"),
+    error: t("search.error"),
+    retry: t("search.retry"),
+    deleteHistory: t("search.deleteHistory"),
+    openOptions: t("search.openOptions"),
+    delete: t("search.delete"),
+    follow: t("search.follow"),
+    following: t("search.following"),
+    unfollow: t("search.unfollow"),
+    followFailed: t("search.followFailed"),
+    results: t("search.results"),
+    searchAccounts: t("search.searchAccounts"),
+    searchPosts: t("search.searchPosts"),
+    back: t("search.back"),
+    clear: t("search.clear"),
   };
-  return labels[role]?.[isFrench ? "fr" : "ar"] ?? role;
+}
+
+function roleLabel(role: string, t: Translator) {
+  const labels: Record<string, TranslationKey> = {
+    supplier: "search.role.supplier",
+    worker: "search.role.worker",
+    customer: "search.role.customer",
+    showroom: "search.role.showroom",
+    workshop: "search.role.workshop",
+    workshopOwner: "search.role.workshopOwner",
+    sewing: "search.role.sewing",
+    transporter: "search.role.transporter",
+  };
+  return t(labels[role] ?? "search.role.unknown");
 }
 
 function ProfileAvatar({ image, name }: { image?: string | null; name: string }) {
@@ -681,11 +657,11 @@ function ProfileAvatar({ image, name }: { image?: string | null; name: string })
 
 function AccountRow({
   profile,
-  isFrench,
+  t,
   onVisit,
 }: {
   profile: QworxDirectoryProfile;
-  isFrench: boolean;
+  t: Translator;
   onVisit: () => void;
 }) {
   return (
@@ -694,7 +670,7 @@ function AccountRow({
       params={{ profileId: profile.id }}
       search={{ role: profile.role }}
       onClick={onVisit}
-      aria-label={`${profile.name}, ${roleLabel(profile.role, isFrench)}`}
+      aria-label={`${profile.name}, ${roleLabel(profile.role, t)}`}
       data-testid={`link-search-profile-${profile.id}`}
       className="flex items-center gap-3 rounded-2xl border border-border/80 bg-card p-3 shadow-[0_2px_10px_rgba(65,48,29,0.035)] transition-transform active:scale-[0.99]"
     >
@@ -702,7 +678,7 @@ function AccountRow({
       <span className="min-w-0 flex-1">
         <strong className="block truncate text-sm font-extrabold">{profile.name}</strong>
         <span className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
-          <span className="truncate">{roleLabel(profile.role, isFrench)}</span>
+          <span className="truncate">{roleLabel(profile.role, t)}</span>
           {profile.city ? (
             <>
               <span aria-hidden="true">·</span>
@@ -725,7 +701,7 @@ function AccountRow({
 
 function SuggestedAccountCard({
   profile,
-  isFrench,
+  t,
   isFollowing,
   isPending,
   onToggle,
@@ -733,7 +709,7 @@ function SuggestedAccountCard({
   copy,
 }: {
   profile: QworxDirectoryProfile;
-  isFrench: boolean;
+  t: Translator;
   isFollowing: boolean;
   isPending: boolean;
   onToggle: () => void;
@@ -772,7 +748,7 @@ function SuggestedAccountCard({
             {profile.name}
           </strong>
           <span className="mt-1 block w-full truncate text-[10px] font-semibold text-secondary-foreground">
-            {roleLabel(profile.role, isFrench)}
+            {roleLabel(profile.role, t)}
           </span>
           {profile.city ? (
             <span className="mt-1 inline-flex max-w-full items-center gap-1 text-[10px] text-muted-foreground">
@@ -821,7 +797,7 @@ function SectionTitle({ id, label, count }: { id: string; label: string; count?:
 
 function LoadingRows() {
   return (
-    <div aria-label="Loading search results" className="mt-3 space-y-2">
+    <div aria-label="جارٍ تحميل نتائج البحث" className="mt-3 space-y-2">
       {[0, 1, 2].map((item) => (
         <div
           key={item}

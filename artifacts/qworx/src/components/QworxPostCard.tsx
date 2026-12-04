@@ -17,6 +17,8 @@ import { useRequestUploadUrl } from "@workspace/api-client-react";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { QworxCommentsSheet } from "@/components/QworxCommentsSheet";
 import { PostMediaLightbox } from "@/components/PostMediaLightbox";
+import { useI18n } from "@/lib/i18n";
+import { professionTitleKey } from "@/lib/profession";
 import { useQworxState, type QworxState } from "@/lib/qworx";
 import { uploadQworxMedia } from "@/lib/qworx-upload";
 
@@ -129,6 +131,7 @@ export function QworxPostCard({
   error?: string;
   busy?: boolean;
 }) {
+  const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [caption, setCaption] = useState(post.caption);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -140,14 +143,7 @@ export function QworxPostCard({
   const imageInput = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const owner = currentUserId === post.workerId;
-  const roleName =
-    post.authorRole === "workshopOwner"
-      ? "صاحب ورشة"
-      : post.authorRole === "worker"
-        ? "حرفي"
-        : post.authorRole === "wood" || post.authorRole === "metal"
-          ? "محترف"
-          : post.authorRole;
+  const roleName = t(professionTitleKey(post.authorRole));
   const authorProfile = {
     to: "/profiles/$profileId" as const,
     params: { profileId: post.workerId },
@@ -444,7 +440,7 @@ export function QworxPostCard({
             to="/reels"
             search={{ postId: post.id }}
             data-testid={`link-post-reel-${post.id}`}
-            aria-label={`مشاهدة فيديو ${post.authorName} في Reels`}
+            aria-label={`مشاهدة فيديو ${post.authorName} في ${t("nav.reels")}`}
             className="relative block w-full bg-black"
           >
             <video

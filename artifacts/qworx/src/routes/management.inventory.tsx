@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 
 import { QuantityCounter } from "@/components/QuantityCounter";
 import { useI18n } from "@/lib/i18n";
+import { formatNumber } from "@/lib/number-format";
 import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/management/inventory")({ component: InventoryManagement });
@@ -100,7 +101,7 @@ function InventoryManagement() {
   const finishedProducts = items.filter((item) => item.category === "منتجات جاهزة");
   const offers = state?.supplierOffers ?? [];
   const orders = state?.purchaseOrders ?? [];
-  const money = (value: string) => `${new Intl.NumberFormat("fr-DZ").format(Number(value))} دج`;
+  const money = (value: string) => `${formatNumber(Number(value))} دج`;
   const selectedOffer = offers.find((offer) => offer.id === purchaseTarget?.offerId);
   const purchaseUnit = selectedOffer
     ? units.find(([value]) => value === selectedOffer.unit)?.[1] ?? selectedOffer.unit

@@ -24,14 +24,14 @@ import { QworxCommentsSheet } from "@/components/QworxCommentsSheet";
 import { profileImageUrl } from "@/components/ProfileEditor";
 import { useOpenQworxDrawer } from "@/components/QworxHeader";
 import type { SharedPost } from "@/components/QworxPostCard";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/reels")({
   validateSearch: (search: Record<string, unknown>): { postId?: string } => ({
     ...(typeof search["postId"] === "string" ? { postId: search["postId"] } : {}),
   }),
-  head: () => ({ meta: [{ title: "Reels — Qworx" }] }),
+  head: () => ({ meta: [{ title: "الريلز — Qworx" }] }),
   component: ReelsPage,
 });
 
@@ -46,14 +46,15 @@ const professionalReelRoles = new Set([
   "transporter",
 ]);
 
-const roleLabels: Record<string, string> = {
-  worker: "حرفي",
-  supplier: "مورد",
-  showroom: "معرض",
-  workshopOwner: "صاحب ورشة",
-  sewing: "ورشة خياطة",
-  workshop: "ورشة",
-  customer: "زبون",
+const roleLabelKeys: Record<string, TranslationKey> = {
+  worker: "search.role.worker",
+  supplier: "search.role.supplier",
+  showroom: "search.role.showroom",
+  workshopOwner: "search.role.workshopOwner",
+  sewing: "search.role.sewing",
+  workshop: "search.role.workshop",
+  customer: "search.role.customer",
+  transporter: "search.role.transporter",
 };
 
 function ReelAvatar({ reel }: { reel: Reel }) {
@@ -71,7 +72,7 @@ function ReelAvatar({ reel }: { reel: Reel }) {
 }
 
 function ReelsPage() {
-  const { dir } = useI18n();
+  const { dir, t } = useI18n();
   const { postId } = Route.useSearch();
   const openDrawer = useOpenQworxDrawer();
   const { state, action, isLoading, isError, refetch } = useQworxState();
@@ -287,7 +288,7 @@ function ReelsPage() {
                 </button>
                 <div className="flex items-center gap-2 text-sm font-extrabold tracking-wide">
                   <Clapperboard className="size-[18px]" />
-                  <span>Reels</span>
+                  <span>{t("nav.reels")}</span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -396,7 +397,7 @@ function ReelsPage() {
                     {reel.authorName}
                   </strong>
                   <span className="block truncate text-[11px] font-medium text-white/75">
-                    {roleLabels[reel.authorRole] ?? reel.authorRole}
+                    {t(roleLabelKeys[reel.authorRole] ?? "search.role.unknown")}
                     {reel.authorCity ? ` · ${reel.authorCity}` : ""}
                   </span>
                 </div>

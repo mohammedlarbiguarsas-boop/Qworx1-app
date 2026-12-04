@@ -7,7 +7,7 @@ import { useProfession } from "@/lib/profession";
 export const Route = createFileRoute("/artisan/opportunities/$opportunityId/apply")({
   head: () => ({
     meta: [
-      { title: "Apply for an opportunity — Qworx Artisan" },
+      { title: "التقديم على فرصة عمل — Qworx" },
       { name: "description", content: "Send a prototype application to a workshop." },
     ],
   }),

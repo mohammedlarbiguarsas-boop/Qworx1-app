@@ -18,6 +18,7 @@ import { PhoneInput, WesternNumericInput } from "@/components/WesternNumericInpu
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { inventoryUnitLabel, useQworxState, type QworxWorkshopModel, type QworxWorkshopOrder } from "@/lib/qworx";
+import { isOpenWorkshopOrderStatus } from "@/lib/workshop-order-status";
 
 export const Route = createFileRoute("/management/orders")({ component: WorkshopOrders });
 
@@ -27,12 +28,16 @@ const statusLabels: Record<QworxWorkshopOrder["status"], string> = {
   reserved: "محجوزة",
   inProgress: "قيد التنفيذ",
   completed: "منجزة",
+  cancelled: "ملغاة",
+  closed: "مغلقة",
 };
 const statusTone: Record<QworxWorkshopOrder["status"], string> = {
   available: "bg-surface text-secondary-foreground",
   reserved: "bg-amber-50 text-amber-900",
   inProgress: "bg-sky-50 text-sky-900",
   completed: "bg-emerald-50 text-emerald-800",
+  cancelled: "bg-surface text-muted-foreground",
+  closed: "bg-surface text-muted-foreground",
 };
 const fieldClass =
   "mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground";
@@ -905,7 +910,10 @@ function WorkshopOrders() {
       <section className="mt-6 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-extrabold">
-            الطلبيات <span className="text-muted-foreground">({orders.length})</span>
+          الطلبيات{" "}
+          <span className="text-muted-foreground">
+            (الكل {orders.length} · المفتوحة {orders.filter((order) => isOpenWorkshopOrderStatus(order.status)).length})
+          </span>
           </h2>
           {!isLoading && <span className="text-[11px] text-muted-foreground">تتحدث تلقائياً</span>}
         </div>
@@ -949,7 +957,7 @@ function WorkshopOrders() {
                     className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${statusTone[order.status]}`}
                   >
                     {statusLabels[order.status]}
-                    {order.priority === "urgent" && order.status !== "completed"
+                    {order.priority === "urgent" && isOpenWorkshopOrderStatus(order.status)
                       ? " · مستعجلة"
                       : ""}
                   </span>

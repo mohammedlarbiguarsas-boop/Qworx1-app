@@ -23,7 +23,6 @@ import { ArtisanProfessionalProfile } from "@/components/ArtisanProfessionalProf
 import {
   ProfileHero,
   ProfileTabs,
-  roleLabels,
   ToolsPanel,
   type ProfileTabKey,
 } from "@/components/ProfessionalProfileParts";
@@ -32,6 +31,7 @@ import { profileImageUrl } from "@/components/ProfileEditor";
 import { QworxBottomNav } from "@/components/QworxBottomNav";
 import { TransporterPrivateTools } from "@/components/TransporterPrivateTools";
 import { useI18n } from "@/lib/i18n";
+import { professionTitleKey } from "@/lib/profession";
 import { useQworxState, type QworxProfile, type QworxProfileWork } from "@/lib/qworx";
 
 type GalleryItem = { id: string; title: string; category: string; image: string };
@@ -1100,7 +1100,7 @@ export function ProfessionalProfileSystem({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-bold">{followed.name}</span>
                   <span className="mt-1 block truncate text-[10px] text-muted-foreground">
-                    {followed.city || roleLabels[followed.role] || "حساب تتابعه"}
+                    {followed.city || t(professionTitleKey(followed.role))}
                   </span>
                 </span>
               </Link>

@@ -12,6 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import { useProfession } from "@/lib/profession";
 import { useQworxState, type QworxSewingOrder, type QworxWorkshopOrder } from "@/lib/qworx";
 import { orders, stageColor, stageKey, type Order, type Urgency } from "@/lib/orders";
+import { isOpenWorkshopOrderStatus } from "@/lib/workshop-order-status";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -235,6 +236,8 @@ function WorkshopOwnerHome() {
     reserved: "محجوزة",
     inProgress: "قيد التنفيذ",
     completed: "منجزة",
+    cancelled: "ملغاة",
+    closed: "مغلقة",
   };
   const money = (value: string | number) =>
     new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
@@ -262,7 +265,7 @@ function WorkshopOwnerHome() {
           <div className="mt-5 flex items-end justify-between">
             <div>
               <span className="block text-3xl font-extrabold">
-                {orders.filter((order) => order.status !== "completed").length}
+                {orders.filter((order) => isOpenWorkshopOrderStatus(order.status)).length}
               </span>
               <span className="text-xs text-primary-foreground/75">طلبات ما زالت مفتوحة</span>
             </div>
@@ -318,10 +321,10 @@ function WorkshopOwnerHome() {
                       </p>
                     </div>
                     <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${order.status === "completed" ? "bg-emerald-50 text-emerald-800" : order.priority === "urgent" ? "bg-amber-50 text-amber-900" : "bg-surface text-secondary-foreground"}`}
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${order.status === "completed" ? "bg-emerald-50 text-emerald-800" : order.status === "cancelled" || order.status === "closed" ? "bg-surface text-muted-foreground" : order.priority === "urgent" ? "bg-amber-50 text-amber-900" : "bg-surface text-secondary-foreground"}`}
                     >
                       {status[order.status]}
-                      {order.priority === "urgent" && order.status !== "completed"
+                      {order.priority === "urgent" && isOpenWorkshopOrderStatus(order.status)
                         ? " · عاجلة"
                         : ""}
                     </span>

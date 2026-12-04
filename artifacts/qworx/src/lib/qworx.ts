@@ -152,7 +152,7 @@ export type QworxWorkshopOrder = {
   deliveryDate: string | null;
   priority: "normal" | "urgent";
   assignmentMode: "open" | "direct";
-  status: "available" | "reserved" | "inProgress" | "completed";
+  status: "available" | "reserved" | "inProgress" | "completed" | "cancelled" | "closed";
   workerId: string | null;
   quantity: string;
   productUnit: string;

@@ -289,7 +289,7 @@ export function PostCard({ post }: { post: FeedPost; saveAsPost?: boolean }) {
           to="/reels"
           search={{ postId: post.id }}
           data-testid={`link-catalog-post-reel-${post.id}`}
-          aria-label={`مشاهدة فيديو ${post.author} في Reels`}
+          aria-label={`مشاهدة فيديو ${post.author} في ${t("nav.reels")}`}
           className="relative block w-full transition-opacity active:opacity-90"
         >
           <img
