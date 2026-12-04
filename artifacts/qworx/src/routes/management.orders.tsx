@@ -20,8 +20,15 @@ import {
   type WorkshopOrderMaterialDraft,
 } from "@/components/WorkshopOrderMaterialsEditor";
 import { PhoneInput, WesternNumericInput } from "@/components/WesternNumericInput";
+import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
-import { inventoryUnitLabel, useQworxState, type QworxWorkshopModel, type QworxWorkshopOrder } from "@/lib/qworx";
+import {
+  inventoryUnitLabel,
+  useQworxState,
+  type QworxWorkshopMaterialCost,
+  type QworxWorkshopModel,
+  type QworxWorkshopOrder,
+} from "@/lib/qworx";
 import {
   normalizeSalonModel,
   suggestedPieces,
@@ -70,7 +77,7 @@ const specialties = ["تنجيد", "خياطة", "نجارة", "دهان وتل�
 function modelInventoryRequirements(
   model: QworxWorkshopModel,
   inventory: Array<{ id: string; name: string; unit: string; category: string }>,
-  costs: Array<{ materialKey: string; inventoryItemId?: string | null; label?: string; unit?: string; unitCost?: string | number }>,
+  costs: QworxWorkshopMaterialCost[],
   multiplier: number,
 ): WorkshopOrderMaterialDraft[] {
   const normalized = normalizeSalonModel(model, inventory, costs);

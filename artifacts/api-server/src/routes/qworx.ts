@@ -4477,7 +4477,7 @@ router.post(
       const inventoryItemId = text(data.inventoryItemId, 36);
       const counterpartyId = text(data.counterpartyId, 120) || null;
       const counterpartyName = text(data.counterpartyName, 120);
-      const requestedTitle = text(data.title, 140);
+      const title = text(data.title, 140);
       const quantity = Number(data.quantity);
       const totalAmount = Number(data.totalAmount);
       const paidAmount = Number(data.paidAmount ?? 0);
@@ -6355,7 +6355,7 @@ router.post(
         .select({ name: qworxProfiles.name })
         .from(qworxProfiles)
         .where(eq(qworxProfiles.id, userId));
-      const title = text(data.title, 140);
+      const requestedTitle = text(data.title, 140);
       const customerName = text(data.customerName, 120);
       const customerPhone = text(data.customerPhone, 40);
       const customerAddress = text(data.customerAddress, 240);
@@ -6363,7 +6363,7 @@ router.post(
       const depositAmount = Number(data.depositAmount ?? 0);
       const workshopModelId = text(data.workshopModelId, 36);
       const shape = text(data.shape, 80);
-      const dimensions = text(data.dimensions, 120);
+      const dimensions = text(data.dimensions, 2000);
       const specialty = text(data.specialty, 60);
       const notes = text(data.notes, 500);
       const deliveryDate = text(data.deliveryDate, 10) || null;
