@@ -7,6 +7,8 @@ test("only available and active production orders count as open", () => {
   assert.equal(isOpenWorkshopOrderStatus("available"), true);
   assert.equal(isOpenWorkshopOrderStatus("reserved"), true);
   assert.equal(isOpenWorkshopOrderStatus("inProgress"), true);
+  assert.equal(isOpenWorkshopOrderStatus("awaitingAcceptance"), true);
+  assert.equal(isOpenWorkshopOrderStatus("awaitingFabric"), true);
 });
 
 test("completed, cancelled, closed, and unknown statuses are not counted as open", () => {

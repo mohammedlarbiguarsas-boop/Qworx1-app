@@ -51,14 +51,24 @@ export const professions: ProfessionInfo[] = [
     titleKey: "profession.workshopOwner.title",
     descKey: "profession.workshopOwner.desc",
   },
-  { id: "sewing", emoji: "🧵", titleKey: "profession.sewing.title", descKey: "profession.sewing.desc" },
+  {
+    id: "sewing",
+    emoji: "🧵",
+    titleKey: "profession.sewing.title",
+    descKey: "profession.sewing.desc",
+  },
   {
     id: "supplier",
     emoji: "🏪",
     titleKey: "profession.supplier.title",
     descKey: "profession.supplier.desc",
   },
-  { id: "worker", emoji: "👷", titleKey: "profession.worker.title", descKey: "profession.worker.desc" },
+  {
+    id: "worker",
+    emoji: "👷",
+    titleKey: "profession.worker.title",
+    descKey: "profession.worker.desc",
+  },
   {
     id: "transporter",
     emoji: "🚚",
@@ -175,10 +185,28 @@ export const searchSuggestions: Record<Profession, TranslationKey[]> = {
   sewing: ["search.fabric", "search.boucle", "search.thread", "search.sewing", "search.tools"],
   wood: [],
   metal: [],
-  supplier: ["search.workshops", "search.showrooms", "search.transport", "search.orders", "search.tools"],
+  supplier: [
+    "search.workshops",
+    "search.showrooms",
+    "search.transport",
+    "search.orders",
+    "search.tools",
+  ],
   worker: ["search.jobs", "search.workshops", "search.sewing", "search.upholstery", "search.tools"],
-  transporter: ["search.trips", "search.workshops", "search.showrooms", "search.orders", "search.fabric"],
-  showroom: ["search.workshops", "search.sofas", "search.transport", "search.fabric", "search.orders"],
+  transporter: [
+    "search.trips",
+    "search.workshops",
+    "search.showrooms",
+    "search.orders",
+    "search.fabric",
+  ],
+  showroom: [
+    "search.workshops",
+    "search.sofas",
+    "search.transport",
+    "search.fabric",
+    "search.orders",
+  ],
   customer: ["search.workshops", "search.sofas", "search.fabric", "search.orders"],
 };
 

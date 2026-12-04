@@ -909,14 +909,13 @@ function WorkshopOrders() {
       )}
       <section className="mt-6 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-extrabold">
-          الطلبيات{" "}
-          <span className="text-muted-foreground">
-            (الكل {orders.length} · المفتوحة {orders.filter((order) => isOpenWorkshopOrderStatus(order.status)).length})
-          </span>
-          </h2>
+          <h2 className="text-sm font-extrabold">الطلبيات</h2>
           {!isLoading && <span className="text-[11px] text-muted-foreground">تتحدث تلقائياً</span>}
         </div>
+        <p className="text-[11px] text-muted-foreground" data-testid="text-workshop-order-counts">
+          الكل: {orders.length} · المفتوحة:{" "}
+          {orders.filter((order) => isOpenWorkshopOrderStatus(order.status)).length}
+        </p>
         {isLoading ? (
           <div className="space-y-3">
             <div className="h-40 animate-pulse rounded-2xl bg-card" />

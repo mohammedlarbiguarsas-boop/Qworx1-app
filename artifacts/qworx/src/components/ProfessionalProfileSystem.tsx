@@ -63,7 +63,7 @@ export function ProfessionalProfileSystem({
   authorRole?: string;
   publicView?: boolean;
 }) {
-  const { dir } = useI18n();
+  const { dir, t } = useI18n();
   const { state, action, isLoading, isError, refetch } = useQworxState(
     profileId,
     authorRole ? { authorRole } : undefined,

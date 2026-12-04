@@ -113,7 +113,9 @@ export function I18nProvider({
 
   return (
     <I18nContext.Provider value={value}>
-      <div dir={dir} lang={localeTags[locale]}>{children}</div>
+      <div dir={dir} lang={localeTags[locale]}>
+        {children}
+      </div>
     </I18nContext.Provider>
   );
 }

@@ -62,7 +62,12 @@ export function QworxBottomNav({
       ? [
           { id: "home", to: "/", icon: House, label: "الرئيسية" },
           { id: "reels", to: "/reels", icon: Clapperboard, label: "الريلز" },
-          { id: "orders", to: "/showroom/orders", icon: ShoppingBag, label: t("nav.showroomOrders") },
+          {
+            id: "orders",
+            to: "/showroom/orders",
+            icon: ShoppingBag,
+            label: t("nav.showroomOrders"),
+          },
           { id: "notifications", to: "/notifications", icon: Bell, label: t("nav.notifications") },
           { id: "profile", to: "/profile", icon: UserRound, label: t("nav.profile") },
         ]

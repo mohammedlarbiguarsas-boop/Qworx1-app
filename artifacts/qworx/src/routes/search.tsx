@@ -235,9 +235,7 @@ function SearchPage() {
                   if (event.key === "Escape") setQuery("");
                 }}
                 placeholder={copy.placeholder}
-                aria-label={
-                  t("search.searchAccounts")
-                }
+                aria-label={t("search.searchAccounts")}
                 data-testid="input-search"
                 className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/75"
               />

@@ -498,7 +498,7 @@ function SewingWorkshopHome() {
             {state?.workshop?.name || state?.profile?.storeName || state?.profile?.name || "ورشتك"}
           </h1>
           <p className="mt-3 text-sm text-primary-foreground/80">
-            {orders.filter((order) => order.status !== "completed").length} طلبيات قيد المتابعة
+            {orders.filter((order) => isOpenWorkshopOrderStatus(order.status)).length} طلبيات قيد المتابعة
           </p>
         </header>
 
