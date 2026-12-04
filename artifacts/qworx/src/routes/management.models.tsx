@@ -639,7 +639,10 @@ function ModelEditor({
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             {stageNames.map(({ key, label }) => (
               <label key={key} className="block rounded-xl border border-[#e6e5dc] bg-[#fffefa] p-3 text-xs font-bold text-[#707c73]">{label} · دج
-                <WesternNumericInput value={labor[key]} onChange={(event) => setLabor((current) => ({ ...current, [key]: event.currentTarget.value }))} min="0" step="any" data-testid={`input-labor-${key}`} className="mt-1.5 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm tabular-nums text-[#304139]" />
+                <WesternNumericInput value={labor[key]} onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setLabor((current) => ({ ...current, [key]: value }));
+                }} min="0" step="any" data-testid={`input-labor-${key}`} className="mt-1.5 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm tabular-nums text-[#304139]" />
               </label>
             ))}
           </div>

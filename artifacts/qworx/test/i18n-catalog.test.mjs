@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const localeFiles = new URL("../src/locales/", import.meta.url);
+const i18nSource = new URL("../src/lib/i18n.tsx", import.meta.url);
+const rootSource = new URL("../src/routes/__root.tsx", import.meta.url);
 const locales = Object.fromEntries(
   await Promise.all(
     ["ar", "fr", "en"].map(async (locale) => [
@@ -43,4 +45,15 @@ test("Arabic search labels are not French fallbacks", () => {
   for (const key of ["search.title", "search.recent", "search.suggested", "search.follow"]) {
     assert.doesNotMatch(locales.ar[key], /Recherche|Recherches|découvrir|Suivi/);
   }
+});
+
+test("i18n falls back safely outside the provider and the root shares one context module", async () => {
+  const [i18n, root] = await Promise.all([
+    readFile(i18nSource, "utf8"),
+    readFile(rootSource, "utf8"),
+  ]);
+  assert.match(i18n, /createContext<I18nValue>\(fallbackI18nValue\)/);
+  assert.match(i18n, /export function useI18n\(\)\s*\{\s*return useContext\(I18nContext\);\s*\}/);
+  assert.doesNotMatch(i18n, /useI18n must be used within I18nProvider/);
+  assert.match(root, /import \{ I18nProvider, useI18n \} from "@\/lib\/i18n";/);
 });

@@ -48,7 +48,28 @@ type I18nValue = {
   formatDate: (date: Date) => string;
 };
 
-const I18nContext = createContext<I18nValue | null>(null);
+const fallbackI18nValue: I18nValue = {
+  locale: "ar",
+  setLocale: () => undefined,
+  dir: "rtl",
+  t: (key, vars) => {
+    let value = (translations.ar as Record<string, string>)[key] ?? key;
+    if (vars) {
+      for (const [name, replacement] of Object.entries(vars)) {
+        value = value.replace(`{${name}}`, String(replacement));
+      }
+    }
+    return value;
+  },
+  formatDate: (date) =>
+    new Intl.DateTimeFormat(localeTags.ar, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    }).format(date),
+};
+
+const I18nContext = createContext<I18nValue>(fallbackI18nValue);
 
 export function I18nProvider({
   children,
@@ -121,7 +142,5 @@ export function I18nProvider({
 }
 
 export function useI18n() {
-  const ctx = useContext(I18nContext);
-  if (!ctx) throw new Error("useI18n must be used within I18nProvider");
-  return ctx;
+  return useContext(I18nContext);
 }

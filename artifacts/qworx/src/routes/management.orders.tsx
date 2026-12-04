@@ -665,9 +665,10 @@ function WorkshopOrders() {
                         <input
                           value={piece.name}
                           onChange={(event) => {
+                            const name = event.currentTarget.value;
                             setPiecesCustomized(true);
                             setOrderPieces((current) => current.map((entry) =>
-                              entry.id === piece.id ? { ...entry, name: event.target.value } : entry,
+                              entry.id === piece.id ? { ...entry, name } : entry,
                             ));
                           }}
                           maxLength={50}
@@ -680,9 +681,10 @@ function WorkshopOrders() {
                         <WesternNumericInput
                           value={piece.length}
                           onChange={(event) => {
+                            const length = event.currentTarget.value;
                             setPiecesCustomized(true);
                             setOrderPieces((current) => current.map((entry) =>
-                              entry.id === piece.id ? { ...entry, length: event.currentTarget.value } : entry,
+                              entry.id === piece.id ? { ...entry, length } : entry,
                             ));
                           }}
                           min="1"
