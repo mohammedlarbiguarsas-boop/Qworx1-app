@@ -22,7 +22,6 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ReelsRouteImport } from './routes/reels'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SetupModelsRouteImport } from './routes/setup-models'
 import { Route as SetupProfileRouteImport } from './routes/setup-profile'
 import { Route as SewingRouteImport } from './routes/sewing'
 import { Route as SignInRouteImport } from './routes/sign-in'
@@ -39,7 +38,6 @@ import { Route as ArtisanProfileRouteImport } from './routes/artisan.profile'
 import { Route as ArtisanSpecialtyRouteImport } from './routes/artisan.specialty'
 import { Route as ArtisanWorkRouteImport } from './routes/artisan.work'
 import { Route as ManagementIndexRouteImport } from './routes/management.index'
-import { Route as ManagementCalculatorRouteImport } from './routes/management.calculator'
 import { Route as ManagementFinanceRouteImport } from './routes/management.finance'
 import { Route as ManagementInventoryRouteImport } from './routes/management.inventory'
 import { Route as ManagementModelsRouteImport } from './routes/management.models'
@@ -132,11 +130,6 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SetupModelsRoute = SetupModelsRouteImport.update({
-  id: '/setup-models',
-  path: '/setup-models',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SetupProfileRoute = SetupProfileRouteImport.update({
   id: '/setup-profile',
   path: '/setup-profile',
@@ -215,11 +208,6 @@ const ArtisanWorkRoute = ArtisanWorkRouteImport.update({
 const ManagementIndexRoute = ManagementIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => ManagementRoute,
-} as any)
-const ManagementCalculatorRoute = ManagementCalculatorRouteImport.update({
-  id: '/calculator',
-  path: '/calculator',
   getParentRoute: () => ManagementRoute,
 } as any)
 const ManagementFinanceRoute = ManagementFinanceRouteImport.update({
@@ -372,7 +360,6 @@ export interface FileRoutesByFullPath {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
-  '/setup-models': typeof SetupModelsRoute
   '/setup-profile': typeof SetupProfileRoute
   '/sewing': typeof SewingRoute
   '/sign-in': typeof SignInRouteWithChildren
@@ -387,7 +374,6 @@ export interface FileRoutesByFullPath {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
-  '/management/calculator': typeof ManagementCalculatorRoute
   '/management/finance': typeof ManagementFinanceRoute
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/models': typeof ManagementModelsRoute
@@ -429,7 +415,6 @@ export interface FileRoutesByTo {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
-  '/setup-models': typeof SetupModelsRoute
   '/setup-profile': typeof SetupProfileRoute
   '/sewing': typeof SewingRoute
   '/support': typeof SupportRoute
@@ -441,7 +426,6 @@ export interface FileRoutesByTo {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
-  '/management/calculator': typeof ManagementCalculatorRoute
   '/management/finance': typeof ManagementFinanceRoute
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/models': typeof ManagementModelsRoute
@@ -485,7 +469,6 @@ export interface FileRoutesById {
   '/reels': typeof ReelsRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
-  '/setup-models': typeof SetupModelsRoute
   '/setup-profile': typeof SetupProfileRoute
   '/sewing': typeof SewingRoute
   '/sign-in': typeof SignInRouteWithChildren
@@ -500,7 +483,6 @@ export interface FileRoutesById {
   '/artisan/profile': typeof ArtisanProfileRoute
   '/artisan/specialty': typeof ArtisanSpecialtyRoute
   '/artisan/work': typeof ArtisanWorkRoute
-  '/management/calculator': typeof ManagementCalculatorRoute
   '/management/finance': typeof ManagementFinanceRoute
   '/management/inventory': typeof ManagementInventoryRoute
   '/management/models': typeof ManagementModelsRoute
@@ -546,7 +528,6 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
-    | '/setup-models'
     | '/setup-profile'
     | '/sewing'
     | '/sign-in'
@@ -561,7 +542,6 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
-    | '/management/calculator'
     | '/management/finance'
     | '/management/inventory'
     | '/management/models'
@@ -603,7 +583,6 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
-    | '/setup-models'
     | '/setup-profile'
     | '/sewing'
     | '/support'
@@ -615,7 +594,6 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
-    | '/management/calculator'
     | '/management/finance'
     | '/management/inventory'
     | '/management/models'
@@ -658,7 +636,6 @@ export interface FileRouteTypes {
     | '/reels'
     | '/search'
     | '/settings'
-    | '/setup-models'
     | '/setup-profile'
     | '/sewing'
     | '/sign-in'
@@ -673,7 +650,6 @@ export interface FileRouteTypes {
     | '/artisan/profile'
     | '/artisan/specialty'
     | '/artisan/work'
-    | '/management/calculator'
     | '/management/finance'
     | '/management/inventory'
     | '/management/models'
@@ -718,7 +694,6 @@ export interface RootRouteChildren {
   ReelsRoute: typeof ReelsRoute
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
-  SetupModelsRoute: typeof SetupModelsRoute
   SetupProfileRoute: typeof SetupProfileRoute
   SewingRoute: typeof SewingRoute
   SignInRoute: typeof SignInRouteWithChildren
@@ -831,13 +806,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/setup-models': {
-      id: '/setup-models'
-      path: '/setup-models'
-      fullPath: '/setup-models'
-      preLoaderRoute: typeof SetupModelsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/setup-profile': {
       id: '/setup-profile'
       path: '/setup-profile'
@@ -948,13 +916,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/management/'
       preLoaderRoute: typeof ManagementIndexRouteImport
-      parentRoute: typeof ManagementRoute
-    }
-    '/management/calculator': {
-      id: '/management/calculator'
-      path: '/calculator'
-      fullPath: '/management/calculator'
-      preLoaderRoute: typeof ManagementCalculatorRouteImport
       parentRoute: typeof ManagementRoute
     }
     '/management/finance': {
@@ -1202,7 +1163,6 @@ const ArtisanRouteWithChildren =
   ArtisanRoute._addFileChildren(ArtisanRouteChildren)
 
 interface ManagementRouteChildren {
-  ManagementCalculatorRoute: typeof ManagementCalculatorRoute
   ManagementFinanceRoute: typeof ManagementFinanceRoute
   ManagementInventoryRoute: typeof ManagementInventoryRoute
   ManagementModelsRoute: typeof ManagementModelsRoute
@@ -1213,7 +1173,6 @@ interface ManagementRouteChildren {
 }
 
 const ManagementRouteChildren: ManagementRouteChildren = {
-  ManagementCalculatorRoute: ManagementCalculatorRoute,
   ManagementFinanceRoute: ManagementFinanceRoute,
   ManagementInventoryRoute: ManagementInventoryRoute,
   ManagementModelsRoute: ManagementModelsRoute,
@@ -1278,7 +1237,6 @@ const rootRouteChildren: RootRouteChildren = {
   ReelsRoute: ReelsRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
-  SetupModelsRoute: SetupModelsRoute,
   SetupProfileRoute: SetupProfileRoute,
   SewingRoute: SewingRoute,
   SignInRoute: SignInRouteWithChildren,

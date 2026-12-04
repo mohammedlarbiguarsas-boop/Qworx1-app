@@ -1,316 +1,263 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
-  ArrowLeft,
-  Boxes,
-  Check,
-  CircleDollarSign,
-  ClipboardList,
+  ChevronDown,
+  CircleHelp,
+  Layers3,
+  Minus,
   Pencil,
   Plus,
-  RefreshCw,
+  Ruler,
+  Save,
   Sofa,
   Trash2,
   X,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import type { QworxActionAction } from "@workspace/api-client-react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { QuantityCounter } from "@/components/QuantityCounter";
 import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { useI18n } from "@/lib/i18n";
 import {
   useQworxState,
-  type QworxInventoryItem,
-  type QworxWorkshopMaterialCost,
   type QworxWorkshopModel,
+  type QworxWorkshopMaterialCost,
 } from "@/lib/qworx";
-import { convertMaterialQuantity, convertUnitPrice, sofaMaterials } from "@/lib/sofa-calculator";
+import {
+  calculateSalonCost,
+  calculateSalonScale,
+  normalizeSalonModel,
+  scaleSalonMaterials,
+  suggestedPieces,
+  type SalonShape,
+} from "@/lib/simple-salon";
 
 export const Route = createFileRoute("/management/models")({ component: WorkshopModels });
 
-type MaterialKey = string;
-type Unit = string;
-type ModelType = QworxWorkshopModel["sofaType"];
-type ReferenceModelType = "seven_seats" | "six_seats" | "corner_l" | "corner_u" | "other";
+type PieceDraft = { id: string; name: string; length: string };
+type MaterialDraft = {
+  id: string;
+  name: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+  inventoryItemId: string;
+  fixed: boolean;
+  manualPrice: boolean;
+};
+type StageKey = "carcass" | "padding" | "assembly";
+type StageDraft = Record<StageKey, string>;
 
-const materials: Array<{ key: MaterialKey; label: string; unit: Unit }> = sofaMaterials.map(
-  ({ key, label, defaultUnit }) => ({ key, label, unit: defaultUnit }),
-);
-const units: Array<{ value: Unit; label: string }> = [
-  { value: "meter", label: "متر" },
-  { value: "centimeter", label: "سنتيمتر" },
-  { value: "board", label: "لوح" },
-  { value: "box", label: "علبة" },
-  { value: "piece", label: "قطعة" },
-  { value: "kg", label: "كغ" },
-  { value: "liter", label: "لتر" },
-  { value: "bag", label: "كيس" },
-  { value: "roll", label: "رول" },
+const stageNames: Array<{ key: StageKey; label: string }> = [
+  { key: "carcass", label: "الهيكل" },
+  { key: "padding", label: "التبناج" },
+  { key: "assembly", label: "التنجيد والتركيب" },
 ];
-const inventoryUnits = units.filter((unit) => unit.value !== "centimeter");
-const sofaTypes: Array<{ value: ModelType; label: string }> = [
-  { value: "7-seat", label: "7 مقاعد" },
-  { value: "6-seat", label: "6 مقاعد" },
-  { value: "L", label: "زاوية L" },
-  { value: "U", label: "زاوية U" },
-  { value: "seven_seats", label: "7 مقاعد" },
-  { value: "six_seats", label: "6 مقاعد" },
-  { value: "corner_l", label: "زاوية L" },
-  { value: "corner_u", label: "زاوية U" },
-  { value: "other", label: "نوع آخر" },
-  { value: "طاولة و6 كراسي", label: "طاولة و6 كراسي" },
-  { value: "بوف", label: "بوف" },
-  { value: "طابل باز", label: "طابل باز" },
-  { value: "قطعة مفردة", label: "قطعة مفردة" },
+const piecePresets = ["1p", "2p", "3p", "فرماجة", "قطعة مخصصة"];
+const shapeOptions: Array<{ key: SalonShape; label: string }> = [
+  { key: "normal", label: "عادي" },
+  { key: "L", label: "زاوية L" },
+  { key: "U", label: "زاوية U" },
 ];
-const modelFields = sofaMaterials.map(({ field, key: material, label }) => ({
-  key: field,
-  label,
-  material,
-}));
-
-const numeric = (value: string | number | null | undefined) => Number(value ?? 0) || 0;
-const money = (value: string | number) =>
-  new Intl.NumberFormat("fr-DZ", { maximumFractionDigits: 2 }).format(numeric(value));
-const unitLabel = (unit: string) => units.find((entry) => entry.value === unit)?.label ?? unit;
+const unitOptions = [
+  ["piece", "قطعة"],
+  ["meter", "متر"],
+  ["kg", "كغ"],
+  ["board", "لوح"],
+  ["box", "علبة"],
+  ["roll", "رول"],
+  ["liter", "لتر"],
+  ["bag", "كيس"],
+];
+const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const n = (value: string | number | null | undefined) => {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+const money = (value: number) =>
+  new Intl.NumberFormat("fr-DZ", { maximumFractionDigits: 2 }).format(value);
+const niceNumber = (value: number) =>
+  new Intl.NumberFormat("fr-DZ", { maximumFractionDigits: 2 }).format(value);
+const labelUnit = (unit: string) =>
+  unitOptions.find(([value]) => value === unit)?.[1] ?? unit;
 
 function WorkshopModels() {
   const { dir } = useI18n();
+  const navigate = useNavigate();
   const { state, action, isLoading, isError, refetch } = useQworxState(undefined, {
     includeWorkshopCalculator: true,
   });
-  const [editing, setEditing] = useState<QworxWorkshopModel | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const profile = state?.profile;
   const models = state?.workshopModels ?? [];
   const costs = state?.materialCosts ?? [];
-  const inventory = state?.inventory ?? [];
-  const workshopInventory = inventory.filter((item) => item.category !== "منتجات جاهزة");
-  const materialOptions = [
-    ...materials,
-    ...costs
-      .filter((cost) => !materials.some((material) => material.key === cost.materialKey))
-      .map((cost) => ({ key: cost.materialKey, label: cost.label || cost.materialKey, unit: cost.unit })),
-  ];
+  const inventory = (state?.inventory ?? []).filter((item) => item.category !== "منتجات جاهزة");
   const busy = action.isPending;
+  const [editor, setEditor] = useState<QworxWorkshopModel | "new" | null>(null);
+  const [notice, setNotice] = useState<{ kind: "success" | "error"; message: string } | null>(null);
+  const [calculatorModelId, setCalculatorModelId] = useState("");
+  const [onboardingFinished, setOnboardingFinished] = useState(false);
+  const onboardingPending =
+    profile?.role === "workshopOwner" &&
+    profile.profileDetails?.onboardingStage === "models" &&
+    !onboardingFinished;
 
-  const run = async (
-    actionName: QworxActionAction,
-    data: Record<string, unknown>,
-    text: string,
-  ) => {
+  useEffect(() => {
+    if (onboardingPending && editor === null) setEditor("new");
+  }, [editor, onboardingPending]);
+
+  const finishOnboarding = async () => {
+    if (!profile) return;
+    setOnboardingFinished(true);
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "editProfile",
+          data: {
+            name: profile.name,
+            bio: profile.bio,
+            city: profile.city,
+            phone: profile.phone,
+            avatarUrl: profile.avatarUrl,
+            coverUrl: profile.coverUrl,
+            specialties: profile.specialties,
+            profileDetails: {
+              ...(profile.profileDetails ?? {}),
+              onboardingStage: "complete",
+            },
+          },
+        },
+      });
+      await navigate({ to: "/" });
+    } catch {
+      setOnboardingFinished(false);
+      setNotice({ kind: "error", message: "تعذر إكمال البداية. حاول مرة أخرى." });
+    }
+  };
+
+  const run = async (actionName: "saveWorkshopModel" | "deleteWorkshopModel", data: Record<string, unknown>) => {
     setNotice(null);
     try {
       await action.mutateAsync({ data: { action: actionName, data } });
-      setNotice({ kind: "success", text });
+      setNotice({
+        kind: "success",
+        message: actionName === "deleteWorkshopModel" ? "تم حذف النموذج." : "تم حفظ النموذج.",
+      });
       return true;
     } catch {
-      setNotice({ kind: "error", text: "تعذر حفظ التغيير. تحقق من البيانات وحاول مجدداً." });
+      setNotice({ kind: "error", message: "تعذر حفظ التغيير. حاول مرة أخرى." });
       return false;
     }
   };
 
-  const removeModel = async (model: QworxWorkshopModel) => {
+  const selectedCalculatorModel =
+    models.find((model) => model.id === calculatorModelId) ?? models[0] ?? null;
+  const currentId = calculatorModelId || selectedCalculatorModel?.id || "";
+
+  const deleteModel = async (model: QworxWorkshopModel) => {
     if (!window.confirm(`حذف نموذج «${model.name || "بلا اسم"}»؟ لا يمكن التراجع عن هذا الإجراء.`)) return;
-    await run("deleteWorkshopModel", { modelId: model.id }, "تم حذف النموذج.");
-  };
-
-  const saveMaterial = async (event: FormEvent<HTMLFormElement>, materialKey: MaterialKey) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const unit = String(form.get("unit")) as Unit;
-    const linkedId = String(form.get("inventoryItemId") || "");
-    const linkedItem = inventory.find((item) => item.id === linkedId);
-    const packageQuantity = Number(form.get("packageQuantity"));
-    const packageTotal = Number(form.get("packageTotal"));
-    const material = materialOptions.find((entry) => entry.key === materialKey);
-    if (linkedItem && linkedItem.unit !== unit) {
-      setNotice({ kind: "error", text: "وحدة مادة المخزون لا تطابق وحدة التكلفة المختارة." });
-      return;
-    }
-    if (
-      !Number.isFinite(packageQuantity) ||
-      packageQuantity <= 0 ||
-      !Number.isFinite(packageTotal) ||
-      packageTotal < 0
-    ) {
-      setNotice({ kind: "error", text: "أدخل كمية العبوة أكبر من صفر وسعراً إجمالياً صالحاً." });
-      return;
-    }
-    await run(
-      "saveWorkshopMaterialCost",
-      {
-        materialKey,
-        unit,
-        label: material?.label ?? materialKey,
-        unitCost: packageTotal / packageQuantity,
-        inventoryItemId: linkedId || null,
-      },
-      `تم حفظ سعر الوحدة: ${money(packageTotal / packageQuantity)} دج.`,
-    );
-  };
-
-  const addWizardMaterial = async (
-    input: {
-      name: string;
-      category: string;
-      unit: string;
-      quantity: number;
-      minimumQuantity: number;
-      packageQuantity: number;
-      packageTotal: number;
-    },
-    existingItem?: QworxInventoryItem,
-  ): Promise<{ item: QworxInventoryItem | null; error?: string }> => {
-    let item = existingItem ?? null;
-    try {
-      if (!item) {
-        const response = await action.mutateAsync({
-          data: {
-            action: "addInventoryItem",
-            data: {
-              name: input.name,
-              category: input.category,
-              unit: input.unit,
-              quantity: input.quantity,
-              minimumQuantity: input.minimumQuantity,
-            },
-          },
-        });
-        const result = (response as { result?: { item?: QworxInventoryItem } }).result;
-        item = result?.item ?? null;
-        if (!item?.id) return { item: null, error: "تعذر إضافة المادة إلى المخزون." };
-      }
-
-      await action.mutateAsync({
-        data: {
-          action: "saveWorkshopMaterialCost",
-          data: {
-            materialKey: `inventory_${item.id}`,
-            label: item.name,
-            unit: item.unit,
-            unitCost: input.packageTotal / input.packageQuantity,
-            inventoryItemId: item.id,
-          },
-        },
-      });
-      await refetch();
-      setNotice({ kind: "success", text: `تمت إضافة ${item.name} إلى المخزون.` });
-      return { item };
-    } catch {
-      return {
-        item,
-        error: item
-          ? "أُضيفت المادة للمخزون، لكن تعذر حفظ سعر الشراء. أعد المحاولة."
-          : "تعذرت إضافة المادة. تحقق من البيانات وحاول مجدداً.",
-      };
-    }
+    await run("deleteWorkshopModel", { modelId: model.id });
   };
 
   return (
-    <main
-      dir={dir}
-      className="min-h-[100dvh] bg-[#f4f2ec] px-4 pb-24 pt-5 text-[#202a27] sm:px-7 sm:pt-8"
-    >
+    <main dir={dir} className="min-h-[100dvh] bg-[#f2f1e9] px-4 pb-20 pt-5 text-[#23322e] sm:px-7 sm:pt-8">
       <div className="mx-auto max-w-5xl">
         <Link
           to="/management"
           data-testid="link-management"
-          className="inline-flex items-center gap-2 rounded-full px-1 py-2 text-sm font-semibold text-[#66736d] transition hover:text-[#163d35]"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full px-1 text-sm font-semibold text-[#66746d] transition hover:text-[#174d40]"
         >
           <ArrowRight className="size-4 rtl:rotate-180" /> إدارة الورشة
         </Link>
-        <header className="mt-5 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold tracking-[0.16em] text-[#aa6547]">معايير الورشة</p>
-            <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              نماذج الصالونات
-            </h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-[#68736d]">
-              سجّل استهلاك كل موديل وتكلفة الوحدة التي تشتري بها موادك. الحسابات مبنية على استهلاك
-              ورشتك.
+
+        <header className="relative mt-5 overflow-hidden rounded-[2rem] bg-[#1d5145] px-5 py-7 text-[#f5f3e9] sm:px-8 sm:py-9">
+          <div className="pointer-events-none absolute -left-10 -top-16 size-56 rounded-full border border-[#b7c7ad]/20" />
+          <div className="pointer-events-none absolute -left-2 -top-8 size-40 rounded-full border border-[#b7c7ad]/20" />
+          <div className="relative max-w-2xl">
+            <p className="text-xs font-bold tracking-[0.16em] text-[#d2ba91]">دفتر الموديلات</p>
+            <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">نماذج الصالونات</h1>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-[#dce4d8]">
+              احفظ مقاسات واستهلاك كل موديل مرة واحدة، ثم جرّب أطوالاً جديدة قبل ما تبدأ الشغل.
             </p>
           </div>
-          <Link
-            to="/management/calculator"
-            data-testid="link-open-calculator"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#17483d] px-4 py-3 text-sm font-bold text-[#f8f6ef] transition hover:bg-[#103a31]"
-          >
-            <CircleDollarSign className="size-4" /> حاسبة التسعير
-          </Link>
+          <div className="absolute bottom-5 left-5 hidden size-16 items-center justify-center rounded-2xl border border-white/15 bg-white/10 sm:flex">
+            <Sofa className="size-8 text-[#e2c99f]" strokeWidth={1.5} />
+          </div>
         </header>
 
-        {notice && <Notice notice={notice} onClose={() => setNotice(null)} />}
+        {notice ? (
+          <div
+            role="status"
+            data-testid="status-model-notice"
+            className={`mt-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-semibold ${
+              notice.kind === "success"
+                ? "border-[#c5dac7] bg-[#e5efe4] text-[#315d40]"
+                : "border-[#e8c6bd] bg-[#f9e8e3] text-[#984c39]"
+            }`}
+          >
+            <span>{notice.message}</span>
+            <button type="button" aria-label="إغلاق التنبيه" data-testid="button-close-notice" onClick={() => setNotice(null)}>
+              <X className="size-4" />
+            </button>
+          </div>
+        ) : null}
 
-        <section className="mt-7" aria-labelledby="model-list-title">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <section className="mt-8" aria-labelledby="saved-models-heading">
+          <div className="mb-4 flex items-end justify-between gap-3">
             <div>
-              <h2 id="model-list-title" className="text-lg font-extrabold">
-                النماذج المحفوظة
-              </h2>
-              <p className="mt-1 text-xs text-[#77817b]">{models.length} نموذج مسجل</p>
+              <p className="text-xs font-bold tracking-wide text-[#a66648]">مرجع الورشة</p>
+              <h2 id="saved-models-heading" className="mt-1 text-xl font-extrabold">الموديلات المحفوظة</h2>
             </div>
-            {!creating && !editing && (
+            {!editor ? (
               <button
                 type="button"
                 data-testid="button-add-model"
-                onClick={() => setCreating(true)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#cad8ce] bg-[#e8efe8] px-4 text-sm font-bold text-[#315d48] hover:bg-[#dfe9df]"
+                onClick={() => setEditor("new")}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#dce9dc] px-4 text-sm font-extrabold text-[#28563f] transition hover:bg-[#cfdfd0]"
               >
-                <Plus className="size-4" /> نموذج جديد
+                <Plus className="size-4" /> موديل جديد
               </button>
-            )}
+            ) : null}
           </div>
-          {creating && !editing ? (
-            <ReferenceModelWizard
-              key="new-model-wizard"
-              inventory={workshopInventory}
+
+          {onboardingPending ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e2e5da] bg-[#f8f7f0] px-4 py-3">
+              <p className="text-sm text-[#68766d]">يمكنك إضافة الموديل الآن أو إكماله لاحقاً.</p>
+              <button type="button" data-testid="button-skip-initial-model" onClick={() => void finishOnboarding()} className="min-h-12 rounded-xl px-4 text-sm font-bold text-[#477052] underline underline-offset-4">تخطّي والذهاب للرئيسية</button>
+            </div>
+          ) : null}
+
+          {editor ? (
+            <ModelEditor
+              key={editor === "new" ? "new-model" : editor.id}
+              model={editor === "new" ? null : editor}
+              inventory={inventory}
               costs={costs}
+              stagePrices={state?.workshopModelStagePrices ?? []}
               busy={busy}
-              onCancel={() => setCreating(false)}
-              onAddMaterial={addWizardMaterial}
-              onSave={async (data) => {
-                const success = await run("saveWorkshopModel", data, "تم حفظ الموديل");
-                if (success) setCreating(false);
-              }}
-            />
-          ) : editing ? (
-            <ModelForm
-              key={editing.id}
-              model={editing}
-              costs={costs}
-              busy={busy}
-              onCancel={() => {
-                setCreating(false);
-                setEditing(null);
-              }}
-              onSave={async (data) => {
-                const success = await run(
-                  "saveWorkshopModel",
-                  { modelId: editing.id, ...data },
-                  "تم تحديث النموذج.",
-                );
+                  onCancel={() => onboardingPending ? void finishOnboarding() : setEditor(null)}
+              onSave={async (payload) => {
+                const success = await run("saveWorkshopModel", {
+                  ...(editor === "new" ? {} : { modelId: editor.id }),
+                  ...payload,
+                });
                 if (success) {
-                  setCreating(false);
-                  setEditing(null);
+                  setEditor(null);
+                  if (onboardingPending) await finishOnboarding();
                 }
               }}
             />
           ) : null}
+
           {isLoading ? (
-            <div
-              role="status"
-              data-testid="status-models-loading"
-              className="grid gap-3 sm:grid-cols-2"
-            >
-              {[0, 1].map((item) => (
-                <div key={item} className="h-44 animate-pulse rounded-2xl bg-[#e7e8df]" />
-              ))}
-              <span className="sr-only">جارٍ تحميل النماذج</span>
+            <div role="status" data-testid="status-models-loading" className="grid gap-3 sm:grid-cols-2">
+              {[0, 1].map((i) => <div key={i} className="h-36 animate-pulse rounded-2xl bg-[#e3e4da]" />)}
+              <span className="sr-only">جارٍ تحميل الموديلات</span>
             </div>
           ) : isError ? (
-            <LoadError onRetry={() => void refetch()} />
+            <div data-testid="status-models-error" className="rounded-2xl border border-[#e7cbc1] bg-[#faf0ec] p-5">
+              <p className="font-bold text-[#804b3b]">ما قدرناش نحمّل الموديلات.</p>
+              <button type="button" data-testid="button-retry-models" onClick={() => void refetch()} className="mt-3 min-h-12 rounded-lg bg-[#8c5844] px-4 text-sm font-bold text-white">إعادة المحاولة</button>
+            </div>
           ) : models.length ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {models.map((model) => (
@@ -318,1085 +265,394 @@ function WorkshopModels() {
                   key={model.id}
                   model={model}
                   costs={costs}
+                  inventory={inventory}
+                  stagePrices={state?.workshopModelStagePrices ?? []}
+                  onEdit={() => setEditor(model)}
+                  onDelete={() => void deleteModel(model)}
                   busy={busy}
-                  onEdit={() => {
-                    setEditing(model);
-                    setCreating(false);
-                  }}
-                  onDelete={() => void removeModel(model)}
                 />
               ))}
             </div>
           ) : (
-            <EmptyModels onCreate={() => setCreating(true)} />
+            <div data-testid="empty-models" className="rounded-[1.75rem] border border-dashed border-[#bdcdbf] bg-[#f8f7f0] px-5 py-9 text-center">
+              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[#e7eee4] text-[#4a765b]"><Sofa className="size-7" /></div>
+              <h3 className="mt-4 text-lg font-extrabold">ابدأ بأول موديل من ورشتك</h3>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#738078]">أضف الاسم والأطوال والمواد واليد العاملة. تقدر تحفظه حتى لو ما عندكش أسعار لكل المواد.</p>
+              {!editor ? <button type="button" data-testid="button-create-first-model" onClick={() => setEditor("new")} className="mt-5 min-h-12 rounded-xl bg-[#1d5145] px-5 text-sm font-bold text-white">إضافة أول موديل</button> : null}
+            </div>
           )}
         </section>
 
-        <section className="mt-9" aria-labelledby="cost-settings-title">
-          <div className="mb-3 flex items-end justify-between gap-3">
+        <section className="mt-10" aria-labelledby="calculator-heading">
+          <div className="mb-4 flex items-start gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eadbc4] text-[#815b39]"><Ruler className="size-5" /></div>
             <div>
-              <p className="text-xs font-bold tracking-wide text-[#aa6547]">تكاليف مشتركة</p>
-              <h2 id="cost-settings-title" className="mt-1 text-xl font-extrabold">
-                سعر وحدة المواد
-              </h2>
-              <p className="mt-1 text-sm text-[#77817b]">
-                تُستخدم هذه الأسعار لحساب تكلفة كل نموذج والطلب.
-              </p>
+              <p className="text-xs font-bold tracking-wide text-[#a66648]">تجربة المقاس</p>
+              <h2 id="calculator-heading" className="mt-1 text-xl font-extrabold">حاسبة تغيير الأطوال</h2>
+              <p className="mt-1 max-w-xl text-sm leading-6 text-[#748078]">اختَر موديل محفوظاً وعدّل أطوال القطع. الحاسبة تحسب نسبة التغيير وتقدير الاستهلاك والتكلفة.</p>
             </div>
-            <span className="hidden items-center gap-2 rounded-full border border-[#d9ded5] bg-[#fbfaf6] px-3 py-2 text-xs font-bold text-[#52645c] sm:inline-flex">
-              <span className="size-2 rounded-full bg-[#56816e]" /> الأسعار بالدينار · DZD
-            </span>
           </div>
           {isLoading ? (
-            <div role="status" className="space-y-2">
-              {[0, 1, 2, 3, 4].map((item) => (
-                <div key={item} className="h-20 animate-pulse rounded-xl bg-[#e7e8df]" />
-              ))}
-              <span className="sr-only">جارٍ تحميل الأسعار</span>
-            </div>
+            <div role="status" data-testid="status-calculator-loading" className="h-64 animate-pulse rounded-2xl bg-[#e3e4da]"><span className="sr-only">جارٍ تحميل الحاسبة</span></div>
           ) : isError ? (
-            <LoadError onRetry={() => void refetch()} />
+            <div data-testid="status-calculator-error" className="rounded-2xl border border-[#e7cbc1] bg-[#faf0ec] p-5 text-sm text-[#804b3b]">الحاسبة غير متاحة حالياً. أعد تحميل الصفحة أو حاول بعد قليل.</div>
+          ) : models.length ? (
+            <Calculator
+              key={currentId}
+              models={models}
+              selectedModel={selectedCalculatorModel}
+              onSelect={setCalculatorModelId}
+              costs={costs}
+              stagePrices={state?.workshopModelStagePrices ?? []}
+              inventory={inventory}
+            />
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-[#e2e3da] bg-[#fbfaf6]">
-              {materialOptions.map((material, index) => {
-                const row = costs.find((cost) => cost.materialKey === material.key);
-                return (
-                  <MaterialCostRow
-                    key={material.key}
-                    material={material}
-                    row={row}
-                    inventory={inventory}
-                    busy={busy}
-                    onSave={(event) => void saveMaterial(event, material.key)}
-                    isLast={index === materialOptions.length - 1}
-                  />
-                );
-              })}
+            <div data-testid="empty-calculator" className="flex items-start gap-3 rounded-2xl border border-[#e2dfd3] bg-[#f8f7f0] p-4 text-sm leading-6 text-[#69766f]">
+              <CircleHelp className="mt-0.5 size-5 shrink-0 text-[#8c795b]" />
+              <p>احفظ موديل صالون أولاً، وبعدها تقدر تجرب عليه أطوالاً مختلفة.</p>
             </div>
           )}
-          <form
-            className="mt-4 grid gap-3 rounded-2xl border border-dashed border-[#cad8ce] bg-[#f8f7f1] p-4 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto] sm:items-end"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              const label = String(form.get("newMaterialName") ?? "").trim();
-              const unit = String(form.get("newMaterialUnit")) as Unit;
-              const packageQuantity = Number(form.get("newMaterialPackageQuantity"));
-              const packageTotal = Number(form.get("newMaterialPackageTotal"));
-              if (!label || !Number.isFinite(packageQuantity) || packageQuantity <= 0 ||
-                !Number.isFinite(packageTotal) || packageTotal < 0) {
-                setNotice({ kind: "error", text: "أدخل اسم المادة وكمية العبوة وسعرها الإجمالي." });
-                return;
-              }
-              const materialKey = `custom_${crypto.randomUUID()}`;
-              void run("saveWorkshopMaterialCost", {
-                materialKey,
-                label,
-                unit,
-                unitCost: packageTotal / packageQuantity,
-                inventoryItemId: null,
-              }, `تمت إضافة ${label} وحساب سعر الوحدة.`);
-              event.currentTarget.reset();
-            }}
-          >
-            <label className="block text-xs font-bold text-[#65716a]">
-              مادة جديدة
-              <input name="newMaterialName" required maxLength={100} placeholder="مثال: موتيف MDF" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
-            </label>
-            <label className="block text-xs font-bold text-[#65716a]">
-              وحدة الحساب
-              <input name="newMaterialUnit" list="workshop-material-units" defaultValue="piece" required maxLength={24} placeholder="مثال: سنتيمتر أو لوح" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
-            </label>
-            <label className="block text-xs font-bold text-[#65716a]">
-              عدد الوحدات في العبوة
-              <WesternNumericInput name="newMaterialPackageQuantity" min="0.001" step="0.001" required defaultValue="1" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
-            </label>
-            <label className="block text-xs font-bold text-[#65716a]">
-              سعر العبوة الإجمالي (دج)
-              <WesternNumericInput name="newMaterialPackageTotal" min="0" step="0.01" required defaultValue="0" className="mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm" />
-            </label>
-            <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 self-end rounded-xl bg-[#17483d] px-4 text-xs font-bold text-white disabled:opacity-60">
-              <Plus className="size-4" /> إضافة مادة
-            </button>
-          </form>
-          <datalist id="workshop-material-units">{units.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}</datalist>
-          <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-[#77817b]">
-            <Boxes className="mt-0.5 size-4 shrink-0" />
-            ربط المادة بالمخزون للمطابقة فقط؛ الحاسبة لا تخصم الكميات ولا تنشئ طلب إنتاج.
-          </p>
         </section>
       </div>
     </main>
   );
 }
 
-type WizardMaterialDraft = {
-  name: string;
-  category: string;
-  unit: string;
-  quantity: number;
-  minimumQuantity: number;
-  packageQuantity: number;
-  packageTotal: number;
-};
-
-function ReferenceModelWizard({
+function ModelEditor({
+  model,
   inventory,
   costs,
-  busy,
-  onCancel,
-  onSave,
-  onAddMaterial,
-}: {
-  inventory: QworxInventoryItem[];
-  costs: QworxWorkshopMaterialCost[];
-  busy: boolean;
-  onCancel: () => void;
-  onSave: (data: Record<string, unknown>) => Promise<void>;
-  onAddMaterial: (
-    input: WizardMaterialDraft,
-    existingItem?: QworxInventoryItem,
-  ) => Promise<{ item: QworxInventoryItem | null; error?: string }>;
-}) {
-  const [step, setStep] = useState(1);
-  const [type, setType] = useState<ReferenceModelType | null>(null);
-  const [otherType, setOtherType] = useState("");
-  const [name, setName] = useState("");
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
-  const [laborCost, setLaborCost] = useState("0");
-  const [error, setError] = useState("");
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [priceTarget, setPriceTarget] = useState<QworxInventoryItem | null>(null);
-
-  const orderedInventory = [...inventory].sort(
-    (left, right) => inventoryPriority(left) - inventoryPriority(right),
-  );
-  const priceFor = (item: QworxInventoryItem) =>
-    costs.find((cost) => cost.inventoryItemId === item.id && cost.unit === item.unit);
-  const picked = orderedInventory.filter((item) => (quantities[item.id] ?? 0) > 0);
-  const materialTotal = picked.reduce((total, item) => {
-    const cost = priceFor(item);
-    return total + (quantities[item.id] ?? 0) * numeric(cost?.unitCost);
-  }, 0);
-  const labor = Math.max(0, Number(laborCost) || 0);
-  const selectedTypeLabel =
-    type === "other"
-      ? otherType.trim()
-      : typeOptions.find((option) => option.value === type)?.label ?? "";
-
-  const chooseStep = (nextStep: number) => {
-    setError("");
-    setStep(nextStep);
-  };
-
-  const submit = async () => {
-    setError("");
-    if (!type) {
-      setError("اختر نوع الصالون");
-      setStep(1);
-      return;
-    }
-    if (type === "other" && !otherType.trim()) {
-      setError("اكتب نوع الصالون");
-      setStep(1);
-      return;
-    }
-    if (!picked.length) {
-      setError("حدّد استهلاك مادة واحدة على الأقل من المخزون.");
-      setStep(3);
-      return;
-    }
-    const missingPrices = picked.filter((item) => !priceFor(item));
-    if (missingPrices.length) {
-      setError("سجّل سعر الشراء للمواد المحددة أولاً.");
-      setStep(3);
-      return;
-    }
-    await onSave({
-      name: name.trim() || null,
-      category: type === "other" ? otherType.trim() : "",
-      type,
-      typeLabel: type === "other" ? otherType.trim() : "",
-      sofaType: type,
-      standardLengthCm: null,
-      standardWidthCm: null,
-      seatCount: null,
-      woodQuantity: 0,
-      fabricQuantity: 0,
-      foamQuantity: 0,
-      glueQuantity: 0,
-      agrafesQuantity: 0,
-      laborCost: labor,
-      materialItems: picked.map((item) => ({
-        materialId: item.id,
-        quantity: quantities[item.id] ?? 0,
-      })),
-      components: [
-        {
-          id: crypto.randomUUID(),
-          name: selectedTypeLabel || "الصالون",
-          defaultQuantity: 1,
-          length: null,
-          lengthUnit: "cm",
-          laborCost: labor,
-          materialUse: picked.map((item) => ({
-            materialKey: priceFor(item)!.materialKey,
-            quantity: quantities[item.id] ?? 0,
-            unit: item.unit,
-            scaleWithLength: false,
-          })),
-        },
-      ],
-    });
-  };
-
-  const handleAddMaterial = async (draft: WizardMaterialDraft, existing?: QworxInventoryItem) => {
-    const result = await onAddMaterial(draft, existing);
-    if (result.error) {
-      return { success: false, item: result.item, error: result.error };
-    }
-    setError("");
-    setSheetOpen(false);
-    setPriceTarget(null);
-    return { success: true, item: result.item };
-  };
-
-  return (
-    <section
-      data-testid="wizard-reference-model"
-      className="mx-auto mb-5 max-w-md rounded-2xl border border-[#dce0d8] bg-[#fbfaf6] shadow-sm"
-    >
-      <div className="px-4 pb-5 pt-4 sm:px-5">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          {step === 1 ? (
-            <button
-              type="button"
-              onClick={onCancel}
-              aria-label="إلغاء وإغلاق"
-              data-testid="button-cancel-model-wizard"
-              className="flex size-12 items-center justify-center rounded-xl border border-[#e2e3da] text-[#64736b]"
-            >
-              <X className="size-5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => chooseStep(step - 1)}
-              aria-label="الرجوع للخطوة السابقة"
-              data-testid={`button-back-model-step-${step}`}
-              className="flex size-12 items-center justify-center rounded-xl border border-[#e2e3da] text-[#64736b]"
-            >
-              <ArrowLeft className="size-5 rtl:rotate-180" />
-            </button>
-          )}
-          <p className="text-sm font-extrabold text-[#43544b]" data-testid="text-model-wizard-step">
-            الخطوة {step} من 4
-          </p>
-          <span className="size-12" aria-hidden="true" />
-        </div>
-
-        <div className="grid grid-cols-4 gap-2" aria-label={`تقدم النموذج: ${step} من 4`}>
-          {[1, 2, 3, 4].map((part) => (
-            <span
-              key={part}
-              data-testid={`progress-model-step-${part}`}
-              className={`h-2 rounded-full ${part <= step ? "bg-[#47805e]" : "bg-[#e3e6df]"}`}
-            />
-          ))}
-        </div>
-
-        <div className="min-h-[360px] pt-6">
-          {step === 1 ? (
-            <>
-              <h3 data-testid="heading-model-wizard-type" className="text-2xl font-extrabold leading-tight">شنو نوع الصالون؟</h3>
-              <div className="mt-5 grid grid-cols-2 gap-3">
-                {typeOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={type === option.value}
-                    data-testid={`button-model-type-${option.value}`}
-                    onClick={() => {
-                      setType(option.value);
-                      setError("");
-                    }}
-                    className={`min-h-[76px] rounded-2xl border-2 px-3 text-base font-extrabold transition ${
-                      type === option.value
-                        ? "border-[#4d8b61] bg-[#e6f2e7] text-[#285a3b]"
-                        : "border-[#e1e4dc] bg-white text-[#34433b]"
-                    } ${option.value === "other" ? "col-span-2" : ""}`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              {type === "other" ? (
-                <label className="mt-4 block text-base font-bold">
-                  اكتب النوع
-                  <input
-                    value={otherType}
-                    onChange={(event) => setOtherType(event.target.value)}
-                    maxLength={80}
-                    placeholder="مثال: طاولة و6 كراسي"
-                    data-testid="input-model-other-type"
-                    className="mt-2 h-14 w-full rounded-xl border border-[#dce0d8] bg-white px-4 text-base outline-none focus:border-[#5d906f]"
-                  />
-                </label>
-              ) : null}
-            </>
-          ) : null}
-
-          {step === 2 ? (
-            <>
-              <h3 data-testid="heading-model-wizard-name" className="text-2xl font-extrabold leading-tight">شنو اسم الموديل؟</h3>
-              <label className="mt-7 block text-base font-bold">
-                اسم الموديل
-                <input
-                  autoFocus
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  maxLength={80}
-                  placeholder="مثال: فيرونا"
-                  data-testid="input-model-wizard-name"
-                  className="mt-3 h-16 w-full rounded-2xl border border-[#dce0d8] bg-white px-4 text-xl outline-none focus:border-[#5d906f]"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setName("");
-                  chooseStep(3);
-                }}
-                data-testid="button-skip-model-name"
-                className="mt-5 min-h-12 rounded-lg px-2 text-base font-bold text-[#587463] underline underline-offset-4"
-              >
-                تخطّى، بلا اسم
-              </button>
-            </>
-          ) : null}
-
-          {step === 3 ? (
-            <>
-              <h3 data-testid="heading-model-wizard-materials" className="text-2xl font-extrabold leading-tight">شنو استهلكت في هذا الصالون؟</h3>
-              {orderedInventory.length ? (
-                <div className="mt-4 space-y-2.5">
-                  {orderedInventory.map((item) => {
-                    const value = quantities[item.id] ?? 0;
-                    const cost = priceFor(item);
-                    const stepSize = isMeterUnit(item.unit) ? 0.5 : 1;
-                    return (
-                      <article
-                        key={item.id}
-                        data-testid={`row-model-material-${item.id}`}
-                        className="flex min-h-[76px] items-center gap-2 rounded-2xl border border-[#e4e6df] bg-white px-3 py-2"
-                      >
-                        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#f0eee5] text-[#65704f]">
-                          <Boxes className="size-5" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-base font-extrabold">{item.name}</p>
-                          <p className="mt-0.5 text-xs text-[#738078]">
-                            {unitLabel(item.unit)}
-                            {cost ? ` · ${money(cost.unitCost)} دج / ${unitLabel(cost.unit)}` : null}
-                          </p>
-                          {!cost ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPriceTarget(item);
-                                setSheetOpen(true);
-                                setError("");
-                              }}
-                              data-testid={`button-register-material-price-${item.id}`}
-                              className="mt-1 min-h-8 text-xs font-bold text-[#a05f36] underline underline-offset-2"
-                            >
-                              سجّل سعر الشراء
-                            </button>
-                          ) : null}
-                        </div>
-                        <QuantityCounter
-                          value={value}
-                          step={stepSize}
-                          unit={unitLabel(item.unit)}
-                          ariaLabel={`استهلاك ${item.name}`}
-                          incrementTestId={`button-increase-material-${item.id}`}
-                          decrementTestId={`button-decrease-material-${item.id}`}
-                          inputTestId={`text-material-quantity-${item.id}`}
-                          incrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
-                          decrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb] text-[#58655d]"
-                          incrementIcon={<Plus className="size-6" />}
-                          decrementIcon={<span className="text-2xl leading-none">−</span>}
-                          onChange={(next) => setQuantities((current) => ({ ...current, [item.id]: next }))}
-                        />
-                        <span className="sr-only">الزيادة بمقدار {stepSize}</span>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="mt-5 rounded-2xl border border-dashed border-[#c9d5ca] bg-[#f4f7f1] px-4 py-6 text-center">
-                  <ClipboardList className="mx-auto size-8 text-[#65806d]" />
-                  <p className="mt-3 text-base font-bold">ما عندكش مواد في المخزون. زيد أول مادة.</p>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setPriceTarget(null);
-                  setSheetOpen(true);
-                  setError("");
-                }}
-                data-testid="button-add-material-from-wizard"
-                className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#8da991] bg-[#f7f9f4] px-3 text-base font-extrabold text-[#42694e]"
-              >
-                <Plus className="size-5" /> زيد مادة أخرى
-              </button>
-              {error ? <p role="alert" className="mt-3 text-sm font-bold text-[#963d2e]">{error}</p> : null}
-              {picked.some((item) => !priceFor(item)) ? (
-                <p className="mt-3 text-sm leading-6 text-[#8b633d]">
-                  أدخل سعر الشراء للمواد المحددة حتى يظهر مجموع التكلفة بدقة.
-                </p>
-              ) : null}
-            </>
-          ) : null}
-
-          {step === 4 ? (
-            <>
-              <h3 data-testid="heading-model-wizard-labor" className="text-2xl font-extrabold leading-tight">كم الأجرة؟</h3>
-              <label className="mt-6 block text-base font-bold">
-                أجرة الخدمة للصالون
-                <div className="mt-3 flex h-16 items-center rounded-2xl border border-[#dce0d8] bg-white px-4 focus-within:border-[#5d906f]">
-                  <WesternNumericInput
-                    inputMode="decimal"
-                    min="0"
-                    step="1"
-                    value={laborCost}
-                    onChange={(event) => setLaborCost(event.target.value)}
-                    data-testid="input-model-labor-cost"
-                    className="h-full min-w-0 flex-1 bg-transparent text-2xl font-extrabold tabular-nums outline-none"
-                  />
-                  <span className="text-lg font-extrabold text-[#68756d]">دج</span>
-                </div>
-              </label>
-              <div className="mt-6 space-y-3 rounded-2xl bg-[#f1f3ed] p-4" data-testid="summary-model-cost">
-                <CostSummaryLine label="تكلفة المواد (من المخزون)" value={`${money(materialTotal)} دج`} />
-                <CostSummaryLine label="الأجرة" value={`${money(labor)} دج`} />
-                <div className="border-t border-[#d9ded5] pt-3">
-                  <CostSummaryLine
-                    label="تكلفة الصالون"
-                    value={`${money(materialTotal + labor)} دج`}
-                    strong
-                  />
-                </div>
-              </div>
-            </>
-          ) : null}
-        </div>
-
-        {error && step !== 3 ? (
-          <p role="alert" className="mb-3 text-sm font-bold text-[#963d2e]">{error}</p>
-        ) : null}
-      </div>
-
-      <div className="sticky bottom-0 border-t border-[#e6e8e1] bg-[#fbfaf6]/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-5">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            if (step === 1) {
-              if (!type) {
-                setError("اختر نوع الصالون");
-                return;
-              }
-              if (type === "other" && !otherType.trim()) {
-                setError("اكتب نوع الصالون");
-                return;
-              }
-              chooseStep(2);
-            } else if (step === 2) {
-              chooseStep(3);
-            } else if (step === 3) {
-              if (!picked.length) {
-                setError("حدّد استهلاك مادة واحدة على الأقل من المخزون.");
-                return;
-              }
-              const unpriced = picked.some((item) => !priceFor(item));
-              if (unpriced) {
-                setError("سجّل سعر الشراء للمواد المحددة أولاً.");
-                return;
-              }
-              chooseStep(4);
-            } else {
-              void submit();
-            }
-          }}
-          data-testid={step === 4 ? "button-save-model-wizard" : `button-next-model-step-${step}`}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#17483d] px-5 text-lg font-extrabold text-white disabled:cursor-wait disabled:opacity-60"
-        >
-          {busy ? (
-            <>
-              <RefreshCw className="size-5 animate-spin" /> جارٍ الحفظ…
-            </>
-          ) : step === 4 ? (
-            <>
-              <Check className="size-5" /> حفظ النموذج
-            </>
-          ) : (
-            "التالي"
-          )}
-        </button>
-      </div>
-
-      {sheetOpen ? (
-        <WizardMaterialSheet
-          busy={busy}
-          initialItem={priceTarget}
-          onClose={() => {
-            setSheetOpen(false);
-            setPriceTarget(null);
-          }}
-          onSave={handleAddMaterial}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-const typeOptions: Array<{ value: ReferenceModelType; label: string }> = [
-  { value: "seven_seats", label: "7 مقاعد" },
-  { value: "six_seats", label: "6 مقاعد" },
-  { value: "corner_l", label: "زاوية L" },
-  { value: "corner_u", label: "زاوية U" },
-  { value: "other", label: "نوع آخر" },
-];
-
-const inventoryPriority = (item: QworxInventoryItem) => {
-  const value = `${item.name} ${item.category}`.toLocaleLowerCase();
-  if (item.category === "wood" || /حطب|خشب|wood/.test(value)) return 0;
-  if (item.category === "foam" || /إسفنج|اسفنج|foam/.test(value)) return 1;
-  if (item.category === "fabric" || /قماش|fabric/.test(value)) return 2;
-  if (/غراء|لزاقة|glue/.test(value)) return 3;
-  if (/agraf|غاف|agrafe|إيقاف/.test(value)) return 4;
-  if (/أرجل|رجل|legs?/.test(value)) return 5;
-  return 6;
-};
-
-const isMeterUnit = (unit: string) => ["meter", "m", "متر"].includes(unit);
-
-function CostSummaryLine({
-  label,
-  value,
-  strong = false,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-}) {
-  return (
-    <div className={`flex items-center justify-between gap-3 ${strong ? "text-lg font-extrabold" : "text-base font-semibold"}`}>
-      <span>{label}</span>
-      <span className="shrink-0 tabular-nums">{value}</span>
-    </div>
-  );
-}
-
-function WizardMaterialSheet({
-  initialItem,
-  busy,
-  onClose,
-  onSave,
-}: {
-  initialItem: QworxInventoryItem | null;
-  busy: boolean;
-  onClose: () => void;
-  onSave: (
-    draft: WizardMaterialDraft,
-    existingItem?: QworxInventoryItem,
-  ) => Promise<{ success: boolean; item: QworxInventoryItem | null; error?: string }>;
-}) {
-  const [draft, setDraft] = useState<WizardMaterialDraft>(() => ({
-    name: initialItem?.name ?? "",
-    category: initialItem?.category ?? "wood",
-    unit: initialItem?.unit ?? "board",
-    quantity: Number(initialItem?.quantity ?? 0),
-    minimumQuantity: Number(initialItem?.minimumQuantity ?? 0),
-    packageQuantity: 1,
-    packageTotal: 0,
-  }));
-  const [pendingItem, setPendingItem] = useState<QworxInventoryItem | null>(null);
-  const [error, setError] = useState("");
-  const [priceStep, setPriceStep] = useState(100);
-  const existing = initialItem ?? pendingItem;
-  const quantityStep = isMeterUnit(draft.unit) ? 0.5 : 1;
-  const change = (key: keyof WizardMaterialDraft, value: string | number) =>
-    setDraft((current) => ({ ...current, [key]: value }));
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError("");
-    if (!draft.name.trim() || draft.packageQuantity <= 0) {
-      setError("أدخل اسم المادة وتأكد من كمية العبوة.");
-      return;
-    }
-    const result = await onSave(
-      { ...draft, name: draft.name.trim() },
-      existing ?? undefined,
-    );
-    if (result.item) setPendingItem(result.item);
-    if (result.success) return;
-    setError(result.error ?? "تعذرت الإضافة. راجع البيانات وحاول مرة أخرى.");
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-[80] flex items-end bg-black/40 sm:items-center sm:justify-center sm:p-4"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="wizard-add-material-title"
-        dir="rtl"
-        data-testid="sheet-add-wizard-material"
-        className="max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-[#fbfaf6] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-5"
-      >
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <h4 id="wizard-add-material-title" className="text-xl font-extrabold">
-              {existing ? "سعر شراء المادة" : "زيد مادة للمخزون"}
-            </h4>
-            <p className="mt-1 text-sm text-[#748078]">
-              {existing ? existing.name : "تظهر مباشرة في قائمة الاستهلاك"}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="إغلاق"
-            data-testid="button-close-add-material-sheet"
-            className="flex size-12 items-center justify-center rounded-xl border border-[#e2e3da]"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-        <form onSubmit={submit} className="space-y-4">
-          {!existing ? (
-            <>
-              <label className="block text-base font-bold">
-                اسم المادة
-                <input
-                  autoFocus
-                  value={draft.name}
-                  onChange={(event) => change("name", event.target.value)}
-                  maxLength={100}
-                  placeholder="مثال: حطب ميتبلاكس"
-                  data-testid="input-new-wizard-material-name"
-                  className="mt-2 h-14 w-full rounded-xl border border-[#dce0d8] bg-white px-4 text-base"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block text-sm font-bold">
-                  النوع
-                  <select
-                    value={draft.category}
-                    onChange={(event) => change("category", event.target.value)}
-                    data-testid="select-new-wizard-material-category"
-                    className="mt-2 h-12 w-full rounded-xl border border-[#dce0d8] bg-white px-2 text-base"
-                  >
-                    <option value="wood">خشب</option>
-                    <option value="foam">إسفنج</option>
-                    <option value="fabric">قماش</option>
-                    <option value="accessories">لوازم وإكسسوارات</option>
-                  </select>
-                </label>
-                <label className="block text-sm font-bold">
-                  الوحدة
-                  <select
-                    value={draft.unit}
-                    onChange={(event) => {
-                      const nextUnit = event.target.value;
-                      change("unit", nextUnit);
-                    }}
-                    data-testid="select-new-wizard-material-unit"
-                    className="mt-2 h-12 w-full rounded-xl border border-[#dce0d8] bg-white px-2 text-base"
-                  >
-                    {inventoryUnits.map((unit) => (
-                      <option key={unit.value} value={unit.value}>{unit.label}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="space-y-3 rounded-2xl bg-[#f1f3ed] p-3">
-                <MaterialSheetCounter
-                  label="الرصيد الأولي"
-                  value={draft.quantity}
-                  unit={unitLabel(draft.unit)}
-                  step={quantityStep}
-                  onChange={(value) => change("quantity", value)}
-                />
-                <MaterialSheetCounter
-                  label="حد التنبيه"
-                  value={draft.minimumQuantity}
-                  unit={unitLabel(draft.unit)}
-                  step={quantityStep}
-                  onChange={(value) => change("minimumQuantity", value)}
-                />
-              </div>
-            </>
-          ) : null}
-
-          <div className="space-y-3 rounded-2xl border border-[#e2e3da] p-3">
-            <p className="text-sm font-extrabold">سعر الشراء المسجل</p>
-            <MaterialSheetCounter
-              label="عدد الوحدات في العبوة"
-              value={draft.packageQuantity}
-              unit={unitLabel(draft.unit)}
-              step={1}
-              onChange={(value) => change("packageQuantity", value)}
-            />
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-sm font-bold">سعر العبوة الكامل</span>
-                <span className="text-sm font-extrabold">{money(draft.packageTotal)} دج</span>
-              </div>
-              <div className="flex items-center justify-center gap-2">
-                {[1, 100, 1000].map((amount) => (
-                  <button
-                    key={amount}
-                    type="button"
-                    aria-pressed={priceStep === amount}
-                    onClick={() => setPriceStep(amount)}
-                    data-testid={`button-price-step-${amount}`}
-                    className={`min-h-11 rounded-xl px-3 text-sm font-bold ${priceStep === amount ? "bg-[#dcebdd] text-[#315d40]" : "bg-[#f1f1eb] text-[#65716a]"}`}
-                  >
-                    ±{amount}
-                  </button>
-                ))}
-              </div>
-              <QuantityCounter
-                value={draft.packageTotal}
-                step={priceStep}
-                unit="دج"
-                ariaLabel="سعر العبوة"
-                decrementFirst
-                decrementTestId="button-decrease-package-price"
-                incrementTestId="button-increase-package-price"
-                decrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb]"
-                incrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
-                decrementIcon={<span className="text-2xl">−</span>}
-                incrementIcon={<Plus className="size-6" />}
-                onChange={(value) => change("packageTotal", value)}
-                className="mt-2 justify-center gap-3"
-              />
-              <p className="mt-2 text-center text-xs text-[#77817b]">
-                {money(draft.packageTotal / Math.max(1, draft.packageQuantity))} دج لكل {unitLabel(draft.unit)}
-              </p>
-            </div>
-          </div>
-          {error ? <p role="alert" className="text-sm font-bold text-[#963d2e]">{error}</p> : null}
-          <button
-            type="submit"
-            disabled={busy}
-            data-testid="button-save-wizard-material"
-            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#17483d] text-base font-extrabold text-white disabled:opacity-60"
-          >
-            <Check className="size-5" /> حفظ المادة
-          </button>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-function MaterialSheetCounter({
-  label,
-  value,
-  unit,
-  step,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  unit: string;
-  step: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="min-w-0">
-        <p className="text-sm font-bold">{label}</p>
-        <p className="text-xs text-[#77817b]">{unit} · زيادة {step}</p>
-      </div>
-      <QuantityCounter
-        value={value}
-        step={step}
-        unit={unit}
-        ariaLabel={label}
-        testId={`counter-${label.replace(/\s+/g, "-")}`}
-        incrementTestId={`button-increase-${label.replace(/\s+/g, "-")}`}
-        decrementTestId={`button-decrease-${label.replace(/\s+/g, "-")}`}
-        incrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#e8f0e8] text-[#315d40]"
-        decrementButtonClassName="flex size-12 items-center justify-center rounded-xl bg-[#f1f1eb]"
-        incrementIcon={<Plus className="size-5" />}
-        decrementIcon={<span className="text-2xl">−</span>}
-        onChange={onChange}
-      />
-    </div>
-  );
-}
-
-function ModelForm({
-  model,
-  costs,
+  stagePrices,
   busy,
   onCancel,
   onSave,
 }: {
   model: QworxWorkshopModel | null;
+  inventory: Array<{ id: string; name: string; unit: string }>;
   costs: QworxWorkshopMaterialCost[];
+  stagePrices: Array<{ modelId?: string; stageKey: string; priceDzd: number }>;
   busy: boolean;
   onCancel: () => void;
-  onSave: (data: Record<string, unknown>) => Promise<void>;
+  onSave: (payload: Record<string, unknown>) => Promise<void>;
 }) {
-  const [error, setError] = useState("");
-  const [components, setComponents] = useState(() => {
-    if (model?.components?.length) return model.components;
-    return [{
-      id: "legacy-component",
-      name: model ? "الصالون" : "",
-      defaultQuantity: 1,
-      length: model?.standardLengthCm ?? null,
-      lengthUnit: "cm" as const,
-      laborCost: numeric(model?.laborCost),
-      materialUse: sofaMaterials
-        .map(({ key, field, defaultUnit }) => {
-          const quantity = numeric(model?.[field]);
-          return quantity > 0
-            ? { materialKey: key, quantity, unit: defaultUnit, scaleWithLength: defaultUnit === "meter" }
-            : null;
-        })
-        .filter((entry): entry is NonNullable<typeof entry> => entry !== null),
-    }];
+  const normalizedModel = model ? normalizeSalonModel(model, inventory, costs) : null;
+  const [name, setName] = useState(model?.name ?? "");
+  const [shape, setShape] = useState(normalizedModel?.shape ?? "normal");
+  const [seatCount, setSeatCount] = useState(normalizedModel?.seatCount ?? 7);
+  const [pieces, setPieces] = useState<PieceDraft[]>(() =>
+    normalizedModel?.pieces.length
+      ? normalizedModel.pieces.map((piece) => ({
+          id: piece.id || uid(),
+          name: piece.name,
+          length: piece.lengthCm == null ? "" : String(piece.lengthCm),
+        }))
+      : suggestedPieces("normal", 7).map((pieceName) => ({
+          id: uid(),
+          name: pieceName,
+          length: "",
+        })),
+  );
+  const [piecesCustomized, setPiecesCustomized] = useState(
+    Boolean(model?.components?.length),
+  );
+  const [materials, setMaterials] = useState<MaterialDraft[]>(() =>
+    normalizedModel?.materials.map((material) => ({
+      id: material.key,
+      name: material.label,
+      quantity: String(material.quantity),
+      unit: material.unit,
+      unitPrice: material.unitPrice == null ? "" : String(material.unitPrice),
+      inventoryItemId: material.inventoryItemId ?? "",
+      fixed: material.fixed,
+      manualPrice: material.manualPrice ?? false,
+    })) ?? [],
+  );
+  const existingStagePrices = stagePrices.filter((entry) => entry.modelId === model?.id);
+  const [labor, setLabor] = useState<StageDraft>({
+    carcass: String(existingStagePrices.find((entry) => entry.stageKey === "carcass")?.priceDzd ?? 0),
+    padding: String(existingStagePrices.find((entry) => entry.stageKey === "padding")?.priceDzd ?? 0),
+    assembly: String(existingStagePrices.find((entry) => entry.stageKey === "assembly")?.priceDzd ?? model?.laborCost ?? 0),
   });
+  const [error, setError] = useState("");
+
+  const materialTotal = materials.reduce((sum, item) => {
+    const linked = inventory.find((entry) => entry.id === item.inventoryItemId);
+    const knownCost = costs.find((entry) =>
+      entry.materialKey === item.id ||
+      (linked && entry.inventoryItemId === linked.id) ||
+      (entry.label.trim() === item.name.trim() && entry.unit === item.unit),
+    );
+    const cost =
+      item.manualPrice && item.unitPrice.trim()
+        ? n(item.unitPrice)
+        : knownCost?.unitCost ?? (item.unitPrice.trim() ? n(item.unitPrice) : undefined);
+    return sum + (cost === undefined ? 0 : n(item.quantity) * n(cost));
+  }, 0);
+  const laborTotal = Object.values(labor).reduce((sum, value) => sum + n(value), 0);
+  const hasMissingCost = materials.some((item) => {
+    const linked = inventory.find((entry) => entry.id === item.inventoryItemId);
+    const knownCost = costs.some((entry) =>
+      entry.materialKey === item.id ||
+      (linked && entry.inventoryItemId === linked.id) ||
+      (entry.label.trim() === item.name.trim() && entry.unit === item.unit),
+    );
+    return !knownCost && !(item.manualPrice && item.unitPrice.trim());
+  });
+  const currentCost = materialTotal + laborTotal;
+
+  const updatePiece = (id: string, patch: Partial<PieceDraft>) =>
+    setPieces((current) => current.map((piece) => piece.id === id ? { ...piece, ...patch } : piece));
+  const updateMaterial = (id: string, patch: Partial<MaterialDraft>) =>
+    setMaterials((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  const addPiece = (pieceName: string) => {
+    setPiecesCustomized(true);
+    setPieces((current) => [
+      ...current,
+      { id: uid(), name: pieceName === "قطعة مخصصة" ? "قطعة جديدة" : pieceName, length: "" },
+    ]);
+  };
+  const updateSuggestedPieces = (nextShape: typeof shape, nextSeats: number) => {
+    if (piecesCustomized) return;
+    setPieces(
+      suggestedPieces(nextShape, nextSeats).map((pieceName, index) => ({
+        id: uid(),
+        name: pieceName,
+        length: pieces[index]?.length ?? "",
+      })),
+    );
+  };
+  const addMaterial = () =>
+    setMaterials((current) => [
+      ...current,
+      {
+        id: `custom_${uid()}`,
+        name: "",
+        quantity: "1",
+        unit: "piece",
+        unitPrice: "",
+        inventoryItemId: "",
+        fixed: false,
+        manualPrice: false,
+      },
+    ]);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const name = String(form.get("name") ?? "").trim();
-    const category = String(form.get("category") ?? "").trim();
-    const sofaType = String(form.get("sofaType") ?? "").trim();
-    if (!sofaType || !components.length) {
-      setError("اختر نوع النموذج وأضف قطعة واحدة على الأقل.");
-      return;
-    }
-    const cleanComponents = components.map((component) => ({
-      ...component,
-      name: component.name.trim(),
-      materialUse: component.materialUse.filter((use) => use.quantity > 0),
-    }));
-    if (cleanComponents.some((component) =>
-      !component.name ||
-      !Number.isInteger(component.defaultQuantity) ||
-      component.defaultQuantity < 1 ||
-      !Number.isFinite(component.laborCost) ||
-      component.laborCost < 0 ||
-      (component.length !== null && (!Number.isFinite(component.length) || component.length <= 0)) ||
-      component.materialUse.some((use) =>
-        !Number.isFinite(use.quantity) ||
-        use.quantity < 0 ||
-        !costs.some((cost) => cost.materialKey === use.materialKey)
-      )
-    )) {
-      setError("تحقق من أسماء القطع وكمياتها واستهلاك موادها وأجرة العمل.");
-      return;
-    }
-    const materialItemQuantities = new Map<string, number>();
-    for (const component of cleanComponents) {
-      for (const use of component.materialUse) {
-        const inventoryItemId = costs.find((cost) => cost.materialKey === use.materialKey)?.inventoryItemId;
-        if (!inventoryItemId) continue;
-        materialItemQuantities.set(
-          inventoryItemId,
-          (materialItemQuantities.get(inventoryItemId) ?? 0) +
-            use.quantity * component.defaultQuantity,
-        );
-      }
-    }
     setError("");
-    await onSave({
-      name,
-      category,
-      sofaType,
-      standardLengthCm: null,
-      standardWidthCm: null,
-      seatCount: null,
-      woodQuantity: 0,
-      fabricQuantity: 0,
-      foamQuantity: 0,
-      glueQuantity: 0,
-      agrafesQuantity: 0,
-      laborCost: cleanComponents.reduce((sum, entry) => sum + entry.laborCost * entry.defaultQuantity, 0),
-      components: cleanComponents,
-      ...(materialItemQuantities.size
-        ? {
-            materialItems: [...materialItemQuantities.entries()].map(([materialId, quantity]) => ({
-              materialId,
-              quantity,
-            })),
-          }
-        : {}),
+    if (!name.trim()) { setError("اكتب اسم الموديل."); return; }
+    if (!pieces.length || pieces.some((piece) => !piece.name.trim() || n(piece.length) <= 0)) {
+      setError("أضف اسم وطولاً صحيحاً لكل قطعة."); return;
+    }
+    if (materials.some((item) => !item.name.trim() || n(item.quantity) < 0)) {
+      setError("تحقق من اسم وكمية كل مادة."); return;
+    }
+    const materialUses = materials.filter((item) => n(item.quantity) > 0).map((item) => {
+      const linked = inventory.find((entry) => entry.id === item.inventoryItemId);
+      const known = costs.find(
+        (entry) =>
+          (linked && entry.inventoryItemId === linked.id) ||
+          (entry.label.trim() === item.name.trim() && entry.unit === item.unit),
+      );
+      const key = linked ? known?.materialKey ?? `inventory_${linked.id}` : known?.materialKey ?? item.id;
+      return {
+        materialKey: key,
+        label: item.name.trim(),
+        quantity: n(item.quantity),
+        unit: item.unit,
+        scaleWithLength: !item.fixed,
+        ...(item.manualPrice && item.unitPrice.trim() ? { unitCost: n(item.unitPrice) } : {}),
+        ...(linked ? { inventoryItemId: linked.id } : {}),
+      };
     });
+    const linkedQuantities = new Map<string, number>();
+    for (const material of materials) {
+      if (!material.inventoryItemId || n(material.quantity) <= 0) continue;
+      linkedQuantities.set(
+        material.inventoryItemId,
+        (linkedQuantities.get(material.inventoryItemId) ?? 0) + n(material.quantity),
+      );
+    }
+    const payload = {
+      name: name.trim(),
+      category: model?.category ?? "",
+      type: shape === "normal" ? "other" : shape,
+      typeLabel: shapeOptions.find((item) => item.key === shape)?.label ?? shape,
+      sofaType: shape,
+      seatCount,
+      standardLengthCm: model?.standardLengthCm ?? null,
+      standardWidthCm: model?.standardWidthCm ?? null,
+      woodQuantity: model?.woodQuantity ?? 0,
+      fabricQuantity: model?.fabricQuantity ?? 0,
+      foamQuantity: model?.foamQuantity ?? 0,
+      glueQuantity: model?.glueQuantity ?? 0,
+      agrafesQuantity: model?.agrafesQuantity ?? 0,
+      laborCost: laborTotal,
+      components: pieces.map((piece, index) => ({
+        id: piece.id,
+        name: piece.name.trim(),
+        defaultQuantity: 1,
+        length: n(piece.length),
+        lengthUnit: "cm",
+        laborCost: index === 0 ? laborTotal : 0,
+        materialUse: index === 0 ? materialUses : [],
+      })),
+      materialItems: [...linkedQuantities].map(([materialId, quantity]) => ({
+        materialId,
+        quantity,
+      })),
+      stagePrices: stageNames.map(({ key }) => ({
+        stageKey: key,
+        basis: "unit",
+        priceDzd: Math.round(n(labor[key])),
+      })),
+    };
+    await onSave(payload);
   };
-  const input =
-    "mt-1.5 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm text-[#27332e] outline-none focus:border-[#6f9381] focus:ring-2 focus:ring-[#6f9381]/15";
-  const label = "block text-xs font-bold text-[#65716a]";
 
   return (
-    <form
-      onSubmit={submit}
-      data-testid="form-workshop-model"
-      className="mb-4 rounded-2xl border border-[#dce0d8] bg-[#fbfaf6] p-4 shadow-sm sm:p-5"
-    >
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h3 className="font-extrabold">{model ? "تعديل النموذج" : "إضافة موديل وقطع الاستهلاك"}</h3>
-        <button
-          type="button"
-          onClick={onCancel}
-          data-testid="button-cancel-model"
-          aria-label="إلغاء"
-          className="rounded-lg p-2 text-[#748079] hover:bg-[#eeeee7]"
-        >
-          <X className="size-4" />
-        </button>
+    <form onSubmit={(event) => void submit(event)} data-testid="form-workshop-model" className="mb-5 rounded-[1.75rem] border border-[#d9ded3] bg-[#fbfaf5] p-4 shadow-[0_12px_35px_rgba(43,65,54,0.06)] sm:p-6">
+      <div className="flex items-start justify-between gap-3 border-b border-[#e8e6dc] pb-4">
+        <div>
+          <p className="text-xs font-bold tracking-wide text-[#a66648]">{model ? "تعديل النموذج" : "نموذج جديد"}</p>
+          <h3 className="mt-1 text-xl font-extrabold">{model ? "حدّث تفاصيل الموديل" : "أضف صالوناً"}</h3>
+        </div>
+         <button type="button" data-testid="button-cancel-model" onClick={onCancel} aria-label="إلغاء" className="flex size-12 items-center justify-center rounded-xl border border-[#e2e3da] text-[#67756d]"><X className="size-5" /></button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className={label}>
-          اسم النموذج
-          <input name="name" maxLength={100} defaultValue={model?.name ?? ""} placeholder="مثال: فيرونا" className={input} data-testid="input-model-name" />
-        </label>
-        <label className={label}>
-          النوع الأساسي / التركيبة
-          <input
-            name="sofaType"
-            list="workshop-model-types"
-            required
-            maxLength={80}
-            defaultValue={
-              model?.sofaType === "other"
-                ? model.typeLabel || model.category || "نوع آخر"
-                : sofaTypes.find((type) => type.value === (model?.type || model?.sofaType))?.label ??
-                  model?.sofaType ??
-                  "7 مقاعد"
-            }
-            placeholder="مثال: زاوية L أو 7 مقاعد"
-            className={input}
-            data-testid="input-model-type"
-          />
-          <datalist id="workshop-model-types">{sofaTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</datalist>
-        </label>
-        <label className={`${label} sm:col-span-2`}>
-          التصنيف (اختياري)
-          <input name="category" maxLength={80} defaultValue={model?.category ?? ""} placeholder="مثال: صالون منزلي، غرفة جلوس" className={input} />
-        </label>
-      </div>
-      <section className="mt-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 className="text-sm font-extrabold">القطع ومكوّناتها</h4>
-            <p className="mt-1 text-[11px] text-[#77817b]">أضف 1p أو 2p أو 3p أو فرماجة، وحدد استهلاك كل قطعة.</p>
+
+      <div className="mt-5 grid gap-5">
+        <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
+          <label className="block text-sm font-bold text-[#516159]">اسم الموديل
+            <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required placeholder="مثال: فيرونا" data-testid="input-model-name" className="mt-2 h-12 w-full rounded-xl border border-[#d8ddd3] bg-[#fffefa] px-3 text-base font-semibold text-[#293a33] outline-none focus:border-[#5d8b68]" />
+          </label>
+          <fieldset>
+            <legend className="text-sm font-bold text-[#516159]">الشكل</legend>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {shapeOptions.map((option) => (
+                <button key={option.key} type="button" aria-pressed={shape === option.key} data-testid={`button-model-shape-${option.key}`} onClick={() => { setShape(option.key); updateSuggestedPieces(option.key, seatCount); }} className={`min-h-12 rounded-xl border text-sm font-extrabold transition ${shape === option.key ? "border-[#528264] bg-[#e4efe3] text-[#28593c]" : "border-[#e0e1d8] bg-[#fffefa] text-[#67736b]"}`}>{option.label}</button>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#f1f1e8] px-3 py-3 sm:px-4">
+          <div><p className="text-sm font-extrabold">عدد المقاعد</p><p className="mt-0.5 text-xs text-[#7b857c]">اختَر من 1 إلى 7</p></div>
+          <QuantityCounter value={seatCount} min={1} max={7} onChange={(next) => { setSeatCount(next); updateSuggestedPieces(shape, next); }} ariaLabel="عدد المقاعد" testId="counter-model-seats" unit="مقاعد" />
+        </div>
+
+        <section aria-labelledby="pieces-heading">
+          <div className="flex items-end justify-between gap-2">
+            <div><h4 id="pieces-heading" className="font-extrabold">قطع الموديل وأطوالها</h4><p className="mt-1 text-xs text-[#7b857c]">الأطوال بالسنتيمتر. أضف القطع التي يتكوّن منها الصالون.</p></div>
           </div>
-          <button type="button" onClick={() => setComponents((current) => [...current, {
-            id: crypto.randomUUID(), name: "", defaultQuantity: 1, length: null, lengthUnit: "cm", laborCost: 0, materialUse: [],
-          }])} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#cad8ce] px-3 text-xs font-bold text-[#315d48]">
-            <Plus className="size-4" /> إضافة قطعة
-          </button>
-        </div>
-        <div className="space-y-3">
-          {components.map((component, index) => (
-            <section key={component.id} className="rounded-xl border border-[#e2e3da] bg-[#f8f7f1] p-3">
-              <div className="grid gap-2 sm:grid-cols-[1.2fr_.7fr_.7fr_.8fr_.9fr_auto] sm:items-end">
-                <label className={label}>اسم القطعة
-                  <input value={component.name} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, name: event.target.value } : entry))} placeholder="مثال: 3p أو فرماجة" className={input} />
+          <div className="mt-3 flex flex-wrap gap-2">
+             {piecePresets.map((preset) => <button key={preset} type="button" data-testid={`button-add-piece-${preset}`} onClick={() => addPiece(preset)} className="min-h-12 rounded-full border border-[#d7ded4] bg-[#f2f5ef] px-3 text-xs font-bold text-[#4c6854] hover:bg-[#e6eee4]"><Plus className="me-1 inline size-3.5" />{preset}</button>)}
+          </div>
+          <div className="mt-3 space-y-2">
+            {pieces.map((piece, index) => (
+              <div key={piece.id} data-testid={`row-model-piece-${index}`} className="grid grid-cols-[minmax(0,1fr)_minmax(95px,0.7fr)_40px] items-end gap-2 rounded-xl border border-[#e7e6dc] bg-[#fffefa] p-2.5">
+                <label className="text-xs font-bold text-[#707c73]">اسم القطعة
+                   <input value={piece.name} onChange={(event) => { setPiecesCustomized(true); updatePiece(piece.id, { name: event.target.value }); }} maxLength={50} data-testid={`input-piece-name-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm font-semibold text-[#304139]" />
                 </label>
-                <label className={label}>العدد القياسي
-                  <WesternNumericInput min="1" step="1" value={component.defaultQuantity} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, defaultQuantity: Number(event.target.value) } : entry))} className={input} />
+                <label className="text-xs font-bold text-[#707c73]">الطول · سم
+                   <WesternNumericInput value={piece.length} onChange={(event) => { setPiecesCustomized(true); updatePiece(piece.id, { length: event.currentTarget.value }); }} min="1" step="any" data-testid={`input-piece-length-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-center text-sm font-bold tabular-nums text-[#304139]" />
                 </label>
-                <label className={label}>الطول
-                  <WesternNumericInput min="0" step="0.1" value={component.length ?? ""} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, length: event.target.value === "" ? null : Number(event.target.value) } : entry))} placeholder="اختياري" className={input} />
-                </label>
-                <label className={label}>وحدة الطول
-                  <select value={component.lengthUnit} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, lengthUnit: event.target.value as "cm" | "meter" } : entry))} className={input}>
-                    <option value="cm">سنتيمتر</option><option value="meter">متر</option>
-                  </select>
-                </label>
-                <label className={label}>أجرة القطعة (دج)
-                  <WesternNumericInput min="0" step="0.01" value={component.laborCost} onChange={(event) => setComponents((current) => current.map((entry) => entry.id === component.id ? { ...entry, laborCost: Number(event.target.value) } : entry))} className={input} />
-                </label>
-                <button type="button" disabled={components.length === 1} onClick={() => setComponents((current) => current.filter((entry) => entry.id !== component.id))} aria-label={`حذف القطعة ${index + 1}`} className="mb-1 rounded-lg p-2 text-[#985744] disabled:opacity-30">
-                  <Trash2 className="size-4" />
-                </button>
+                 <button type="button" aria-label={`حذف ${piece.name}`} data-testid={`button-remove-piece-${index}`} onClick={() => { setPiecesCustomized(true); setPieces((current) => current.filter((entry) => entry.id !== piece.id)); }} className="mb-0.5 flex size-12 items-center justify-center rounded-lg text-[#a36b59] hover:bg-[#f7e9e4]"><Minus className="size-4" /></button>
               </div>
-              {costs.length ? (
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                  {costs.map((cost) => {
-                    const use = component.materialUse.find((entry) => entry.materialKey === cost.materialKey);
-                    const scalesWithLength = use?.scaleWithLength ?? ["meter", "centimeter", "m", "cm"].includes(cost.unit);
-                    return <label key={cost.materialKey} className={label}>
-                      {cost.label || cost.materialKey} · {unitLabel(cost.unit)}
-                      <WesternNumericInput min="0" step="0.001" value={use?.quantity ?? ""} onChange={(event) => setComponents((current) => current.map((entry) => {
-                        if (entry.id !== component.id) return entry;
-                        const remaining = entry.materialUse.filter((item) => item.materialKey !== cost.materialKey);
-                        return { ...entry, materialUse: event.target.value === "" ? remaining : [...remaining, { materialKey: cost.materialKey, quantity: Number(event.target.value), unit: cost.unit, scaleWithLength: scalesWithLength }] };
-                      }))} placeholder="0" className={input} />
-                      <span className="mt-1 flex items-center gap-1.5 text-[10px] font-medium">
-                        <input type="checkbox" checked={scalesWithLength} onChange={(event) => setComponents((current) => current.map((entry) => {
-                          if (entry.id !== component.id) return entry;
-                          const existing = entry.materialUse.find((item) => item.materialKey === cost.materialKey);
-                          const remaining = entry.materialUse.filter((item) => item.materialKey !== cost.materialKey);
-                          return { ...entry, materialUse: [...remaining, { materialKey: cost.materialKey, quantity: existing?.quantity ?? 0, unit: cost.unit, scaleWithLength: event.target.checked }] };
-                        }))} />
-                        يتغير مع طول القطعة
-                      </span>
-                    </label>;
-                  })}
+            ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="materials-heading">
+          <div className="flex items-end justify-between gap-2">
+            <div><h4 id="materials-heading" className="font-extrabold">المواد المستهلكة</h4><p className="mt-1 text-xs text-[#7b857c]">السعر اختياري. المواد غير الثابتة تزيد وتنقص مع الطول.</p></div>
+             <button type="button" data-testid="button-add-model-material" onClick={addMaterial} className="inline-flex min-h-12 items-center gap-1 rounded-lg px-2 text-xs font-extrabold text-[#3e714d]"><Plus className="size-4" /> مادة</button>
+          </div>
+          <div className="mt-3 space-y-3">
+            {materials.map((item, index) => (
+              <article key={item.id} data-testid={`row-model-material-${index}`} className="rounded-2xl border border-[#e5e5dc] bg-[#fffefa] p-3">
+                <div className="grid gap-2 sm:grid-cols-[1.2fr_0.7fr_0.7fr_0.8fr_auto] sm:items-end">
+                  <label className="text-xs font-bold text-[#707c73]">اسم المادة
+                     <input value={item.name} onChange={(event) => {
+                      const nextName = event.target.value;
+                      const match = inventory.find((entry) => entry.name.trim().toLocaleLowerCase() === nextName.trim().toLocaleLowerCase());
+                      if (!match) {
+                        updateMaterial(item.id, {
+                          name: nextName,
+                          inventoryItemId: "",
+                          ...(!item.manualPrice ? { unitPrice: "" } : {}),
+                        });
+                        return;
+                      }
+                      const matchedCost = costs.find((entry) => entry.inventoryItemId === match.id);
+                      updateMaterial(item.id, {
+                        name: match.name,
+                        inventoryItemId: match.id,
+                        unit: match.unit,
+                        manualPrice: false,
+                        unitPrice: matchedCost?.unitCost == null ? "" : String(matchedCost.unitCost),
+                      });
+                    }} list="model-inventory-names" maxLength={80} placeholder="مثال: خشب زان" data-testid={`input-material-name-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm text-[#304139]" />
+                  </label>
+                  <label className="text-xs font-bold text-[#707c73]">الكمية
+                    <WesternNumericInput value={item.quantity} onChange={(event) => updateMaterial(item.id, { quantity: event.currentTarget.value })} min="0" step="any" data-testid={`input-material-quantity-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm tabular-nums" />
+                  </label>
+                  <label className="text-xs font-bold text-[#707c73]">الوحدة
+                    <select value={item.unit} onChange={(event) => updateMaterial(item.id, { unit: event.target.value })} data-testid={`select-material-unit-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm">
+                      {unitOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-bold text-[#707c73]">سعر الوحدة · دج <span className="font-normal">(اختياري)</span>
+                    <WesternNumericInput value={item.unitPrice} onChange={(event) => updateMaterial(item.id, { unitPrice: event.currentTarget.value, manualPrice: true })} min="0" step="any" placeholder="—" data-testid={`input-material-price-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm tabular-nums" />
+                  </label>
+                  <button type="button" aria-label="حذف المادة" data-testid={`button-remove-material-${index}`} onClick={() => setMaterials((current) => current.filter((entry) => entry.id !== item.id))} className="flex size-12 items-center justify-center rounded-lg text-[#a36b59] hover:bg-[#f7e9e4]"><Trash2 className="size-4" /></button>
                 </div>
-              ) : <p className="mt-3 rounded-lg bg-[#f7eadf] px-3 py-2 text-xs text-[#8c5038]">أضف المواد وأسعار وحداتها أولاً لتسجيل استهلاك هذه القطعة.</p>}
-            </section>
-          ))}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#eeede5] pt-2.5">
+                  <label className="flex min-h-9 items-center gap-2 text-xs font-semibold text-[#66736a]">
+                    <input type="checkbox" checked={item.fixed} onChange={(event) => updateMaterial(item.id, { fixed: event.target.checked })} data-testid={`checkbox-material-fixed-${index}`} className="size-5 accent-[#39714c]" />
+                    كمية ثابتة لا تتغير مع الطول
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-[#7c857d]">
+                    <Layers3 className="size-4" />
+                    مطابقة المخزون
+                    <select value={item.inventoryItemId} onChange={(event) => {
+                      const match = inventory.find((entry) => entry.id === event.target.value);
+                      const matchedCost = match ? costs.find((entry) => entry.inventoryItemId === match.id) : null;
+                      updateMaterial(item.id, {
+                        inventoryItemId: event.target.value,
+                        manualPrice: false,
+                        unitPrice: matchedCost?.unitCost == null ? "" : String(matchedCost.unitCost),
+                        ...(match ? { name: match.name, unit: match.unit } : {}),
+                      });
+                    }} data-testid={`select-material-inventory-${index}`} className="h-12 max-w-[180px] rounded-lg border border-[#e1e3da] bg-white px-2 text-xs text-[#48574e]">
+                      <option value="">بدون ربط</option>{inventory.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </article>
+            ))}
+          </div>
+          <datalist id="model-inventory-names">{inventory.map((entry) => <option key={entry.id} value={entry.name} />)}</datalist>
+        </section>
+
+        <section aria-labelledby="labor-heading">
+          <div><h4 id="labor-heading" className="font-extrabold">اليد العاملة</h4><p className="mt-1 text-xs text-[#7b857c]">القيمة لكل صالون، وتُحسب ضمن التقدير.</p></div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {stageNames.map(({ key, label }) => (
+              <label key={key} className="block rounded-xl border border-[#e6e5dc] bg-[#fffefa] p-3 text-xs font-bold text-[#707c73]">{label} · دج
+                <WesternNumericInput value={labor[key]} onChange={(event) => setLabor((current) => ({ ...current, [key]: event.currentTarget.value }))} min="0" step="any" data-testid={`input-labor-${key}`} className="mt-1.5 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm tabular-nums text-[#304139]" />
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <div data-testid="text-model-current-cost" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#e8ede4] px-4 py-3">
+          <div><p className="text-sm font-extrabold text-[#365645]">تكلفة الموديل الحالية</p><p className="mt-0.5 text-xs text-[#758078]">{hasMissingCost ? "المجموع تقديري للمواد المسعّرة فقط" : "مواد + يد عاملة"}</p></div>
+          <strong className="text-xl tabular-nums text-[#244d39]">{money(currentCost)} <span className="text-xs">دج</span></strong>
         </div>
-      </section>
-      {error && (
-        <p role="alert" className="mt-3 text-sm font-semibold text-[#963d2e]">
-          {error}
-        </p>
-      )}
-      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button
-          type="button"
-          onClick={onCancel}
-          data-testid="button-cancel-model-form"
-          className="min-h-11 rounded-xl border border-[#dce0d8] px-4 text-sm font-bold text-[#66736d]"
-        >
-          إلغاء
-        </button>
-        <button
-          type="submit"
-          disabled={busy}
-          aria-busy={busy}
-          data-testid="button-save-model"
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#17483d] px-5 text-sm font-bold text-[#f8f6ef] disabled:opacity-60"
-        >
-          {busy ? (
-            <>
-              <RefreshCw className="size-4 animate-spin" /> جارٍ الحفظ…
-            </>
-          ) : (
-            <>
-              <Check className="size-4" /> حفظ النموذج
-            </>
-          )}
-        </button>
+        {error ? <p role="alert" data-testid="status-model-form-error" className="rounded-lg bg-[#f8e8e2] px-3 py-2 text-sm font-semibold text-[#984d3a]">{error}</p> : null}
+        <div className="flex flex-col-reverse gap-2 border-t border-[#e8e6dc] pt-4 sm:flex-row sm:justify-end">
+          <button type="button" data-testid="button-cancel-model-form" onClick={onCancel} className="min-h-12 rounded-xl border border-[#dce0d8] px-5 text-sm font-bold text-[#65736a]">إلغاء</button>
+          <button type="submit" disabled={busy} data-testid="button-save-model" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#1d5145] px-5 text-sm font-extrabold text-white disabled:opacity-60"><Save className="size-4" />{busy ? "جارٍ الحفظ…" : model ? "حفظ التعديلات" : "حفظ الموديل"}</button>
+        </div>
       </div>
     </form>
   );
@@ -1405,338 +661,215 @@ function ModelForm({
 function ModelCard({
   model,
   costs,
-  busy,
+  inventory,
+  stagePrices,
   onEdit,
   onDelete,
+  busy,
 }: {
   model: QworxWorkshopModel;
   costs: QworxWorkshopMaterialCost[];
-  busy: boolean;
+  inventory: Array<{ id: string; name: string; unit: string }>;
+  stagePrices: Array<{ modelId?: string; stageKey: string; priceDzd: number }>;
   onEdit: () => void;
   onDelete: () => void;
+  busy: boolean;
 }) {
-  const legacyTypeMap: Record<string, string> = {
-    "7-seat": "seven_seats",
-    "6-seat": "six_seats",
-    L: "corner_l",
-    U: "corner_u",
-  };
-  const savedType = model.type || legacyTypeMap[model.sofaType] || model.sofaType;
-  const type = savedType === "other"
-    ? model.typeLabel || model.category || "نوع آخر"
-    : sofaTypes.find((entry) => entry.value === savedType)?.label ?? savedType;
-  const displayName = model.name || "بلا اسم";
-  const components = model.components ?? [];
-  const componentUse = components.flatMap((component) =>
-    component.materialUse.map((use) => ({ ...use, quantity: use.quantity * component.defaultQuantity })),
-  );
-  const materialTotal = components.length
-    ? componentUse.reduce((sum, use) => {
-        const cost = costs.find((row) => row.materialKey === use.materialKey);
-        const quantity = convertMaterialQuantity(use.quantity, use.unit, cost?.unit ?? use.unit);
-        return sum + (quantity === null ? 0 : quantity * numeric(cost?.unitCost));
-      }, 0)
-    : modelFields.reduce((sum, field) => {
-        const cost = costs.find((row) => row.materialKey === field.material);
-        const sourceUnit = sofaMaterials.find((material) => material.key === field.material)?.defaultUnit ?? cost?.unit ?? "";
-        const converted = convertMaterialQuantity(numeric(model[field.key]), sourceUnit, cost?.unit ?? sourceUnit);
-        return sum + (converted === null ? 0 : converted * numeric(cost?.unitCost));
-      }, 0);
-  const hasMissingPrices = components.length
-    ? componentUse.some((use) => !costs.some((row) => row.materialKey === use.materialKey))
-    : modelFields.some((field) => !costs.some((row) => row.materialKey === field.material));
-  const laborTotal = components.length
-    ? components.reduce((sum, component) => sum + component.laborCost * component.defaultQuantity, 0)
-    : numeric(model.laborCost);
+  const normalized = normalizeSalonModel(model, inventory, costs);
+  const pieces = normalized.pieces;
+  const uses = normalized.materials;
+  const labor = stagePrices.filter((price) => price.modelId === model.id).reduce((sum, price) => sum + n(price.priceDzd), 0) || n(model.laborCost);
+  const cost = calculateSalonCost(uses, labor);
+  const allPriced = cost.complete;
+  const totalLength = pieces.reduce((sum, piece) => sum + n(piece.lengthCm), 0);
   return (
-    <article
-      data-testid={`card-model-${model.id}`}
-      className="rounded-2xl border border-[#e2e3da] bg-[#fbfaf6] p-4 sm:p-5"
-    >
+    <article data-testid={`card-workshop-model-${model.id}`} className="rounded-2xl border border-[#e0e1d8] bg-[#fbfaf5] p-4 transition hover:border-[#cbd6c8]">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#e8eee7] text-[#41634f]">
-            <Sofa className="size-5" />
-          </span>
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#e9eee5] text-[#467052]"><Sofa className="size-5" /></div>
           <div className="min-w-0">
-            <h3 className="truncate font-extrabold">{displayName}</h3>
-            <p className="mt-1 text-xs text-[#77817b]">
-              {type}{model.category && savedType !== "other" ? ` · ${model.category}` : ""}
-            </p>
+            <h3 data-testid={`text-model-name-${model.id}`} className="truncate text-lg font-extrabold">{model.name || "موديل بلا اسم"}</h3>
+            <p className="mt-1 text-xs text-[#758078]">{shapeLabel(normalized.shape)} · {normalized.seatCount} مقاعد · {pieces.length} قطع</p>
           </div>
         </div>
         <div className="flex shrink-0 gap-1">
-          <button
-            type="button"
-            onClick={onEdit}
-            disabled={busy}
-            data-testid={`button-edit-model-${model.id}`}
-            aria-label={`تعديل ${displayName}`}
-            className="rounded-lg p-2 text-[#536b5a] hover:bg-[#edf1e9] disabled:opacity-50"
-          >
-            <Pencil className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={busy}
-            data-testid={`button-delete-model-${model.id}`}
-            aria-label={`حذف ${displayName}`}
-            className="rounded-lg p-2 text-[#985744] hover:bg-[#f8eae4] disabled:opacity-50"
-          >
-            <Trash2 className="size-4" />
-          </button>
+          <button type="button" data-testid={`button-edit-model-${model.id}`} onClick={onEdit} aria-label="تعديل النموذج" className="flex size-12 items-center justify-center rounded-xl text-[#557360] hover:bg-[#e7eee5]"><Pencil className="size-4" /></button>
+          <button type="button" data-testid={`button-delete-model-${model.id}`} onClick={onDelete} disabled={busy} aria-label="حذف النموذج" className="flex size-12 items-center justify-center rounded-xl text-[#a26350] hover:bg-[#f6e9e4] disabled:opacity-50"><Trash2 className="size-4" /></button>
         </div>
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#f2f1eb] p-3 text-xs">
-        <Metric label="القطع" value={components.length ? components.map((component) => component.name).join("، ") : `${model.seatCount ?? "—"} مقاعد`} />
-        <Metric
-          label={hasMissingPrices ? "المواد · تكلفة جزئية" : "تكلفة المواد"}
-          value={`${money(materialTotal)} دج${hasMissingPrices ? " · مؤقتة" : ""}`}
-        />
-        <Metric label="العمل" value={`${money(laborTotal)} دج`} />
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#ecebe3] pt-3 text-xs text-[#707c73]">
+        <span className="inline-flex items-center gap-1"><Ruler className="size-3.5" /> {niceNumber(totalLength)} سم إجمالي</span>
+        <span className="inline-flex items-center gap-1"><Layers3 className="size-3.5" /> {uses.length} مواد</span>
+        <span data-testid={`text-model-cost-${model.id}`} className="me-auto font-extrabold text-[#3b6549]">
+          {allPriced ? `${money(cost.totalBefore)} دج` : `مواد مسعّرة ${money(cost.materialCostBefore)} دج`}
+        </span>
       </div>
-      {components.length ? (
-        <div className="mt-3 space-y-1 text-[11px] text-[#69756e]">
-          {components.map((component) => (
-            <p key={component.id}>
-              {component.name} × {component.defaultQuantity}
-              {component.length !== null ? ` · ${component.length} ${component.lengthUnit === "cm" ? "سم" : "م"}` : ""}
-              {component.materialUse.length ? ` · ${component.materialUse.length} مواد` : ""}
-            </p>
-          ))}
-        </div>
-      ) : (
-        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#69756e]">
-          {modelFields.map((field) => (
-            <span key={field.key}>
-              {field.label}:{" "}
-              <strong className="tabular-nums text-[#35463e]">
-                {model[field.key]}{" "}
-                {unitLabel(
-                  costs.find((row) => row.materialKey === field.material)?.unit ??
-                    materials.find((entry) => entry.key === field.material)!.unit,
-                )}
-              </strong>
-            </span>
-          ))}
-        </div>
-      )}
     </article>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <span className="block text-[10px] text-[#7c857e]">{label}</span>
-      <strong className="mt-1 block truncate text-xs tabular-nums text-[#35463e]">{value}</strong>
-    </div>
-  );
-}
-
-function MaterialCostRow({
-  material,
-  row,
+function Calculator({
+  models,
+  selectedModel,
+  onSelect,
+  costs,
+  stagePrices,
   inventory,
-  busy,
-  onSave,
-  isLast,
 }: {
-  material: { key: string; label: string; unit: Unit };
-  row: QworxWorkshopMaterialCost | undefined;
-  inventory: QworxInventoryItem[];
-  busy: boolean;
-  onSave: (event: FormEvent<HTMLFormElement>) => void;
-  isLast: boolean;
+  models: QworxWorkshopModel[];
+  selectedModel: QworxWorkshopModel | null;
+  onSelect: (id: string) => void;
+  costs: QworxWorkshopMaterialCost[];
+  stagePrices: Array<{ modelId?: string; stageKey: string; basis?: string; priceDzd: number }>;
+  inventory: Array<{ id: string; name: string; unit: string }>;
 }) {
-  const [unit, setUnit] = useState<Unit>(row?.unit ?? material.unit);
-  const [packageQuantity, setPackageQuantity] = useState("1");
-  const [packageTotal, setPackageTotal] = useState(row?.unitCost ?? "0");
-  const matching = inventory.filter((item) => item.unit === unit);
-  const linked = matching.some((item) => item.id === row?.inventoryItemId)
-    ? (row?.inventoryItemId ?? "")
-    : "";
+  const normalizedModel = selectedModel
+    ? normalizeSalonModel(selectedModel, inventory, costs)
+    : null;
+  const pieces = normalizedModel?.pieces ?? [];
+  const [lengths, setLengths] = useState<Record<string, string>>(() =>
+    Object.fromEntries(pieces.map((piece) => [piece.id, String(piece.lengthCm ?? "")])),
+  );
+  const [currentSalePrice, setCurrentSalePrice] = useState("");
+  useEffect(() => {
+    setLengths(Object.fromEntries(pieces.map((piece) => [piece.id, String(piece.lengthCm ?? "")])));
+    setCurrentSalePrice("");
+  }, [selectedModel?.id]);
+  const scale = calculateSalonScale(pieces, lengths);
+  const ratio = scale.ratio;
+  const changePct = scale.percentChange;
+  const materials = normalizedModel?.materials ?? [];
+  const laborRows = stageNames.map(({ key, label }) => {
+    const saved = stagePrices.find((entry) => entry.modelId === selectedModel?.id && entry.stageKey === key);
+    const amount = key === "assembly" && !saved ? n(selectedModel?.laborCost) : n(saved?.priceDzd);
+    return { key, label, amount };
+  });
+  const totalLaborBefore = laborRows.reduce((sum, item) => sum + item.amount, 0);
+  const costResult = calculateSalonCost(materials, totalLaborBefore, ratio);
+  const scaledMaterials = scaleSalonMaterials(materials, ratio);
+  const missingMaterialPrices = materials.some((item) => item.unitPrice === null);
+  const completePrice = scale.valid && costResult.complete;
+  const proposedSalePrice =
+    scale.valid && currentSalePrice.trim() && Number.isFinite(Number(currentSalePrice))
+      ? Number(currentSalePrice) * ratio
+      : null;
+
+  const setLength = (id: string, value: string) => setLengths((current) => ({ ...current, [id]: value }));
   return (
-    <form
-      onSubmit={onSave}
-      data-testid={`form-material-cost-${material.key}`}
-      className={`grid gap-3 p-4 sm:grid-cols-[1fr_1.2fr_1fr_1.2fr_auto] sm:items-end sm:px-5 ${isLast ? "" : "border-b border-[#ecebe4]"}`}
-    >
-      <div className="flex items-center gap-3 sm:pb-2">
-        <span className="flex size-9 items-center justify-center rounded-lg bg-[#eee9dc] text-[#76643b]">
-          <Boxes className="size-4" />
-        </span>
-        <div>
-          <p className="text-sm font-extrabold">{material.label}</p>
-          <p className="text-[11px] text-[#77817b]">
-            {formatUnitCost(Number(packageTotal) / Math.max(0.001, Number(packageQuantity)))} دج / {unitLabel(unit)}
-          </p>
+    <div data-testid="panel-length-calculator" className="overflow-hidden rounded-[1.75rem] border border-[#d9ded3] bg-[#fbfaf5] shadow-[0_12px_35px_rgba(43,65,54,0.05)]">
+      <div className="grid gap-4 border-b border-[#e8e6dc] bg-[#f8f7f0] p-4 sm:grid-cols-[1fr_auto] sm:items-end sm:px-5">
+        <label className="block text-sm font-bold text-[#516159]">الموديل
+          <div className="relative mt-2">
+            <select value={selectedModel?.id ?? ""} onChange={(event) => onSelect(event.target.value)} data-testid="select-calculator-model" className="h-12 w-full appearance-none rounded-xl border border-[#d8ddd3] bg-[#fffefa] px-3 pe-10 text-sm font-bold text-[#304139] outline-none focus:border-[#5d8b68]">
+              {models.map((model) => <option key={model.id} value={model.id}>{model.name || "موديل بلا اسم"}</option>)}
+            </select>
+            <ChevronDown className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#78847b]" />
+          </div>
+        </label>
+        <div data-testid="text-calculator-change" className={`rounded-xl px-4 py-2.5 text-center ${changePct > 0.01 ? "bg-[#f4e7d8] text-[#875936]" : changePct < -0.01 ? "bg-[#e3eee2] text-[#356545]" : "bg-[#ecece4] text-[#59665e]"}`}>
+          <p className="text-[10px] font-bold">التغيير في الطول الإجمالي</p>
+          <strong className="mt-0.5 block text-lg tabular-nums">{changePct > 0 ? "+" : ""}{niceNumber(changePct)}%</strong>
         </div>
       </div>
-      <label className="block text-[11px] font-bold text-[#65716a]">
-        عدد الوحدات في العبوة
-        <WesternNumericInput
-          name="packageQuantity"
-          type="number"
-          min="0.001"
-          step="0.001"
-          required
-          value={packageQuantity}
-          onChange={(event) => setPackageQuantity(event.target.value)}
-          placeholder="مثال: 40"
-          inputMode="decimal"
-          data-testid={`input-package-quantity-${material.key}`}
-          className="mt-1 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm tabular-nums outline-none focus:border-[#6f9381] focus:ring-2 focus:ring-[#6f9381]/15"
-        />
-      </label>
-      <label className="block text-[11px] font-bold text-[#65716a]">
-        سعر العبوة كاملة (دج)
-        <WesternNumericInput
-          name="packageTotal"
-          type="number"
-          min="0"
-          step="0.01"
-          required
-          value={packageTotal}
-          onChange={(event) => setPackageTotal(event.target.value)}
-          placeholder="مثال: 5000"
-          inputMode="decimal"
-          data-testid={`input-cost-${material.key}`}
-          className="mt-1 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-3 text-sm tabular-nums outline-none focus:border-[#6f9381] focus:ring-2 focus:ring-[#6f9381]/15"
-        />
-      </label>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="block text-[11px] font-bold text-[#65716a]">
-          الوحدة
-          <input
-            name="unit"
-            list="workshop-material-units"
-            required
-            maxLength={24}
-            value={unit}
-            onChange={(event) => {
-              const next = event.target.value as Unit;
-              const converted = convertUnitPrice(
-                Number(packageTotal) / Math.max(0.001, Number(packageQuantity)),
-                unit,
-                next,
-              );
-              if (converted !== null) {
-                setPackageTotal(String(converted * Math.max(0.001, Number(packageQuantity))));
-              }
-              setUnit(next);
-            }}
-            data-testid={`select-unit-${material.key}`}
-            className="mt-1 h-11 w-full rounded-xl border border-[#dce0d8] bg-[#fffefa] px-2 text-xs outline-none focus:border-[#6f9381]"
-          />
-        </label>
-        <label className="block text-[11px] font-bold text-[#65716a]">
-          مطابقة المخزون
-          <select
-            name="inventoryItemId"
-            defaultValue={linked}
-            data-testid={`select-inventory-${material.key}`}
-            className="mt-1 h-11 w-full min-w-0 rounded-xl border border-[#dce0d8] bg-[#fffefa] px-2 text-xs outline-none focus:border-[#6f9381]"
-          >
-            <option value="">بدون ربط</option>
-            {matching.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
+      <div className="border-b border-[#e8e6dc] bg-[#fbfaf5] px-4 py-3 sm:px-5">
+        <label className="block max-w-sm text-sm font-bold text-[#516159]">
+          سعر البيع الحالي · دج <span className="font-normal text-[#818b82]">(اختياري لاقتراح السعر الجديد)</span>
+          <WesternNumericInput value={currentSalePrice} onChange={(event) => setCurrentSalePrice(event.currentTarget.value)} min="0" step="any" placeholder="اكتب السعر الحالي" data-testid="input-calculator-current-sale-price" className="mt-2 h-12 w-full rounded-xl border border-[#d8ddd3] bg-[#fffefa] px-3 text-base font-semibold tabular-nums text-[#293a33]" />
         </label>
       </div>
-      <button
-        type="submit"
-        disabled={busy}
-        data-testid={`button-save-cost-${material.key}`}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#e8efe8] px-4 text-xs font-bold text-[#315d48] hover:bg-[#dfe9df] disabled:opacity-60"
-      >
-        <Check className="size-4" />
-        <span className="sm:hidden">حفظ التكلفة</span>
-        <span className="hidden sm:inline">حفظ</span>
-      </button>
-    </form>
-  );
-}
 
-function formatUnitCost(value: number) {
-  return new Intl.NumberFormat("fr-DZ", { maximumFractionDigits: 4 }).format(
-    Number.isFinite(value) ? value : 0,
-  );
-}
+      {pieces.length ? (
+        <div className="p-4 sm:p-5">
+          <div className="flex items-center gap-2">
+            <Ruler className="size-4 text-[#6b8069]" />
+            <h3 className="font-extrabold">الأطوال الجديدة</h3>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {pieces.map((piece, index) => (
+              <label key={piece.id} data-testid={`calculator-piece-${piece.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-[#e6e5dc] bg-[#fffefa] px-3 py-2.5">
+                <span className="min-w-0"><span className="block truncate text-sm font-bold">{piece.name}</span><span className="text-xs text-[#7b857c]">قبل: {piece.lengthCm == null ? "غير مسجل" : `${niceNumber(piece.lengthCm)} سم`}</span></span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <WesternNumericInput value={lengths[piece.id] ?? String(piece.lengthCm ?? "")} onChange={(event) => setLength(piece.id, event.currentTarget.value)} min="1" step="any" aria-label={`الطول الجديد للقطعة ${piece.name}`} data-testid={`input-calculator-length-${index}`} className="h-12 w-24 rounded-lg border border-[#dfe2d8] bg-white px-2 text-center text-sm font-bold tabular-nums" />
+                  <span className="text-xs text-[#78837b]">سم</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {!scale.valid ? (
+            <p data-testid="status-calculator-invalid-lengths" className="mt-3 rounded-xl bg-[#f7eadf] px-3 py-2 text-xs text-[#875936]">
+              سجّل أطوال القطع القديمة والجديدة ليظهر الحساب.
+            </p>
+          ) : null}
 
-function Notice({
-  notice,
-  onClose,
-}: {
-  notice: { kind: "success" | "error"; text: string };
-  onClose: () => void;
-}) {
-  return (
-    <div
-      role={notice.kind === "error" ? "alert" : "status"}
-      data-testid={`status-model-${notice.kind}`}
-      className={`mt-5 flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-semibold ${notice.kind === "error" ? "bg-[#f9e6e1] text-[#963d2e]" : "bg-[#e2eee6] text-[#315f49]"}`}
-    >
-      <span>{notice.text}</span>
-      <button
-        type="button"
-        onClick={onClose}
-        data-testid="button-close-model-notice"
-        aria-label="إغلاق التنبيه"
-        className="rounded p-1"
-      >
-        <X className="size-4" />
-      </button>
+          <div className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
+            <section aria-labelledby="calculator-materials-heading" className="rounded-2xl border border-[#e6e5dc] bg-[#f8f7f1] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 id="calculator-materials-heading" className="font-extrabold">استهلاك المواد</h3>
+                <span className="text-[11px] text-[#79847b]">حسب نسبة الطول {niceNumber(ratio)}×</span>
+              </div>
+              {materials.length ? (
+                <div className="mt-2 divide-y divide-[#e8e7df]">
+                  {scaledMaterials.map((item) => {
+                    const priced = item.unitPrice !== null;
+                    return (
+                      <div key={item.key} data-testid={`row-calculator-material-${item.key}`} className="flex items-center justify-between gap-3 py-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold">{item.label}</p>
+                          <p className="mt-0.5 text-xs text-[#7a857d]">{item.fixed ? "ثابت" : "يتغير مع الطول"}{priced ? ` · ${money(item.unitPrice!)} دج / ${labelUnit(item.unit)}` : " · بلا سعر مسجل"}</p>
+                        </div>
+                        <div className="shrink-0 text-end">
+                          <p className="text-sm font-extrabold tabular-nums">{niceNumber(item.quantity)} <span className="font-medium text-[#7b857c]">→</span> {niceNumber(item.nextQuantity)} <span className="text-xs font-medium">{labelUnit(item.unit)}</span></p>
+                          {item.costChange !== null ? <p className={`mt-0.5 text-xs font-bold tabular-nums ${item.costChange > 0.01 ? "text-[#945c3a]" : item.costChange < -0.01 ? "text-[#477052]" : "text-[#7b857c]"}`}>فرق التكلفة {item.costChange > 0 ? "+" : ""}{money(item.costChange)} دج</p> : <p className="mt-0.5 text-xs text-[#879087]">الكمية فقط</p>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : <p data-testid="empty-calculator-materials" className="mt-3 rounded-xl bg-white px-3 py-4 text-sm text-[#78837a]">ما فيه مواد مسجلة لهذا الموديل.</p>}
+            </section>
+
+            <section aria-labelledby="calculator-labor-heading" className="rounded-2xl border border-[#e6e5dc] bg-[#f8f7f1] p-3.5">
+              <h3 id="calculator-labor-heading" className="font-extrabold">اليد العاملة</h3>
+              <div className="mt-2 divide-y divide-[#e8e7df]">
+                {laborRows.map((row) => (
+                  <div key={row.key} data-testid={`row-calculator-labor-${row.key}`} className="flex items-center justify-between gap-2 py-3">
+                    <span className="text-sm font-semibold text-[#67746b]">{row.label}</span>
+                    <span className="text-sm font-extrabold tabular-nums">{money(row.amount)} <span className="text-[#7b857c]">→</span> {money(row.amount * ratio)} <span className="text-xs font-medium">دج</span></span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <div data-testid="calculator-result" className="mt-4 flex flex-col gap-3 rounded-2xl bg-[#1d5145] px-4 py-4 text-[#f5f3e9] sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div>
+              <p className="text-sm font-extrabold">التكلفة والسعر بعد تغيير الأطوال</p>
+              <p className="mt-1 text-xs leading-5 text-[#d6e1d4]">{completePrice ? "يشمل أسعار المواد المسجلة واليد العاملة." : "الكمّيات محسوبة. أضف أسعار المواد الناقصة لرؤية تكلفة كاملة."}</p>
+            </div>
+            <div className="text-start sm:text-end">
+              {completePrice ? (
+                <>
+                  <p className="text-[11px] text-[#d6e1d4]">التكلفة الحالية <span className="font-bold tabular-nums">{money(costResult.totalBefore)} دج</span></p>
+                  <p className="mt-1 text-[11px] text-[#d6e1d4]">التكلفة الجديدة</p>
+                  <strong data-testid="text-calculator-new-cost" className="block text-2xl tabular-nums">{money(costResult.totalAfter)} <span className="text-sm">دج</span></strong>
+                </>
+              ) : (
+                <strong data-testid="text-calculator-new-cost" className="block text-sm font-bold text-[#e1e8dc]">التكلفة الكاملة غير متاحة</strong>
+              )}
+              {proposedSalePrice !== null ? (
+                <p data-testid="text-calculator-new-sale-price" className="mt-2 text-sm font-bold">سعر البيع المقترح: {money(proposedSalePrice)} دج</p>
+              ) : null}
+            </div>
+          </div>
+          {missingMaterialPrices ? <p data-testid="status-missing-prices" className="mt-3 text-xs leading-5 text-[#79837a]">الأسعار الناقصة لا تمنع استخدام الحاسبة؛ كل الكميات تظهر بدون تخمين تكلفة إجمالية.</p> : null}
+        </div>
+      ) : (
+        <div data-testid="empty-calculator-pieces" className="p-6 text-sm text-[#778279]">أضف أطوال القطع إلى هذا الموديل لتشغيل المقارنة.</div>
+      )}
     </div>
   );
 }
 
-function LoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="rounded-2xl border border-[#ead5cd] bg-[#fbf2ed] p-6 text-center">
-      <p className="font-bold text-[#823f31]">تعذر تحميل بيانات النماذج</p>
-      <p className="mt-1 text-sm text-[#785d55]">تحقق من الاتصال ثم أعد المحاولة.</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        data-testid="button-retry-models"
-        className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#17483d] px-4 py-2 text-sm font-bold text-white"
-      >
-        <RefreshCw className="size-4" /> إعادة المحاولة
-      </button>
-    </div>
-  );
-}
-
-function EmptyModels({ onCreate }: { onCreate: () => void }) {
-  return (
-    <div className="grid justify-items-center rounded-2xl border border-dashed border-[#cfd6cd] bg-[#f8f7f1] px-5 py-10 text-center">
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-[#e9ede5] text-[#4e6a59]">
-        <Sofa className="size-5" />
-      </span>
-      <h3 className="mt-4 font-extrabold">ابدأ بأول نموذج قياسي</h3>
-      <p className="mt-1 max-w-sm text-sm leading-6 text-[#77817b]">
-        اختر نوع الصالون وسجّل المواد التي يستهلكها، ثم استخدمه في حاسبة التكلفة.
-      </p>
-      <button
-        type="button"
-        onClick={onCreate}
-        data-testid="button-create-first-model"
-        className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#17483d] px-4 text-sm font-bold text-white"
-      >
-        <Plus className="size-4" /> إضافة أول نموذج
-      </button>
-      <Link
-        to="/management"
-        data-testid="link-skip-model-setup"
-        className="mt-3 rounded-lg px-3 py-2 text-xs font-bold text-[#77817b] underline underline-offset-4"
-      >
-        إكمال الإعداد لاحقاً
-      </Link>
-    </div>
-  );
+function shapeLabel(shape: string) {
+  return shapeOptions.find((option) => option.key.toLowerCase() === shape.toLowerCase())?.label ?? (shape || "عادي");
 }

@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   Boxes,
-  Calculator,
   ClipboardList,
   Copy,
   Link2,
@@ -91,13 +90,7 @@ function ManagementDashboard() {
       to: "/management/models" as const,
       icon: Settings2,
       title: "موديلات الورشة والاستهلاك",
-      note: "المقاسات · استهلاك المواد · أسعار الوحدة",
-    },
-    {
-      to: "/management/calculator" as const,
-      icon: Calculator,
-      title: "حاسبة تكلفة الصالون",
-      note: "التكلفة الحقيقية · سعر البيع · الربح",
+      note: "الأطوال والمواد · تكلفة الموديل · تجربة مقاس جديد",
     },
   ];
   const isSewingOwner = state?.profile?.role === "sewing";

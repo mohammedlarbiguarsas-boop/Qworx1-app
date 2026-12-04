@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "test:number-format": "node --experimental-strip-types --test ./test/number-format.test.mjs",
-    "test:sofa-calculator": "node --experimental-strip-types --test ./test/sofa-calculator.test.mjs",
+    "test:simple-salon": "node --experimental-strip-types --test ./test/simple-salon.test.mjs",
     "start": "node .output/server/index.mjs",
     "preview": "vite preview",
     "cap:sync": "node scripts/prepare-capacitor-web.mjs && cap sync",

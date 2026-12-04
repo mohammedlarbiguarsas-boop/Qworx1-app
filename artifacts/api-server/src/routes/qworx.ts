@@ -8592,6 +8592,9 @@ router.post(
       const componentsInput = Array.isArray(data.components)
         ? data.components
         : [];
+      const stagePricesInput = Array.isArray(data.stagePrices)
+        ? data.stagePrices
+        : null;
       const materialItemsInput = Array.isArray(data.materialItems)
         ? data.materialItems
         : null;
@@ -8606,18 +8609,6 @@ router.post(
             quantity: Number(item.quantity),
           };
         }) ?? null;
-      const workshopMaterials = workshop
-        ? await db
-            .select({
-              materialKey: qworxWorkshopMaterialCosts.materialKey,
-              unit: qworxWorkshopMaterialCosts.unit,
-            })
-            .from(qworxWorkshopMaterialCosts)
-            .where(eq(qworxWorkshopMaterialCosts.workshopId, workshop.id))
-        : [];
-      const materialUnits = new Map(
-        workshopMaterials.map((item) => [item.materialKey, item.unit]),
-      );
       const components = componentsInput.map((entry) => {
         const component =
           entry && typeof entry === "object"
@@ -8641,18 +8632,41 @@ router.post(
               use && typeof use === "object"
                 ? (use as Record<string, unknown>)
                 : {};
+              const unitCost =
+                item.unitCost == null || item.unitCost === ""
+                  ? undefined
+                  : Number(item.unitCost);
+              const inventoryItemId =
+                item.inventoryItemId == null || item.inventoryItemId === ""
+                  ? null
+                  : text(item.inventoryItemId, 50);
             return {
               materialKey: text(item.materialKey, 80),
+                label: text(item.label, 100) || undefined,
               quantity: Number(item.quantity),
               unit: text(item.unit, 24),
               scaleWithLength:
                 typeof item.scaleWithLength === "boolean"
                   ? item.scaleWithLength
                   : undefined,
+                ...(unitCost === undefined ? {} : { unitCost }),
+                ...(inventoryItemId ? { inventoryItemId } : {}),
             };
           }),
         };
       });
+      const stagePrices =
+        stagePricesInput?.map((entry) => {
+          const item =
+            entry && typeof entry === "object"
+              ? (entry as Record<string, unknown>)
+              : {};
+          return {
+            stageKey: text(item.stageKey, 48),
+            basis: item.basis,
+            priceDzd: Number(item.priceDzd),
+          };
+        }) ?? null;
       const materialQuantities = [
         woodQuantity,
         fabricQuantity,
@@ -8678,8 +8692,7 @@ router.post(
         !isValidMoney(laborCost, true) ||
         components.length > 100 ||
         (materialItems !== null &&
-          (materialItems.length < 1 ||
-            materialItems.length > 100 ||
+          (materialItems.length > 100 ||
             new Set(materialItems.map((item) => item.materialId)).size !==
               materialItems.length ||
             materialItems.some(
@@ -8687,6 +8700,19 @@ router.post(
                 !isUuid(item.materialId) ||
                 !isValidMoney(item.quantity, true) ||
                 item.quantity <= 0,
+            ))) ||
+        (data.stagePrices !== undefined &&
+          (!Array.isArray(data.stagePrices) ||
+            stagePrices === null ||
+            stagePrices.length > 20 ||
+            new Set(stagePrices.map((item) => item.stageKey)).size !==
+              stagePrices.length ||
+            stagePrices.some(
+              (item) =>
+                !item.stageKey ||
+                !isPricingBasis(item.basis) ||
+                !Number.isSafeInteger(item.priceDzd) ||
+                item.priceDzd < 0,
             ))) ||
         components.some(
           (component) =>
@@ -8704,9 +8730,13 @@ router.post(
             component.materialUse.length > 100 ||
             component.materialUse.some(
               (use) =>
-                !materialUnits.has(use.materialKey) ||
+                !use.materialKey ||
                 !isValidWorkshopUnit(use.unit) ||
                 !isValidMoney(use.quantity, true) ||
+                (use.unitCost !== undefined &&
+                  !isValidMoney(use.unitCost, true)) ||
+                (use.inventoryItemId !== undefined &&
+                  !isUuid(use.inventoryItemId)) ||
                 (use.scaleWithLength !== undefined &&
                   typeof use.scaleWithLength !== "boolean"),
             ),
@@ -8718,7 +8748,8 @@ router.post(
         return;
       }
       if (materialItems) {
-        const inventoryItems = await db
+        const inventoryItems = materialItems.length
+          ? await db
           .select({ id: qworxInventoryItems.id })
           .from(qworxInventoryItems)
           .where(
@@ -8729,13 +8760,53 @@ router.post(
                 materialItems.map((item) => item.materialId),
               ),
             ),
-          );
+          )
+          : [];
         if (inventoryItems.length !== materialItems.length) {
           res.status(400).json({
             error: "Workshop model materials must belong to its workshop",
           });
           return;
         }
+      }
+      const linkedComponentIds = [
+        ...new Set(
+          components.flatMap((component) =>
+            component.materialUse.flatMap((use) =>
+              use.inventoryItemId ? [use.inventoryItemId] : [],
+            ),
+          ),
+        ),
+      ];
+      const linkedComponentItems = linkedComponentIds.length
+        ? await db
+            .select({ id: qworxInventoryItems.id, unit: qworxInventoryItems.unit })
+            .from(qworxInventoryItems)
+            .where(
+              and(
+                eq(qworxInventoryItems.workshopId, workshop!.id),
+                inArray(qworxInventoryItems.id, linkedComponentIds),
+              ),
+            )
+        : [];
+      const linkedComponentItemsById = new Map(
+        linkedComponentItems.map((item) => [item.id, item]),
+      );
+      if (
+        linkedComponentItems.length !== linkedComponentIds.length ||
+        components.some((component) =>
+          component.materialUse.some(
+            (use) =>
+              use.inventoryItemId &&
+              linkedComponentItemsById.get(use.inventoryItemId)?.unit !==
+                use.unit,
+          ),
+        )
+      ) {
+        res.status(400).json({
+          error: "Linked workshop model materials must match workshop inventory",
+        });
+        return;
       }
 
       const values = {
@@ -8775,34 +8846,43 @@ router.post(
             )
             .returning();
           if (!saved) return null;
-          if (materialItems) {
-            const inventoryItems = await tx
-              .select({ id: qworxInventoryItems.id })
-              .from(qworxInventoryItems)
-              .where(
-                and(
-                  eq(qworxInventoryItems.workshopId, workshop.id),
-                  inArray(
-                    qworxInventoryItems.id,
-                    materialItems.map((item) => item.materialId),
-                  ),
-                ),
-              );
-            if (inventoryItems.length !== materialItems.length) {
-              throw new Error(
-                "Workshop model materials must belong to its workshop",
-              );
-            }
+          if (materialItems !== null) {
             await tx
               .delete(qworxWorkshopModelItems)
               .where(eq(qworxWorkshopModelItems.modelId, saved.id));
-            await tx.insert(qworxWorkshopModelItems).values(
-              materialItems.map((item) => ({
-                modelId: saved.id,
-                materialId: item.materialId,
-                quantity: item.quantity.toFixed(4),
-              })),
-            );
+            if (materialItems.length) {
+              await tx.insert(qworxWorkshopModelItems).values(
+                materialItems.map((item) => ({
+                  modelId: saved.id,
+                  materialId: item.materialId,
+                  quantity: item.quantity.toFixed(4),
+                })),
+              );
+            }
+          }
+          if (stagePrices !== null) {
+            for (const price of stagePrices) {
+              await tx
+                .insert(qworxWorkshopModelStagePrices)
+                .values({
+                  modelId: saved.id,
+                  stageKey: price.stageKey,
+                  basis: price.basis as string,
+                  priceDzd: price.priceDzd,
+                  updatedAt: new Date(),
+                })
+                .onConflictDoUpdate({
+                  target: [
+                    qworxWorkshopModelStagePrices.modelId,
+                    qworxWorkshopModelStagePrices.stageKey,
+                  ],
+                  set: {
+                    basis: price.basis as string,
+                    priceDzd: price.priceDzd,
+                    updatedAt: new Date(),
+                  },
+                });
+            }
           }
           return saved;
         });
@@ -8820,24 +8900,7 @@ router.post(
               ...values,
             })
             .returning();
-          if (materialItems) {
-            const inventoryItems = await tx
-              .select({ id: qworxInventoryItems.id })
-              .from(qworxInventoryItems)
-              .where(
-                and(
-                  eq(qworxInventoryItems.workshopId, workshop.id),
-                  inArray(
-                    qworxInventoryItems.id,
-                    materialItems.map((item) => item.materialId),
-                  ),
-                ),
-              );
-            if (inventoryItems.length !== materialItems.length) {
-              throw new Error(
-                "Workshop model materials must belong to its workshop",
-              );
-            }
+          if (materialItems?.length) {
             await tx.insert(qworxWorkshopModelItems).values(
               materialItems.map((item) => ({
                 modelId: saved.id,
@@ -8845,6 +8908,30 @@ router.post(
                 quantity: item.quantity.toFixed(4),
               })),
             );
+          }
+          if (stagePrices !== null) {
+            for (const price of stagePrices) {
+              await tx
+                .insert(qworxWorkshopModelStagePrices)
+                .values({
+                  modelId: saved.id,
+                  stageKey: price.stageKey,
+                  basis: price.basis as string,
+                  priceDzd: price.priceDzd,
+                  updatedAt: new Date(),
+                })
+                .onConflictDoUpdate({
+                  target: [
+                    qworxWorkshopModelStagePrices.modelId,
+                    qworxWorkshopModelStagePrices.stageKey,
+                  ],
+                  set: {
+                    basis: price.basis as string,
+                    priceDzd: price.priceDzd,
+                    updatedAt: new Date(),
+                  },
+                });
+            }
           }
           return saved;
         });

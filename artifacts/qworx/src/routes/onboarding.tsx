@@ -84,7 +84,7 @@ function OnboardingScreen() {
     if (stage === "profile") {
       void navigate({ to: "/setup-profile", replace: true });
     } else if (stage === "models" && profile.role === "workshopOwner") {
-      void navigate({ to: "/setup-models", replace: true });
+      void navigate({ to: "/management/models", replace: true });
     } else if (profile.role === "transporter") {
       void navigate({ to: "/transporter/trips", replace: true });
     } else if (profile.role === "supplier" && user?.id) {
@@ -103,7 +103,7 @@ function OnboardingScreen() {
       if (profile?.profileDetails?.onboardingStage === "profile") {
         void navigate({ to: "/setup-profile" });
       } else if (profile && role === "workshopOwner" && profile.profileDetails?.onboardingStage === "models") {
-        void navigate({ to: "/setup-models" });
+        void navigate({ to: "/management/models" });
       } else if (role === "supplier" && user?.id) {
         void navigate({
           to: "/suppliers/$supplierId",

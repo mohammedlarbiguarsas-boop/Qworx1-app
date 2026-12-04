@@ -1,5 +1,5 @@
 import { clerkClient } from "@clerk/express";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
 
@@ -290,42 +290,105 @@ async function seedWorkshopOwnerData(workshopId: string) {
       name: "فيرونا اختبار",
       type: "seven_seats",
       typeLabel: "",
-      sofaType: "seven_seats",
-      laborCost: "12000",
+      sofaType: "normal",
+      seatCount: 7,
+      laborCost: "17000",
+      pieces: [
+        { id: "test-1p-a", name: "1p", length: 55 },
+        { id: "test-1p-b", name: "1p", length: 55 },
+        { id: "test-2p", name: "2p", length: 110 },
+        { id: "test-3p", name: "3p", length: 165 },
+      ],
+      stagePrices: [
+        ["carcass", 8000],
+        ["padding", 5000],
+        ["assembly", 4000],
+      ] as const,
     },
     {
       id: seedIds.modelCorner,
       name: "زاوية لونا اختبار",
       type: "corner_l",
       typeLabel: "",
-      sofaType: "corner_l",
-      laborCost: "15000",
+      sofaType: "L",
+      seatCount: 7,
+      laborCost: "20000",
+      pieces: [
+        { id: "test-corner-3p-a", name: "3p", length: 170 },
+        { id: "test-corner-3p-b", name: "3p", length: 170 },
+        { id: "test-corner", name: "فرماجة", length: 60 },
+      ],
+      stagePrices: [
+        ["carcass", 9000],
+        ["padding", 6000],
+        ["assembly", 5000],
+      ] as const,
     },
   ];
   for (const model of models) {
+    const items = [
+      { materialId: seedIds.wood, quantity: "3", materialKey: "wood" },
+      { materialId: seedIds.foam, quantity: "4", materialKey: "foam" },
+      { materialId: seedIds.fabric, quantity: "18", materialKey: "fabric" },
+    ];
+    const components = model.pieces.map((piece, index) => ({
+      id: piece.id,
+      name: piece.name,
+      defaultQuantity: 1,
+      length: piece.length,
+      lengthUnit: "cm" as const,
+      laborCost: index === 0 ? Number(model.laborCost) : 0,
+      materialUse:
+        index === 0
+          ? items.map((item) => {
+              const inventoryItem = inventory.find((entry) => entry.id === item.materialId);
+              return {
+                materialKey: item.materialKey,
+                label: inventoryItem?.name ?? item.materialKey,
+                quantity: Number(item.quantity),
+                unit: inventoryItem?.unit ?? "piece",
+                scaleWithLength: true,
+                inventoryItemId: item.materialId,
+              };
+            })
+          : [],
+    }));
     await db
       .insert(qworxWorkshopModels)
       .values({
-        ...model,
         workshopId,
+        id: model.id,
+        name: model.name,
+        type: model.type,
+        typeLabel: model.typeLabel,
+        sofaType: model.sofaType,
+        seatCount: model.seatCount,
+        laborCost: model.laborCost,
         category: "صالون",
+        components,
       })
-      .onConflictDoNothing();
-    const items = [
-      { materialId: seedIds.wood, quantity: "3" },
-      { materialId: seedIds.foam, quantity: "4" },
-      { materialId: seedIds.fabric, quantity: "18" },
-    ];
+      .onConflictDoUpdate({
+        target: qworxWorkshopModels.id,
+        set: {
+          name: model.name,
+          type: model.type,
+          typeLabel: model.typeLabel,
+          sofaType: model.sofaType,
+          seatCount: model.seatCount,
+          laborCost: model.laborCost,
+          category: "صالون",
+          components,
+        },
+      });
     await db
       .insert(qworxWorkshopModelItems)
-      .values(items.map((item) => ({ modelId: model.id, ...item })))
-      .onConflictDoNothing();
+      .values(items.map(({ materialId, quantity }) => ({ modelId: model.id, materialId, quantity })))
+      .onConflictDoUpdate({
+        target: [qworxWorkshopModelItems.modelId, qworxWorkshopModelItems.materialId],
+        set: { quantity: sql`excluded.quantity` },
+      });
 
-    for (const [stageKey, priceDzd] of [
-      ["carcass", 8000],
-      ["padding", 5000],
-      ["assembly", 4000],
-    ] as const) {
+    for (const [stageKey, priceDzd] of model.stagePrices) {
       await db
         .insert(qworxWorkshopModelStagePrices)
         .values({ modelId: model.id, stageKey, basis: "unit", priceDzd })

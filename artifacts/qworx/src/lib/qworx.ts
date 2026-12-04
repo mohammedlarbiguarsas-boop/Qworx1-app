@@ -445,9 +445,12 @@ export type QworxWorkshopModel = {
     laborCost: number;
     materialUse: Array<{
       materialKey: string;
+      label?: string;
       quantity: number;
       unit: string;
       scaleWithLength?: boolean;
+      unitCost?: number;
+      inventoryItemId?: string | null;
     }>;
   }>;
   materialItems?: Array<{ id: string; modelId: string; materialId: string; quantity: string }>;

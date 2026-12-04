@@ -17,7 +17,7 @@ import { QuantityCounter } from "@/components/QuantityCounter";
 import { PhoneInput, WesternNumericInput } from "@/components/WesternNumericInput";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
-import { inventoryUnitLabel, useQworxState, type QworxWorkshopOrder } from "@/lib/qworx";
+import { inventoryUnitLabel, useQworxState, type QworxWorkshopModel, type QworxWorkshopOrder } from "@/lib/qworx";
 
 export const Route = createFileRoute("/management/orders")({ component: WorkshopOrders });
 
@@ -50,6 +50,51 @@ const modelTypeLabels: Record<string, string> = {
 };
 const specialties = ["تنجيد", "خياطة", "نجارة", "دهان وتلميع", "قص وتفصيل"];
 const materialKeys = ["wood", "fabric", "foam", "glue", "agrafes"] as const;
+function modelInventoryRequirements(
+  model: QworxWorkshopModel,
+  costs: Array<{ materialKey: string; inventoryItemId?: string | null }>,
+  multiplier: number,
+): DraftMaterial[] {
+  const quantities = new Map<string, number>();
+  const add = (inventoryItemId: string, amount: number) => {
+    if (!inventoryItemId || !Number.isFinite(amount) || amount <= 0) return;
+    quantities.set(inventoryItemId, (quantities.get(inventoryItemId) ?? 0) + amount);
+  };
+
+  for (const component of model.components ?? []) {
+    for (const material of component.materialUse ?? []) {
+      const inventoryItemId =
+        material.inventoryItemId ??
+        (material.materialKey.startsWith("inventory_")
+          ? material.materialKey.slice("inventory_".length)
+          : "");
+      add(
+        inventoryItemId,
+        Number(material.quantity) *
+          Math.max(1, Number(component.defaultQuantity) || 1),
+      );
+    }
+  }
+  for (const material of model.materialItems ?? []) {
+    if (!quantities.has(material.materialId)) {
+      add(material.materialId, Number(material.quantity));
+    }
+  }
+  if (!quantities.size) {
+    for (const key of materialKeys) {
+      const cost = costs.find((entry) => entry.materialKey === key && entry.inventoryItemId);
+      add(
+        cost?.inventoryItemId ?? "",
+        Number(model[`${key}Quantity` as keyof typeof model]) || 0,
+      );
+    }
+  }
+
+  return [...quantities].map(([inventoryItemId, amount]) => ({
+    inventoryItemId,
+    quantity: String(amount * Math.max(0, multiplier)),
+  }));
+}
 const numberLabel = (value: string | number) =>
   new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 const dateLabel = (value?: string | null) =>
@@ -156,7 +201,10 @@ function WorkshopOrders() {
       six_seats: "6 مقاعد",
       corner_l: "L",
       corner_u: "U",
-      other: model.typeLabel || model.category || "أخرى",
+      other:
+        model.typeLabel === "عادي"
+          ? "مستقيم"
+          : model.typeLabel || model.category || "أخرى",
     };
     const shapeValue = modelShape[savedType] ?? modelShape[model.sofaType] ?? model.sofaType;
     if (shapes.includes(shapeValue)) {
@@ -177,18 +225,9 @@ function WorkshopOrders() {
           ? `${model.standardLengthCm} × ${model.standardWidthCm} سم`
           : ""),
     );
-    const quantityMultiplier = Number(quantity) || 1;
-    const mapped = materialKeys.flatMap((key) => {
-      const cost = state?.materialCosts?.find(
-        (entry) => entry.materialKey === key && entry.inventoryItemId,
-      );
-      if (!cost?.inventoryItemId) return [];
-      const amount = Number(model[`${key}Quantity` as keyof typeof model]) || 0;
-      return amount > 0
-        ? [{ inventoryItemId: cost.inventoryItemId, quantity: String(amount * quantityMultiplier) }]
-        : [];
-    });
-    setDraftMaterials(mapped);
+    setDraftMaterials(
+      modelInventoryRequirements(model, state?.materialCosts ?? [], Number(quantity) || 0),
+    );
   };
   const createOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -628,22 +667,13 @@ function WorkshopOrders() {
                     setQuantity(nextQuantity);
                     const model = models.find((entry) => entry.id === modelId);
                     if (model) {
-                      const multiplier = Number(nextQuantity) || 1;
-                      const mapped = materialKeys.flatMap((key) => {
-                        const cost = state?.materialCosts?.find(
-                          (entry) => entry.materialKey === key && entry.inventoryItemId,
-                        );
-                        const amount = Number(model[`${key}Quantity` as keyof typeof model]) || 0;
-                        return cost?.inventoryItemId && amount > 0
-                          ? [
-                              {
-                                inventoryItemId: cost.inventoryItemId,
-                                quantity: String(amount * multiplier),
-                              },
-                            ]
-                          : [];
-                      });
-                      setDraftMaterials(mapped);
+                      setDraftMaterials(
+                        modelInventoryRequirements(
+                          model,
+                          state?.materialCosts ?? [],
+                          Number(nextQuantity) || 0,
+                        ),
+                      );
                     }
                   }}
                 />

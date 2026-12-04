@@ -70,7 +70,7 @@ function ProfileSetupPage() {
     if (!isLoading && isSignedIn && !profile?.role) void navigate({ to: "/onboarding", replace: true });
     if (profile && profile.profileDetails?.onboardingStage !== "profile") {
       if (profile.profileDetails?.onboardingStage === "models" && profile.role === "workshopOwner") {
-        void navigate({ to: "/setup-models", replace: true });
+        void navigate({ to: "/management/models", replace: true });
       } else if (profile.profileDetails?.onboardingStage === "complete" || !profile.profileDetails?.onboardingStage) {
         void navigate({ ...roleHome(profile.role, profile.id), replace: true } as never);
       }
@@ -119,7 +119,7 @@ function ProfileSetupPage() {
       });
       const role = profile.role as Profession;
       setProfession(role);
-      if (role === "workshopOwner") await navigate({ to: "/setup-models" });
+      if (role === "workshopOwner") await navigate({ to: "/management/models" });
       else await navigate(continueFromProfile(role, profile.id) as never);
     } catch {
       setError("تعذر حفظ الملف الشخصي. تحقق من الاتصال وحاول مجدداً.");
@@ -149,7 +149,7 @@ function ProfileSetupPage() {
           },
         },
       });
-      if (profile.role === "workshopOwner") await navigate({ to: "/setup-models" });
+      if (profile.role === "workshopOwner") await navigate({ to: "/management/models" });
       else await navigate(continueFromProfile(profile.role, profile.id) as never);
     } catch {
       setError("تعذر إكمال هذه الخطوة. حاول مرة أخرى.");
