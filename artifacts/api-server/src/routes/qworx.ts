@@ -100,6 +100,7 @@ import {
   workModeAllows,
   type WorkshopPayrollSettings,
 } from "../lib/workshop-work";
+import { normalizeSewingOrderInput } from "../lib/sewing-order-input";
 
 const router: IRouter = Router();
 const objectStorage = new ObjectStorageService();
@@ -3565,6 +3566,28 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
               )
               .where(eq(qworxWorkshopPartners.sewingWorkshopId, workshop.id))
               .orderBy(desc(qworxWorkshopPartners.linkedAt))
+          : profile?.role === "workshopOwner" && workshop
+            ? await db
+                .select({
+                  workshopId: qworxWorkshopPartners.sewingWorkshopId,
+                  name: qworxWorkshops.name,
+                  publicCode: sql<null>`null`,
+                  city: qworxProfiles.city,
+                  linkedAt: qworxWorkshopPartners.linkedAt,
+                })
+                .from(qworxWorkshopPartners)
+                .innerJoin(
+                  qworxWorkshops,
+                  eq(qworxWorkshops.id, qworxWorkshopPartners.sewingWorkshopId),
+                )
+                .innerJoin(
+                  qworxProfiles,
+                  eq(qworxProfiles.id, qworxWorkshops.ownerId),
+                )
+                .where(
+                  eq(qworxWorkshopPartners.partnerWorkshopId, workshop.id),
+                )
+                .orderBy(desc(qworxWorkshopPartners.linkedAt))
           : [],
       workshopModels,
       materialCosts,
@@ -5484,19 +5507,21 @@ router.post(
         res.status(403).json({ error: "The workshops are not linked" });
         return;
       }
-      const title = text(data.title, 140);
+      const requestedTitle = text(data.title, 140);
+      const requestedModelName = text(data.modelName, 120);
       const modelId = text(data.modelId, 36);
-      const quantity = Number(data.quantity ?? 1);
+      const orderInput = normalizeSewingOrderInput({
+        title: requestedTitle,
+        modelName: requestedModelName,
+        quantity: data.quantity,
+      });
       const notes = text(data.notes, 500);
       const deliveryDate =
         data.deliveryDate === null || data.deliveryDate === ""
           ? null
           : data.deliveryDate;
       if (
-        !title ||
-        !Number.isFinite(quantity) ||
-        quantity < 0.01 ||
-        quantity > 100_000 ||
+        !orderInput ||
         (modelId && !isUuid(modelId)) ||
         (deliveryDate !== null && !isDateOnly(deliveryDate))
       ) {
@@ -5522,7 +5547,17 @@ router.post(
         });
         return;
       }
-      const modelName = text(data.modelName, 120) || model?.name || title;
+      const resolvedOrder = normalizeSewingOrderInput({
+        title: requestedTitle,
+        modelName: requestedModelName,
+        selectedModelName: model?.name,
+        quantity: orderInput.quantity,
+      });
+      if (!resolvedOrder) {
+        res.status(400).json({ error: "Valid sewing order details are required" });
+        return;
+      }
+      const { title, modelName, quantity } = resolvedOrder;
       const shape = text(data.shape, 80) || model?.shape || "";
       const dimensions = text(data.dimensions, 120) || model?.dimensions || "";
       const requiresPadding =

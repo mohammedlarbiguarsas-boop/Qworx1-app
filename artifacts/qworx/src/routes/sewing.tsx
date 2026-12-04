@@ -73,6 +73,7 @@ function SewingWorkshop() {
   const [invite, setInvite] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [selectedPartner, setSelectedPartner] = useState("");
+  const [selectedSewingWorkshop, setSelectedSewingWorkshop] = useState("");
   const [orderTitle, setOrderTitle] = useState("");
   const [orderQuantity, setOrderQuantity] = useState("1");
   const [orderDimensions, setOrderDimensions] = useState("");
@@ -89,6 +90,14 @@ function SewingWorkshop() {
   const models = state?.sewingModels ?? [];
   const orders = state?.sewingOrders ?? [];
   const partners = state?.sewingPartners ?? [];
+  const targetSewingWorkshopId =
+    selectedSewingWorkshop ||
+    (isWorkshopCustomer && partners.length === 1
+      ? (partners[0]?.workshopId ?? "")
+      : "");
+  const availableModels = models.filter(
+    (model) => !isWorkshopCustomer || model.workshopId === targetSewingWorkshopId,
+  );
   const workers = (state?.relations ?? []).flatMap((entry) =>
     entry.profile ? [{ profile: entry.profile, membership: entry.membership }] : [],
   );
@@ -171,20 +180,26 @@ function SewingWorkshop() {
 
   const createOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const model = models.find((item) => item.id === selectedModel);
+    const model = availableModels.find((item) => item.id === selectedModel);
+    const parsedQuantity = Number(orderQuantity);
+    const effectiveQuantity =
+      Number.isFinite(parsedQuantity) && parsedQuantity > 0 ? parsedQuantity : 1;
     const saved = await runAction(
       "createSewingOrder",
       {
-        ...(isWorkshopCustomer && model ? { sewingWorkshopId: model.workshopId } : {}),
+        ...(isWorkshopCustomer && targetSewingWorkshopId
+          ? { sewingWorkshopId: targetSewingWorkshopId }
+          : {}),
         ...(selectedPartner ? { partnerWorkshopId: selectedPartner } : {}),
         ...(selectedModel ? { modelId: selectedModel } : {}),
         title: orderTitle,
         modelName: model?.name ?? orderTitle,
         shape: orderShape || model?.shape || "",
         dimensions: orderDimensions || model?.dimensions || "",
-        quantity: Number(orderQuantity),
+        quantity: orderQuantity,
         requiresPadding: model?.requiresPadding ?? false,
-        fabricLengthMeters: Number(model?.fabricLengthMeters ?? 0) * Number(orderQuantity || 1),
+        fabricLengthMeters:
+          Number(model?.fabricLengthMeters ?? 0) * effectiveQuantity,
         notes: orderNotes,
         deliveryDate: deliveryDate || null,
       },
@@ -614,24 +629,54 @@ function SewingWorkshop() {
                   </select>
                 </label>
               ) : null}
+              {isWorkshopCustomer ? (
+                <label className="block text-xs font-semibold text-muted-foreground">
+                  ورشة الخياطة المستلمة
+                  <select
+                    required
+                    value={targetSewingWorkshopId}
+                    onChange={(event) => {
+                      setSelectedSewingWorkshop(event.target.value);
+                      setSelectedModel("");
+                    }}
+                    className={fieldClass}
+                  >
+                    <option value="">اختر الورشة المرتبطة</option>
+                    {partners.map((partner) => (
+                      <option key={partner.workshopId} value={partner.workshopId}>
+                        {partner.name}
+                      </option>
+                    ))}
+                  </select>
+                  {!partners.length ? (
+                    <span className="mt-1 block font-normal">
+                      اربط ورشة خياطة من ملفك قبل إرسال الطلب.
+                    </span>
+                  ) : null}
+                </label>
+              ) : null}
               <label className="block text-xs font-semibold text-muted-foreground">
-                الموديل المحفوظ
+                موديل محفوظ (اختياري)
                 <select
                   value={selectedModel}
                   onChange={(event) => {
                     const id = event.target.value;
                     setSelectedModel(id);
-                    const model = models.find((item) => item.id === id);
+                    const model = availableModels.find((item) => item.id === id);
                     if (model) {
                       setOrderTitle(model.name);
                       setOrderShape(model.shape);
                       setOrderDimensions(model.dimensions);
+                      if (isWorkshopCustomer) {
+                        setSelectedSewingWorkshop(model.workshopId);
+                      }
                     }
                   }}
+                  disabled={isWorkshopCustomer && !targetSewingWorkshopId}
                   className={fieldClass}
                 >
-                  <option value="">إدخال مخصص</option>
-                  {models.map((model) => (
+                  <option value="">بدون موديل — اكتب التفاصيل بحرية</option>
+                  {availableModels.map((model) => (
                     <option key={model.id} value={model.id}>
                       {model.name} · {model.shape}
                       {isWorkshopCustomer ? ` · ${model.workshopName ?? "ورشة خياطة"}` : ""}
@@ -642,40 +687,38 @@ function SewingWorkshop() {
               <input
                 value={orderTitle}
                 onChange={(event) => setOrderTitle(event.target.value)}
-                required
                 maxLength={140}
-                placeholder="اسم الطلبية أو الموديل"
+                placeholder="اسم أو وصف قصير للطلبية (اختياري)"
                 className={fieldClass}
               />
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={orderShape}
                   onChange={(event) => setOrderShape(event.target.value)}
-                  placeholder="الشكل"
+                  placeholder="الشكل (اختياري)"
                   className={fieldClass}
                 />
                 <input
                   value={orderDimensions}
                   onChange={(event) => setOrderDimensions(event.target.value)}
-                  placeholder="المقاسات"
+                  placeholder="المقاسات (اختياري)"
                   className={fieldClass}
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-xs font-semibold text-muted-foreground">
-                  الكمية
+                  الكمية (اختياري، الافتراضي 1)
                   <WesternNumericInput
                     value={orderQuantity}
                     onChange={(event) => setOrderQuantity(event.target.value)}
                     type="number"
-                    min="0.01"
+                    min="0"
                     step="0.01"
-                    required
                     className={fieldClass}
                   />
                 </label>
                 <label className="text-xs font-semibold text-muted-foreground">
-                  موعد التسليم
+                  موعد التسليم (اختياري)
                   <input
                     value={deliveryDate}
                     onChange={(event) => setDeliveryDate(event.target.value)}
@@ -688,8 +731,8 @@ function SewingWorkshop() {
                 value={orderNotes}
                 onChange={(event) => setOrderNotes(event.target.value)}
                 maxLength={500}
-                rows={2}
-                placeholder="ملاحظات التنفيذ"
+                rows={3}
+                placeholder="اكتب وصف الطلب أو ملاحظات مباشرة للورشة (اختياري)"
                 className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
               />
               {isSewingOwner ? (
@@ -698,7 +741,7 @@ function SewingWorkshop() {
                 </p>
               ) : null}
               <button
-                disabled={action.isPending || (isWorkshopCustomer && !selectedModel)}
+                disabled={action.isPending || (isWorkshopCustomer && !targetSewingWorkshopId)}
                 className="min-h-11 w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-50"
               >
                 {isWorkshopCustomer ? "إرسال الطلبية" : "فتح مرحلة التفصيل"}
