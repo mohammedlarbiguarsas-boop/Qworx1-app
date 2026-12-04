@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ClipboardList,
   Copy,
+  Minus,
   Package,
   Plus,
   UserRound,
@@ -14,15 +15,27 @@ import {
 import { useState, type FormEvent } from "react";
 
 import { QuantityCounter } from "@/components/QuantityCounter";
+import {
+  WorkshopOrderMaterialsEditor,
+  type WorkshopOrderMaterialDraft,
+} from "@/components/WorkshopOrderMaterialsEditor";
 import { PhoneInput, WesternNumericInput } from "@/components/WesternNumericInput";
-import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { inventoryUnitLabel, useQworxState, type QworxWorkshopModel, type QworxWorkshopOrder } from "@/lib/qworx";
+import {
+  normalizeSalonModel,
+  suggestedPieces,
+  type SalonShape,
+} from "@/lib/simple-salon";
+import {
+  formatWorkshopOrderDimensions,
+  workshopOrderPiecePresets,
+  type WorkshopOrderPieceDraft,
+} from "@/lib/workshop-order-specifications";
 import { isOpenWorkshopOrderStatus } from "@/lib/workshop-order-status";
 
 export const Route = createFileRoute("/management/orders")({ component: WorkshopOrders });
 
-type DraftMaterial = { inventoryItemId: string; quantity: string };
 const statusLabels: Record<QworxWorkshopOrder["status"], string> = {
   available: "متاحة",
   reserved: "محجوزة",
@@ -54,52 +67,46 @@ const modelTypeLabels: Record<string, string> = {
   other: "نوع آخر",
 };
 const specialties = ["تنجيد", "خياطة", "نجارة", "دهان وتلميع", "قص وتفصيل"];
-const materialKeys = ["wood", "fabric", "foam", "glue", "agrafes"] as const;
 function modelInventoryRequirements(
   model: QworxWorkshopModel,
-  costs: Array<{ materialKey: string; inventoryItemId?: string | null }>,
+  inventory: Array<{ id: string; name: string; unit: string; category: string }>,
+  costs: Array<{ materialKey: string; inventoryItemId?: string | null; label?: string; unit?: string; unitCost?: string | number }>,
   multiplier: number,
-): DraftMaterial[] {
-  const quantities = new Map<string, number>();
-  const add = (inventoryItemId: string, amount: number) => {
-    if (!inventoryItemId || !Number.isFinite(amount) || amount <= 0) return;
-    quantities.set(inventoryItemId, (quantities.get(inventoryItemId) ?? 0) + amount);
-  };
-
-  for (const component of model.components ?? []) {
-    for (const material of component.materialUse ?? []) {
-      const inventoryItemId =
-        material.inventoryItemId ??
-        (material.materialKey.startsWith("inventory_")
-          ? material.materialKey.slice("inventory_".length)
-          : "");
-      add(
-        inventoryItemId,
-        Number(material.quantity) *
-          Math.max(1, Number(component.defaultQuantity) || 1),
-      );
+): WorkshopOrderMaterialDraft[] {
+  const normalized = normalizeSalonModel(model, inventory, costs);
+  const grouped = new Map<string, WorkshopOrderMaterialDraft>();
+  for (const material of normalized.materials) {
+    const amount = Number(material.quantity) * Math.max(0, multiplier);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const key = material.inventoryItemId
+      ? `inventory:${material.inventoryItemId}`
+      : `free:${material.label.trim().toLocaleLowerCase()}|${material.unit}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.quantity = String(Number(existing.quantity) + amount);
+      continue;
     }
+    const inventoryItem = inventory.find((item) => item.id === material.inventoryItemId);
+    grouped.set(key, {
+      id: `model-material-${key}`,
+      inventoryItemId: material.inventoryItemId ?? "",
+      itemName: material.label,
+      category: inventoryItem?.category ?? "مواد أخرى",
+      unit: material.unit,
+      quantity: String(amount),
+    });
   }
-  for (const material of model.materialItems ?? []) {
-    if (!quantities.has(material.materialId)) {
-      add(material.materialId, Number(material.quantity));
-    }
-  }
-  if (!quantities.size) {
-    for (const key of materialKeys) {
-      const cost = costs.find((entry) => entry.materialKey === key && entry.inventoryItemId);
-      add(
-        cost?.inventoryItemId ?? "",
-        Number(model[`${key}Quantity` as keyof typeof model]) || 0,
-      );
-    }
-  }
-
-  return [...quantities].map(([inventoryItemId, amount]) => ({
-    inventoryItemId,
-    quantity: String(amount * Math.max(0, multiplier)),
-  }));
+  return [...grouped.values()];
 }
+const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const salonShape = (shape: string): SalonShape =>
+  shape === "L" ? "L" : shape === "U" ? "U" : "normal";
+const suggestedOrderPieces = (shape: string, seats: number): WorkshopOrderPieceDraft[] =>
+  suggestedPieces(salonShape(shape), seats).map((name) => ({
+    id: uid(),
+    name,
+    length: "",
+  }));
 const numberLabel = (value: string | number) =>
   new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
 const dateLabel = (value?: string | null) =>
@@ -126,10 +133,13 @@ function WorkshopOrders() {
   const [depositAmount, setDepositAmount] = useState("0");
   const [modelId, setModelId] = useState("");
   const [modelName, setModelName] = useState("");
-  const [title, setTitle] = useState("");
   const [shape, setShape] = useState("مستقيم");
   const [customShape, setCustomShape] = useState("");
-  const [dimensions, setDimensions] = useState("");
+  const [seatCount, setSeatCount] = useState(7);
+  const [orderPieces, setOrderPieces] = useState<WorkshopOrderPieceDraft[]>(() =>
+    suggestedOrderPieces("مستقيم", 7),
+  );
+  const [piecesCustomized, setPiecesCustomized] = useState(false);
   const [specialty, setSpecialty] = useState("تنجيد");
   const [customSpecialty, setCustomSpecialty] = useState("");
   const [notes, setNotes] = useState("");
@@ -139,7 +149,7 @@ function WorkshopOrders() {
   const [workerId, setWorkerId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [productUnit, setProductUnit] = useState("قطعة");
-  const [draftMaterials, setDraftMaterials] = useState<DraftMaterial[]>([]);
+  const [draftMaterials, setDraftMaterials] = useState<WorkshopOrderMaterialDraft[]>([]);
   const [assignmentSelections, setAssignmentSelections] = useState<Record<string, string>>({});
   const [producedQuantities, setProducedQuantities] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -159,6 +169,7 @@ function WorkshopOrders() {
     )?.count ?? 0;
   const remaining = Math.max(0, Number(totalAmount || 0) - Number(depositAmount || 0));
   const shortages = draftMaterials.filter((material) => {
+    if (!material.inventoryItemId) return false;
     const item = inventory.find((entry) => entry.id === material.inventoryItemId);
     return item && Number(item.quantity) < Number(material.quantity || 0);
   });
@@ -170,10 +181,11 @@ function WorkshopOrders() {
     setDepositAmount("0");
     setModelId("");
     setModelName("");
-    setTitle("");
     setShape("مستقيم");
     setCustomShape("");
-    setDimensions("");
+    setSeatCount(7);
+    setOrderPieces(suggestedOrderPieces("مستقيم", 7));
+    setPiecesCustomized(false);
     setSpecialty("تنجيد");
     setCustomSpecialty("");
     setNotes("");
@@ -185,12 +197,15 @@ function WorkshopOrders() {
     setProductUnit("قطعة");
     setDraftMaterials([]);
   };
+  const updateSuggestedOrderPieces = (nextShape: string, nextSeats: number) => {
+    if (piecesCustomized) return;
+    setOrderPieces(suggestedOrderPieces(nextShape, nextSeats));
+  };
   const applyModel = (id: string) => {
     setModelId(id);
     const model = models.find((entry) => entry.id === id);
     if (!model) return;
     setModelName(model.name ?? "");
-    setTitle(model.name ?? "صالون حسب الموديل");
     const savedType = model.type || ({
       "7-seat": "seven_seats",
       "6-seat": "six_seats",
@@ -219,19 +234,21 @@ function WorkshopOrders() {
       setShape("أخرى");
       setCustomShape(shapeValue);
     }
-    const componentDescription = model.components
-      ?.map((component) =>
-        `${component.name}${component.length == null ? "" : ` · ${component.length} ${component.lengthUnit === "cm" ? "سم" : "م"}`}`,
-      )
-      .join(" + ");
-    setDimensions(
-      componentDescription ||
-        (model.standardLengthCm && model.standardWidthCm
-          ? `${model.standardLengthCm} × ${model.standardWidthCm} سم`
-          : ""),
-    );
+    const normalized = normalizeSalonModel(model, inventory, state?.materialCosts ?? []);
+    setSeatCount(normalized.seatCount);
+    setOrderPieces(normalized.pieces.map((piece) => ({
+      id: piece.id || uid(),
+      name: piece.name,
+      length: piece.lengthCm == null ? "" : String(piece.lengthCm),
+    })));
+    setPiecesCustomized(true);
     setDraftMaterials(
-      modelInventoryRequirements(model, state?.materialCosts ?? [], Number(quantity) || 0),
+      modelInventoryRequirements(
+        model,
+        inventory,
+        state?.materialCosts ?? [],
+        Number(quantity) || 0,
+      ),
     );
   };
   const createOrder = async (event: FormEvent<HTMLFormElement>) => {
@@ -247,18 +264,20 @@ function WorkshopOrders() {
       return;
     }
     const materials = draftMaterials
-      .filter((item) => item.inventoryItemId && Number(item.quantity) > 0)
+      .filter((item) => item.itemName.trim() && Number(item.quantity) > 0)
       .map((draft) => {
         const item = inventory.find((entry) => entry.id === draft.inventoryItemId)!;
         return {
-          inventoryItemId: item.id,
-          itemName: item.name,
-          category: item.category,
-          unit: item.unit,
+          inventoryItemId: item?.id ?? null,
+          itemName: item?.name ?? draft.itemName.trim(),
+          category: item?.category ?? (draft.category || "مواد أخرى"),
+          unit: item?.unit ?? draft.unit,
           quantity: Number(draft.quantity),
           deducted: false,
         };
       });
+    const resolvedShape = shape === "أخرى" ? customShape : shape;
+    const orderTitle = modelName.trim() || `${resolvedShape} · ${seatCount} مقاعد`;
     try {
       await action.mutateAsync({
         data: {
@@ -270,10 +289,10 @@ function WorkshopOrders() {
             totalAmount: Number(totalAmount),
             depositAmount: Number(depositAmount || 0),
             workshopModelId: modelId || null,
-            title: title || modelName || "طلبية جديدة",
+            title: orderTitle,
             modelName,
-            shape: shape === "أخرى" ? customShape : shape,
-            dimensions,
+            shape: resolvedShape,
+            dimensions: formatWorkshopOrderDimensions(orderPieces),
             quantity: Number(quantity),
             productUnit,
             specialty: specialty === "أخرى" ? customSpecialty : specialty,
@@ -536,18 +555,6 @@ function WorkshopOrders() {
               </select>
             </label>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">
-                عنوان الطلبية
-                <Input
-                  required
-                  maxLength={140}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="مثال: أريكة الصالون"
-                  className={fieldClass}
-                  data-testid="input-order-title"
-                />
-              </label>
               <label className="text-xs font-semibold text-muted-foreground">
                 اسم الموديل
                 <input
@@ -565,7 +572,10 @@ function WorkshopOrders() {
                     <button
                       type="button"
                       key={item}
-                      onClick={() => setShape(item)}
+                      onClick={() => {
+                        setShape(item);
+                        updateSuggestedOrderPieces(item, seatCount);
+                      }}
                       className={`rounded-full border px-3 py-2 text-xs font-semibold ${shape === item ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
                       data-testid={`button-shape-${item}`}
                     >
@@ -574,7 +584,10 @@ function WorkshopOrders() {
                   ))}
                   <button
                     type="button"
-                    onClick={() => setShape("أخرى")}
+                    onClick={() => {
+                      setShape("أخرى");
+                      updateSuggestedOrderPieces("أخرى", seatCount);
+                    }}
                     className={`rounded-full border px-3 py-2 text-xs font-semibold ${shape === "أخرى" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
                   >
                     أخرى
@@ -591,16 +604,102 @@ function WorkshopOrders() {
                   />
                 )}
               </fieldset>
-              <label className="text-xs font-semibold text-muted-foreground">
-                الأبعاد
-                <input
-                  value={dimensions}
-                  onChange={(e) => setDimensions(e.target.value)}
-                  placeholder="الطول × العرض سم"
-                  className={fieldClass}
-                  data-testid="input-order-dimensions"
-                />
-              </label>
+              <div className="sm:col-span-2 rounded-xl border border-border p-3" data-testid="order-dimensions-editor">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold">الأبعاد والقطع</h4>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">أدخل أطوال القطع بالسنتيمتر، ويمكنك تعديلها أو تركها فارغة.</p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    عدد المقاعد
+                    <QuantityCounter
+                      value={seatCount}
+                      min={1}
+                      max={7}
+                      step={1}
+                      unit="مقاعد"
+                      ariaLabel="عدد المقاعد"
+                      testId="counter-order-seats"
+                      onChange={(next) => {
+                        setSeatCount(next);
+                        updateSuggestedOrderPieces(shape, next);
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {workshopOrderPiecePresets.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setPiecesCustomized(true);
+                        setOrderPieces((current) => [
+                          ...current,
+                          { id: uid(), name: preset === "قطعة مخصصة" ? "قطعة جديدة" : preset, length: "" },
+                        ]);
+                      }}
+                      className="min-h-12 rounded-full border border-border bg-surface px-3 text-xs font-bold"
+                      data-testid={`button-add-order-piece-${preset}`}
+                    >
+                      <Plus className="me-1 inline size-3.5" />{preset}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3 space-y-2">
+                  {orderPieces.map((piece, index) => (
+                    <div
+                      key={piece.id}
+                      className="grid grid-cols-[minmax(0,1fr)_minmax(100px,0.7fr)_40px] items-end gap-2 rounded-xl border border-border bg-card p-2"
+                      data-testid={`row-order-piece-${index}`}
+                    >
+                      <label className="text-xs font-semibold text-muted-foreground">
+                        اسم القطعة
+                        <input
+                          value={piece.name}
+                          onChange={(event) => {
+                            setPiecesCustomized(true);
+                            setOrderPieces((current) => current.map((entry) =>
+                              entry.id === piece.id ? { ...entry, name: event.target.value } : entry,
+                            ));
+                          }}
+                          maxLength={50}
+                          className="mt-1 h-12 w-full rounded-lg border border-border bg-background px-2 text-sm text-foreground"
+                          data-testid={`input-order-piece-name-${index}`}
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-muted-foreground">
+                        الطول · سم
+                        <WesternNumericInput
+                          value={piece.length}
+                          onChange={(event) => {
+                            setPiecesCustomized(true);
+                            setOrderPieces((current) => current.map((entry) =>
+                              entry.id === piece.id ? { ...entry, length: event.currentTarget.value } : entry,
+                            ));
+                          }}
+                          min="1"
+                          step="any"
+                          className="mt-1 h-12 w-full rounded-lg border border-border bg-background px-2 text-center text-sm tabular-nums text-foreground"
+                          data-testid={`input-order-piece-length-${index}`}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        aria-label={`حذف ${piece.name}`}
+                        onClick={() => {
+                          setPiecesCustomized(true);
+                          setOrderPieces((current) => current.filter((entry) => entry.id !== piece.id));
+                        }}
+                        className="mb-0.5 flex size-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface"
+                        data-testid={`button-remove-order-piece-${index}`}
+                      >
+                        <Minus className="size-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <fieldset>
                 <legend className="text-xs font-semibold text-muted-foreground">التخصص</legend>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -673,9 +772,10 @@ function WorkshopOrders() {
                     const model = models.find((entry) => entry.id === modelId);
                     if (model) {
                       setDraftMaterials(
-                        modelInventoryRequirements(
-                          model,
-                          state?.materialCosts ?? [],
+                          modelInventoryRequirements(
+                           model,
+                           inventory,
+                           state?.materialCosts ?? [],
                           Number(nextQuantity) || 0,
                         ),
                       );
@@ -695,85 +795,8 @@ function WorkshopOrders() {
                 />
               </label>
             </div>
-            <section className="mt-4 rounded-xl border border-border p-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h4 className="text-sm font-bold">المواد المطلوبة</h4>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    إجمالي احتياج الطلبية كاملة، وليس لكل قطعة.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraftMaterials((items) => [...items, { inventoryItemId: "", quantity: "" }])
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-2 text-xs font-bold"
-                  data-testid="button-add-order-material"
-                >
-                  <Plus className="size-3.5" /> مادة
-                </button>
-              </div>
-              {!draftMaterials.length ? (
-                <p className="mt-3 text-xs text-muted-foreground">
-                  اختر موديل محفوظاً لتعبئة المواد أو أضفها يدوياً.
-                </p>
-              ) : (
-                <div className="mt-3 space-y-2">
-                  {draftMaterials.map((material, index) => (
-                    <div key={index} className="grid grid-cols-[1fr_90px_38px] gap-2">
-                      <select
-                        value={material.inventoryItemId}
-                        onChange={(e) =>
-                          setDraftMaterials((list) =>
-                            list.map((it, i) =>
-                              i === index ? { ...it, inventoryItemId: e.target.value } : it,
-                            ),
-                          )
-                        }
-                        required
-                        className="h-10 min-w-0 rounded-lg border border-border bg-background px-2 text-xs"
-                        data-testid={`select-material-${index}`}
-                      >
-                        <option value="">اختر مادة المخزون</option>
-                        {inventory.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name}
-                          </option>
-                        ))}
-                      </select>
-                      <WesternNumericInput
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        required
-                        value={material.quantity}
-                        onChange={(e) =>
-                          setDraftMaterials((list) =>
-                            list.map((it, i) =>
-                              i === index ? { ...it, quantity: e.target.value } : it,
-                            ),
-                          )
-                        }
-                        placeholder="الكمية"
-                        className="h-10 w-full rounded-lg border border-border bg-background px-2 text-xs"
-                        data-testid={`input-material-quantity-${index}`}
-                      />
-                      <button
-                        type="button"
-                        aria-label="حذف المادة"
-                        onClick={() =>
-                          setDraftMaterials((list) => list.filter((_, i) => i !== index))
-                        }
-                        className="rounded-lg border border-border text-muted-foreground"
-                        data-testid={`button-remove-material-${index}`}
-                      >
-                        <X className="mx-auto size-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+            <WorkshopOrderMaterialsEditor materials={draftMaterials} inventory={inventory} onChange={setDraftMaterials} />
+            <section>
               {shortages.length > 0 && (
                 <p
                   role="status"
@@ -786,7 +809,8 @@ function WorkshopOrders() {
               )}
               {draftMaterials.length > 0 && (
                 <ul className="mt-3 space-y-1.5">
-                  {draftMaterials.map((material, index) => {
+                {draftMaterials.map((material, index) => {
+                    if (!material.inventoryItemId) return null;
                     const item = inventory.find((entry) => entry.id === material.inventoryItemId);
                     if (!item) return null;
                     const short = Number(item.quantity) < Number(material.quantity || 0);

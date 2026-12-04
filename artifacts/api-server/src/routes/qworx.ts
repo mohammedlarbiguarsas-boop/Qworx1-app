@@ -101,6 +101,7 @@ import {
   type WorkshopPayrollSettings,
 } from "../lib/workshop-work";
 import { normalizeSewingOrderInput } from "../lib/sewing-order-input";
+import { normalizeWorkshopOrderMaterials } from "../lib/workshop-order-materials";
 
 const router: IRouter = Router();
 const objectStorage = new ObjectStorageService();
@@ -4476,7 +4477,7 @@ router.post(
       const inventoryItemId = text(data.inventoryItemId, 36);
       const counterpartyId = text(data.counterpartyId, 120) || null;
       const counterpartyName = text(data.counterpartyName, 120);
-      const title = text(data.title, 140);
+      const requestedTitle = text(data.title, 140);
       const quantity = Number(data.quantity);
       const totalAmount = Number(data.totalAmount);
       const paidAmount = Number(data.paidAmount ?? 0);
@@ -5346,7 +5347,7 @@ router.post(
       const modelId = text(data.modelId, 36);
       const name = text(data.name, 120);
       const shape = text(data.shape, 80);
-      const dimensions = text(data.dimensions, 120);
+      const dimensions = text(data.dimensions, 2000);
       const fabricLengthMeters = Number(data.fabricLengthMeters ?? 0);
       const requiresPadding = data.requiresPadding === true;
       if (
@@ -6371,24 +6372,20 @@ router.post(
       const workerId = text(data.workerId, 120) || null;
       const quantity = Number(data.quantity ?? 1);
       const productUnit = text(data.productUnit, 30) || "قطعة";
-      const rawMaterials = Array.isArray(data.materials) ? data.materials : [];
-      const hasInvalidMaterialPayload =
-        data.materials !== undefined && !Array.isArray(data.materials);
-      const materialInputs = rawMaterials.map((input) => {
-        const value =
-          typeof input === "object" && input !== null
-            ? (input as Record<string, unknown>)
-            : {};
-        return {
-          inventoryItemId: text(value.inventoryItemId, 36),
-          quantity: Number(value.quantity),
-        };
-      });
-      const materialItemIds = materialInputs.map(
-        (material) => material.inventoryItemId,
+      const normalizedMaterials = normalizeWorkshopOrderMaterials(data.materials);
+      const materialInputs = normalizedMaterials.materials;
+      const materialItemIds = materialInputs.flatMap((material) =>
+        material.inventoryItemId ? [material.inventoryItemId] : [],
       );
-      const hasDuplicateMaterials =
-        new Set(materialItemIds).size !== materialItemIds.length;
+      const hasInvalidMaterialPayload =
+        normalizedMaterials.invalid ||
+        materialInputs.some(
+          (material) =>
+            (material.inventoryItemId && !isUuid(material.inventoryItemId)) ||
+            !material.unit ||
+            material.unit.length > 30 ||
+            /[\u0000-\u001f]/.test(material.itemName),
+        );
       const deliveryDateValue = deliveryDate
         ? new Date(`${deliveryDate}T00:00:00.000Z`)
         : null;
@@ -6398,9 +6395,12 @@ router.post(
           deliveryDateValue !== null &&
           !Number.isNaN(deliveryDateValue.getTime()) &&
           deliveryDateValue.toISOString().slice(0, 10) === deliveryDate);
+      const title =
+        requestedTitle ||
+        text(data.modelName, 140) ||
+        `${shape || "صالون"} · ${quantity} ${productUnit}`;
       if (
         !workshop ||
-        !title ||
         !specialty ||
         !["normal", "urgent"].includes(priority) ||
         !["open", "direct"].includes(assignmentMode) ||
@@ -6418,15 +6418,6 @@ router.post(
         (workshopModelId !== "" && !isUuid(workshopModelId)) ||
         !productUnit ||
         hasInvalidMaterialPayload ||
-        hasDuplicateMaterials ||
-        materialInputs.length > 100 ||
-        materialInputs.some(
-          (material) =>
-            !isUuid(material.inventoryItemId) ||
-            !Number.isFinite(material.quantity) ||
-            material.quantity < 0.01 ||
-            material.quantity > 1_000_000,
-        ) ||
         !validDate
       ) {
         res
@@ -6474,6 +6465,9 @@ router.post(
         return;
       }
       const createdOrder = await db.transaction(async (tx) => {
+        const linkedMaterialInputs = materialInputs.filter(
+          (material) => material.inventoryItemId,
+        );
         const materials = materialItemIds.length
           ? await tx
               .select()
@@ -6486,7 +6480,7 @@ router.post(
                 ),
               )
           : [];
-        if (materials.length !== materialInputs.length) {
+        if (materials.length !== linkedMaterialInputs.length) {
           return { invalidMaterials: true as const };
         }
         const [created] = await tx
@@ -6521,19 +6515,23 @@ router.post(
             productUnit,
           })
           .returning();
-        if (materials.length) {
+        if (materialInputs.length) {
+          const inventoryById = new Map(materials.map((item) => [item.id, item]));
           await tx.insert(qworxWorkshopOrderMaterials).values(
-            materials.map((item) => ({
-              orderId: created.id,
-              workshopId: workshop.id,
-              inventoryItemId: item.id,
-              itemName: item.name,
-              category: item.category,
-              unit: item.unit,
-              quantity: materialInputs
-                .find((material) => material.inventoryItemId === item.id)!
-                .quantity.toFixed(2),
-            })),
+            materialInputs.map((input) => {
+              const linkedItem = input.inventoryItemId
+                ? inventoryById.get(input.inventoryItemId)
+                : undefined;
+              return {
+                orderId: created.id,
+                workshopId: workshop.id,
+                inventoryItemId: linkedItem?.id ?? null,
+                itemName: linkedItem?.name ?? input.itemName,
+                category: linkedItem?.category ?? input.category,
+                unit: linkedItem?.unit ?? input.unit,
+                quantity: input.quantity.toFixed(2),
+              };
+            }),
           );
         }
         await tx.insert(qworxWorkshopOrderEvents).values({
@@ -6845,11 +6843,10 @@ router.post(
             : [];
           const insufficientMaterials = requiredMaterials.flatMap(
             (requirement) => {
-              const stock = requirement.inventoryItemId
-                ? stockItems.find(
-                    (item) => item.id === requirement.inventoryItemId,
-                  )
-                : undefined;
+              if (!requirement.inventoryItemId) return [];
+              const stock = stockItems.find(
+                (item) => item.id === requirement.inventoryItemId,
+              );
               const available = Number(stock?.quantity ?? 0);
               const required = Number(requirement.quantity);
               return available < required
@@ -6868,11 +6865,7 @@ router.post(
             return { insufficientMaterials, isOwner };
           }
           for (const requirement of requiredMaterials) {
-            if (!requirement.inventoryItemId) {
-              throw new Error(
-                "Workshop order material no longer exists in inventory",
-              );
-            }
+            if (!requirement.inventoryItemId) continue;
             const [updatedStock] = await tx
               .update(qworxInventoryItems)
               .set({
