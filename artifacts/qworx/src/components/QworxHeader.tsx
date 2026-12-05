@@ -18,6 +18,7 @@ import {
   ImagePlus,
   Scissors,
   ClipboardList,
+  Ruler,
   Truck,
 } from "lucide-react";
 
@@ -426,6 +427,17 @@ export function QworxHeader({ hidden = false }: { hidden?: boolean }) {
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
                 >
                   <ShoppingBag className="size-4" /> سجل الطلبيات
+                </Link>
+                <Link
+                  to="/management/models"
+                  onClick={() => {
+                    window.sessionStorage.setItem("qworx.open-salon-calculator", "true");
+                    setDrawerOpen(false);
+                  }}
+                  data-testid="link-owner-drawer-size-calculator"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-surface"
+                >
+                  <Ruler className="size-4" /> حاسبة المقاسات
                 </Link>
                 <Link
                   to="/support"

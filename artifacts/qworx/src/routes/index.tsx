@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/react";
-import { ChevronRight, ClipboardList, Flame, LoaderCircle, Store, TriangleAlert } from "lucide-react";
+import { ChevronRight, ClipboardList, Flame, LoaderCircle, Ruler, Store, TriangleAlert } from "lucide-react";
 
 import { ProfessionalFeed } from "@/components/ProfessionalFeed";
 import { ArtisanHomeScreen } from "@/components/ArtisanExperience";
@@ -262,20 +262,30 @@ function WorkshopOwnerHome() {
         <header className="rounded-[1.75rem] bg-primary px-5 py-6 text-primary-foreground">
           <p className="text-xs font-semibold text-primary-foreground/70">نظرة الورشة اليوم</p>
           <h1 className="mt-2 text-2xl font-extrabold">{state?.workshop?.name || "ورشتك"}</h1>
-          <div className="mt-5 flex items-end justify-between">
+          <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
             <div>
               <span className="block text-3xl font-extrabold">
                 {orders.filter((order) => isOpenWorkshopOrderStatus(order.status)).length}
               </span>
               <span className="text-xs text-primary-foreground/75">طلبات ما زالت مفتوحة</span>
             </div>
-            <Link
-              to="/management/orders"
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-background px-3 text-xs font-bold text-foreground"
-              data-testid="link-home-manage-orders"
-            >
-              إدارة الطلبيات <ChevronRight className="size-4 rtl:rotate-180" />
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/management/orders"
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-background px-3 text-xs font-bold text-foreground"
+                data-testid="link-home-manage-orders"
+              >
+                إدارة الطلبيات <ChevronRight className="size-4 rtl:rotate-180" />
+              </Link>
+              <Link
+                to="/management/models"
+                onClick={() => window.sessionStorage.setItem("qworx.open-salon-calculator", "true")}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-primary-foreground/30 bg-primary-foreground/10 px-3 text-xs font-bold text-primary-foreground"
+                data-testid="link-home-size-calculator"
+              >
+                <Ruler className="size-4" /> حاسبة المقاسات
+              </Link>
+            </div>
           </div>
         </header>
         <section className="mt-6">

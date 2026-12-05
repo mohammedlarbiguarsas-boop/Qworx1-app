@@ -19,7 +19,17 @@ const legacyStages: QworxWorkshopStage[] = [
 ];
 
 const formatMoney = (amount: number) =>
-  `${new Intl.NumberFormat("ar-DZ-u-nu-latn").format(amount)} دج`;
+  `${new Intl.NumberFormat("ar-DZ-u-nu-latn", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount)} دج`;
+const sumMoney = (amounts: number[]) =>
+  amounts.reduce(
+    (sumCents, amount) => sumCents + Math.round((amount + Number.EPSILON) * 100),
+    0,
+  ) / 100;
+const isValidMoneyDraft = (amount: number) =>
+  Number.isFinite(amount) &&
+  amount >= 0 &&
+  amount <= 9_999_999_999.99 &&
+  Math.abs(Number(amount.toFixed(2)) - amount) < 0.000001;
 const formatPeriod = (start: string, end: string) =>
   `${new Intl.DateTimeFormat("ar-DZ-u-nu-latn", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${start}T12:00:00Z`))} — ${new Intl.DateTimeFormat("ar-DZ-u-nu-latn", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${end}T12:00:00Z`))}`;
 
@@ -41,7 +51,7 @@ function WorkerAccounts() {
   const workers = (state?.relations ?? []).flatMap((item) => (item.profile ? [item.profile] : []));
   const isSewingOwner = state?.profile?.role === "sewing";
   const entries = (state?.payroll ?? []).filter((task) => task.workerId === selectedWorker);
-  const total = entries.reduce((sum, entry) => sum + entry.payDzd, 0);
+  const total = sumMoney(entries.map((entry) => entry.payDzd));
   const settings = state?.workshopSettings?.find((item) => item.workshopId === state?.workshop?.id);
   const stages = (settings?.stages ?? (isSewingOwner ? [] : legacyStages)).filter(
     (stage) => stage.active,
@@ -76,9 +86,9 @@ function WorkerAccounts() {
   const settlePayroll = async (periodKey?: string) => {
     if (!selectedWorker || total <= 0) return;
     const selectedTotal = periodKey
-      ? entries
+      ? sumMoney(entries
           .filter((task) => task.payrollPeriod?.key === periodKey)
-          .reduce((sum, task) => sum + task.payDzd, 0)
+          .map((task) => task.payDzd))
       : total;
     if (selectedTotal <= 0) return;
     const periodName = periodKey
@@ -161,7 +171,7 @@ function WorkerAccounts() {
 
   const editTaskPrice = async (taskId: string) => {
     const payDzd = Number(availablePriceEdits[taskId]);
-    if (!Number.isSafeInteger(payDzd) || payDzd < 0) {
+    if (!isValidMoneyDraft(payDzd)) {
       setWorkError("أدخل أجراً صحيحاً غير سالب.");
       return;
     }
@@ -275,8 +285,9 @@ function WorkerAccounts() {
             سعر يدوي للطلب {needsManualPrice ? "(مطلوب)" : "(اختياري)"}
             <WesternNumericInput
               type="text"
-              inputMode="numeric"
+              inputMode="decimal"
               min="0"
+              step="any"
               value={manualPrice}
               onChange={(event) => setManualPrice(event.target.value)}
               placeholder="دج"
@@ -382,8 +393,9 @@ function WorkerAccounts() {
               <div className="mt-3 flex gap-2">
                 <WesternNumericInput
                   type="text"
-                  inputMode="numeric"
+                  inputMode="decimal"
                   min="0"
+                  step="any"
                   value={availablePriceEdits[task.id] ?? String(task.payDzd)}
                   onChange={(event) =>
                     setAvailablePriceEdits((previous) => ({
@@ -470,7 +482,7 @@ function WorkerAccounts() {
           </header>
           {periodGroups.length ? (
             periodGroups.map(([periodKey, tasks]) => {
-              const periodTotal = tasks.reduce((sum, task) => sum + task.payDzd, 0);
+              const periodTotal = sumMoney(tasks.map((task) => task.payDzd));
               const period = tasks[0]?.payrollPeriod;
               return (
                 <section key={periodKey} className="overflow-hidden rounded-2xl bg-card shadow-sm">

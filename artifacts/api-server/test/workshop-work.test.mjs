@@ -11,6 +11,7 @@ import {
   validateWorkshopStages,
   workModeAllows,
 } from "../src/lib/workshop-work.ts";
+import { QworxActionBody } from "../../../lib/api-zod/src/generated/api.ts";
 
 test("workshop settings accept ordered custom stages and preserve an explicit empty workflow", () => {
   const stages = validateWorkshopStages([
@@ -71,7 +72,10 @@ test("each configured work mode permits only its matching operation", () => {
 
 test("price snapshots prefer model overrides and distribute order prices exactly", () => {
   assert.deepEqual(allocateTaskPrice("unit", 750, 3), [750, 750, 750]);
-  assert.deepEqual(allocateTaskPrice("order", 1000, 3), [334, 333, 333]);
+  assert.deepEqual(allocateTaskPrice("order", 1000, 3), [333.34, 333.33, 333.33]);
+  assert.deepEqual(allocateTaskPrice("unit", 1500.5, 2), [1500.5, 1500.5]);
+  assert.deepEqual(allocateTaskPrice("order", 1000.01, 3), [333.34, 333.34, 333.33]);
+  assert.equal(allocateTaskPrice("unit", 1000.001, 1), null);
   const savedSnapshot = resolveTaskPrice({
     stagePrice: { basis: "unit", priceDzd: 500 },
     modelPrice: { basis: "unit", priceDzd: 800 },
@@ -101,6 +105,19 @@ test("price snapshots prefer model overrides and distribute order prices exactly
     }),
     null,
   );
+});
+
+test("the generated OpenAPI action validator accepts fractional DZD values and opaque action fields", () => {
+  const parsed = QworxActionBody.parse({
+    action: "saveWorkshopStagePrice",
+    data: {
+      stageKey: "carcass",
+      priceDzd: 1500.5,
+      futureActionField: "preserved",
+    },
+  });
+  assert.equal(parsed.data["priceDzd"], 1500.5);
+  assert.equal(parsed.data["futureActionField"], "preserved");
 });
 
 test("weekly, biweekly, and monthly payroll periods include work across historical periods", () => {

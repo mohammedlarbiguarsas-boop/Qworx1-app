@@ -20,6 +20,11 @@ type ProductionOrder = QworxWorkshopOrder;
 
 const quantityLabel = (value: string | number) =>
   new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+const sumMoney = (values: number[]) =>
+  values.reduce(
+    (sumCents, value) => sumCents + Math.round((value + Number.EPSILON) * 100),
+    0,
+  ) / 100;
 const eventDateLabel = (value: string) =>
   new Intl.DateTimeFormat("ar-DZ-u-nu-latn", {
     dateStyle: "medium",
@@ -687,8 +692,9 @@ export function WorkerMarket() {
                   />
                   <WesternNumericInput
                     type="text"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     min="0"
+                    step="any"
                     value={selfReportPrice}
                     onChange={(event) => setSelfReportPrice(event.target.value)}
                     aria-label="سعر يدوي اختياري"
@@ -718,8 +724,9 @@ export function WorkerMarket() {
                   );
                   const requestedPay = rows
                     .slice(0, requestedUnits)
-                    .reduce((sum, row) => sum + row.payDzd, 0);
-                  const fullPay = rows.reduce((sum, row) => sum + row.payDzd, 0);
+                    .map((row) => row.payDzd);
+                  const selectedPay = sumMoney(requestedPay);
+                  const fullPay = sumMoney(rows.map((row) => row.payDzd));
                   return (
                     <article
                       key={key}
@@ -760,7 +767,7 @@ export function WorkerMarket() {
                         />
                       </label>
                       <p className="mt-2 text-xs font-bold text-emerald-800">
-                        الأجر المحفوظ لهذه الكمية: {quantityLabel(requestedPay)} دج
+                        الأجر المحفوظ لهذه الكمية: {quantityLabel(selectedPay)} دج
                       </p>
                       <button
                         type="button"

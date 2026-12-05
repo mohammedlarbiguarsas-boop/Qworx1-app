@@ -140,10 +140,14 @@ export const QworxActionAction = {
   settleShowroomDebt: 'settleShowroomDebt',
 } as const;
 
+/**
+ * Action values such as priceDzd, manualPriceDzd, payDzd, laborCost, and stagePrices[].priceDzd are non-negative DZD amounts that may include fractional values to two decimal places. The server validates each action's specific fields.
+ */
 export type QworxActionData = { [key: string]: unknown };
 
 export interface QworxAction {
   action: QworxActionAction;
+  /** Action values such as priceDzd, manualPriceDzd, payDzd, laborCost, and stagePrices[].priceDzd are non-negative DZD amounts that may include fractional values to two decimal places. The server validates each action's specific fields. */
   data: QworxActionData;
 }
 

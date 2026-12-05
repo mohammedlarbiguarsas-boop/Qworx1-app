@@ -5,6 +5,7 @@ import {
   jsonb,
   pgTable,
   index,
+  numeric,
   primaryKey,
   text,
   timestamp,
@@ -81,7 +82,9 @@ export const qworxTasks = pgTable("qworx_tasks", {
   stage: text("stage").notNull().default("carcass"),
   workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "set null" }),
   status: text("status").notNull().default("available"),
-  payDzd: integer("pay_dzd").notNull().default(0),
+  payDzd: numeric("pay_dzd", { precision: 12, scale: 2, mode: "number" })
+    .notNull()
+    .default(0),
   workMode: text("work_mode").notNull().default("market"),
   pricingBasis: text("pricing_basis").notNull().default("unit"),
   unitNumber: integer("unit_number").notNull().default(1),

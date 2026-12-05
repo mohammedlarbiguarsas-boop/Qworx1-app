@@ -1,6 +1,6 @@
 import type { QworxWorkshopModel } from "./qworx";
 
-export type SalonShape = "normal" | "L" | "U";
+export type SalonShape = "normal" | "L" | "L_madouna" | "U" | "U_madouna";
 
 export type SalonPiece = {
   id: string;
@@ -54,23 +54,62 @@ function seatsInPiece(name: string): number {
 export function normalizeSalonShape(model: Pick<QworxWorkshopModel, "type" | "sofaType">): SalonShape {
   const type = model.type.toLowerCase();
   const sofaType = model.sofaType.toLowerCase();
-  if (type === "corner_l" || sofaType === "l" || sofaType === "corner_l") return "L";
-  if (type === "corner_u" || sofaType === "u" || sofaType === "corner_u") return "U";
+  if (["l_madouna", "corner_l_madouna", "l بمادونة"].includes(sofaType)) return "L_madouna";
+  if (["u_madouna", "corner_u_madouna", "u بمادونة"].includes(sofaType)) return "U_madouna";
+  if (sofaType === "l" || sofaType === "corner_l" || type === "corner_l") return "L";
+  if (sofaType === "u" || sofaType === "corner_u" || type === "corner_u") return "U";
   return "normal";
 }
 
 export function suggestedPieces(shape: SalonShape, seatCount: number): string[] {
-  const seats = Math.min(7, Math.max(1, Math.floor(seatCount) || 1));
-  if (shape === "L" && seats === 7) return ["3p", "3p", "فرماجة"];
-  if (shape === "U" && seats === 7) return ["3p", "3p", "3p", "فرماجة", "فرماجة"];
+  void seatCount;
+  if (shape === "L") return ["فرماجة"];
+  if (shape === "L_madouna") return ["مادونة"];
+  if (shape === "U") return ["فرماجة", "فرماجة"];
+  if (shape === "U_madouna") return ["مادونة", "مادونة"];
+  return [];
+}
+
+export function reconcileSalonCornerPieces<T extends { name: string; requiredCorner?: boolean }>(
+  shape: SalonShape,
+  pieces: T[],
+  create: (name: string) => T,
+): T[] {
+  const isCorner = (piece: T) =>
+    ["فرماجة", "مادونة"].includes(piece.name.trim().toLowerCase());
+  const priorRequired = pieces.filter((piece) => piece.requiredCorner);
+  const optionalPieces = pieces.filter((piece) => !piece.requiredCorner);
+  const available = [...priorRequired, ...optionalPieces.filter(isCorner)];
+  const requiredNames = suggestedPieces(shape, 0);
+  const retained = new Set<T>();
+  const required = requiredNames.map((name, index) => {
+    const existing = available[index];
+    if (!existing) return create(name);
+    retained.add(existing);
+    return { ...existing, name, requiredCorner: true };
+  });
+  const remainingOptional = pieces.filter(
+    (piece) => !piece.requiredCorner && !retained.has(piece),
+  );
+  return [...remainingOptional, ...required];
+}
+
+type ModelComponent = NonNullable<QworxWorkshopModel["components"]>[number];
+
+function legacySuggestedPieces(shape: SalonShape, seatCount: number): string[] {
+  const seats = Math.max(1, Math.floor(seatCount) || 1);
+  if ((shape === "L" || shape === "L_madouna") && seats === 7) {
+    return ["3p", "3p", shape === "L" ? "فرماجة" : "مادونة"];
+  }
+  if ((shape === "U" || shape === "U_madouna") && seats === 7) {
+    return ["3p", "3p", "3p", ...suggestedPieces(shape, seats)];
+  }
   if (seats === 7) return ["1p", "1p", "2p", "3p"];
   if (seats === 6) return ["3p", "3p"];
   if (seats === 5) return ["3p", "2p"];
   if (seats === 4) return ["3p", "1p"];
   return [`${seats}p`];
 }
-
-type ModelComponent = NonNullable<QworxWorkshopModel["components"]>[number];
 
 export function normalizeSalonModel(
   model: QworxWorkshopModel,
@@ -81,7 +120,7 @@ export function normalizeSalonModel(
   const typeSeatCount =
     model.type === "seven_seats" || model.sofaType === "7-seat" ? 7 :
     model.type === "six_seats" || model.sofaType === "6-seat" ? 6 : 0;
-  const seatCount = Math.min(7, Math.max(1, numberValue(model.seatCount) || typeSeatCount || 7));
+  const seatCount = Math.max(1, Math.floor(numberValue(model.seatCount) || typeSeatCount || 7));
   const storedComponents = model.components ?? [];
   const standardLength = numberValue(model.standardLengthCm);
 
@@ -106,7 +145,7 @@ export function normalizeSalonModel(
       }));
     }
   } else {
-    const names = suggestedPieces(shape, seatCount);
+    const names = legacySuggestedPieces(shape, seatCount);
     const weights = names.map(seatsInPiece);
     const totalWeight = weights.reduce((sum, weight) => sum + weight, 0) || names.length;
     pieces = names.map((name, index) => ({

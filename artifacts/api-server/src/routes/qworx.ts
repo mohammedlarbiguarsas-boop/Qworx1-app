@@ -1514,10 +1514,10 @@ function isValidTaskUnits(value: unknown): value is number {
   );
 }
 
-function optionalInteger(value: unknown): number | null | undefined {
+function optionalMoney(value: unknown): number | null | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+  return isValidMoney(parsed, true) ? parsed : null;
 }
 
 async function stageForWorkshop(
@@ -7081,7 +7081,7 @@ router.post(
       const workshop = await workforceWorkshopForOwner(userId);
       const stageKey = text(data.stageKey, 48);
       const basis = data.basis;
-      const priceDzd = optionalInteger(data.priceDzd);
+      const priceDzd = optionalMoney(data.priceDzd);
       const modelId = text(data.modelId, 50);
       const { stage } = workshop
         ? await stageForWorkOwner(userId, workshop.id, stageKey)
@@ -7167,7 +7167,7 @@ router.post(
       const stageKey = text(data.stage, 48);
       const units = Number(data.units ?? 1);
       const workerId = text(data.workerId, 100);
-      const manualPrice = optionalInteger(data.manualPriceDzd ?? data.payDzd);
+      const manualPrice = optionalMoney(data.manualPriceDzd ?? data.payDzd);
       const { stage, settings } = workshop
         ? await stageForWorkOwner(userId, workshop.id, stageKey)
         : { stage: undefined, settings: undefined };
@@ -7287,7 +7287,7 @@ router.post(
       const stageKey = text(data.stage, 48);
       const title = text(data.title, 140);
       const units = Number(data.units ?? 1);
-      const manualPrice = optionalInteger(data.manualPriceDzd);
+      const manualPrice = optionalMoney(data.manualPriceDzd);
       const [membership] =
         workshopId && isUuid(workshopId)
           ? await db
@@ -7392,7 +7392,7 @@ router.post(
       const stageKey = text(data.stage, 48);
       const title = text(data.title, 140);
       const units = Number(data.units ?? 1);
-      const manualPrice = optionalInteger(data.manualPriceDzd);
+      const manualPrice = optionalMoney(data.manualPriceDzd);
       const [membership] = workshop
         ? await db
             .select({ workerId: qworxMemberships.workerId })
@@ -7469,7 +7469,7 @@ router.post(
     } else if (action === "updateTaskPay") {
       const workshop = await workforceWorkshopForOwner(userId);
       const taskId = text(data.taskId, 50);
-      const payDzd = optionalInteger(data.payDzd);
+      const payDzd = optionalMoney(data.payDzd);
       const [task] =
         workshop && isUuid(taskId) && payDzd !== null && payDzd !== undefined
           ? await db
@@ -8287,7 +8287,11 @@ router.post(
               )
               .returning({ payDzd: qworxTasks.payDzd })
           : [];
-        const totalDzd = settled.reduce((sum, task) => sum + task.payDzd, 0);
+        const totalCents = settled.reduce(
+          (sum, task) => sum + Math.round((task.payDzd + Number.EPSILON) * 100),
+          0,
+        );
+        const totalDzd = totalCents / 100;
         if (totalDzd > 0) {
           await tx.insert(qworxWorkshopMoneyMovements).values({
             workshopId: workshop.id,
@@ -8714,7 +8718,7 @@ router.post(
             standardWidthCm < 1 ||
             standardWidthCm > 5000)) ||
         (seatCount !== null &&
-          (!Number.isInteger(seatCount) || seatCount < 1 || seatCount > 100)) ||
+          (!Number.isSafeInteger(seatCount) || seatCount < 1)) ||
         (referenceType === "other" && !typeLabel) ||
         materialQuantities.some((quantity) => !isValidMoney(quantity, true)) ||
         !isValidMoney(laborCost, true) ||
@@ -8739,8 +8743,7 @@ router.post(
               (item) =>
                 !item.stageKey ||
                 !isPricingBasis(item.basis) ||
-                !Number.isSafeInteger(item.priceDzd) ||
-                item.priceDzd < 0,
+                !isValidMoney(item.priceDzd, true),
             ))) ||
         components.some(
           (component) =>

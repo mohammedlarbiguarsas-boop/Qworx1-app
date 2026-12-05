@@ -2,6 +2,7 @@ import { createInsertSchema } from "drizzle-zod";
 import {
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -43,7 +44,9 @@ export const qworxWorkshopStagePrices = pgTable(
       .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
     stageKey: text("stage_key").notNull(),
     basis: text("basis").notNull().default("unit"),
-    priceDzd: integer("price_dzd").notNull().default(0),
+    priceDzd: numeric("price_dzd", { precision: 12, scale: 2, mode: "number" })
+      .notNull()
+      .default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -59,7 +62,9 @@ export const qworxWorkshopModelStagePrices = pgTable(
       .references(() => qworxWorkshopModels.id, { onDelete: "cascade" }),
     stageKey: text("stage_key").notNull(),
     basis: text("basis").notNull().default("unit"),
-    priceDzd: integer("price_dzd").notNull().default(0),
+    priceDzd: numeric("price_dzd", { precision: 12, scale: 2, mode: "number" })
+      .notNull()
+      .default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -75,7 +80,9 @@ export const qworxSewingModelStagePrices = pgTable(
       .references(() => qworxSewingModels.id, { onDelete: "cascade" }),
     stageKey: text("stage_key").notNull(),
     basis: text("basis").notNull().default("unit"),
-    priceDzd: integer("price_dzd").notNull().default(0),
+    priceDzd: numeric("price_dzd", { precision: 12, scale: 2, mode: "number" })
+      .notNull()
+      .default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

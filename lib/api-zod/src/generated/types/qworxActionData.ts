@@ -6,4 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * Action values such as priceDzd, manualPriceDzd, payDzd, laborCost, and stagePrices[].priceDzd are non-negative DZD amounts that may include fractional values to two decimal places. The server validates each action's specific fields.
+ */
 export type QworxActionData = { [key: string]: unknown };

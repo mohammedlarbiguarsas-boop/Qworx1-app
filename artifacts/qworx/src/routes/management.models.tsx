@@ -28,6 +28,7 @@ import {
   calculateSalonCost,
   calculateSalonScale,
   normalizeSalonModel,
+  reconcileSalonCornerPieces,
   scaleSalonMaterials,
   suggestedPieces,
   type SalonShape,
@@ -35,7 +36,7 @@ import {
 
 export const Route = createFileRoute("/management/models")({ component: WorkshopModels });
 
-type PieceDraft = { id: string; name: string; length: string };
+type PieceDraft = { id: string; name: string; length: string; requiredCorner?: boolean };
 type MaterialDraft = {
   id: string;
   name: string;
@@ -54,11 +55,13 @@ const stageNames: Array<{ key: StageKey; label: string }> = [
   { key: "padding", label: "التبناج" },
   { key: "assembly", label: "التنجيد والتركيب" },
 ];
-const piecePresets = ["1p", "2p", "3p", "فرماجة", "قطعة مخصصة"];
+const piecePresets = ["1p", "2p", "3p", "فرماجة", "مادونة", "قطعة مخصصة"];
 const shapeOptions: Array<{ key: SalonShape; label: string }> = [
   { key: "normal", label: "عادي" },
-  { key: "L", label: "زاوية L" },
-  { key: "U", label: "زاوية U" },
+  { key: "L", label: "L" },
+  { key: "L_madouna", label: "L بمادونة" },
+  { key: "U", label: "U" },
+  { key: "U_madouna", label: "U بمادونة" },
 ];
 const unitOptions = [
   ["piece", "قطعة"],
@@ -97,6 +100,16 @@ function WorkshopModels() {
   const [notice, setNotice] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [calculatorModelId, setCalculatorModelId] = useState("");
   const [onboardingFinished, setOnboardingFinished] = useState(false);
+  useEffect(() => {
+    if (window.sessionStorage.getItem("qworx.open-salon-calculator") !== "true") return;
+    window.sessionStorage.removeItem("qworx.open-salon-calculator");
+    window.setTimeout(() => {
+      document.getElementById("salon-size-calculator")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 80);
+  }, []);
   const onboardingPending =
     profile?.role === "workshopOwner" &&
     profile.profileDetails?.onboardingStage === "models" &&
@@ -153,6 +166,11 @@ function WorkshopModels() {
   const selectedCalculatorModel =
     models.find((model) => model.id === calculatorModelId) ?? models[0] ?? null;
   const currentId = calculatorModelId || selectedCalculatorModel?.id || "";
+  const focusCalculator = () =>
+    document.getElementById("salon-size-calculator")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
 
   const deleteModel = async (model: QworxWorkshopModel) => {
     if (!window.confirm(`حذف نموذج «${model.name || "بلا اسم"}»؟ لا يمكن التراجع عن هذا الإجراء.`)) return;
@@ -179,6 +197,14 @@ function WorkshopModels() {
             <p className="mt-3 max-w-xl text-sm leading-6 text-[#dce4d8]">
               احفظ مقاسات واستهلاك كل موديل مرة واحدة، ثم جرّب أطوالاً جديدة قبل ما تبدأ الشغل.
             </p>
+            <button
+              type="button"
+              data-testid="button-open-size-calculator"
+              onClick={focusCalculator}
+              className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#f5f3e9] px-4 text-sm font-extrabold text-[#1d5145]"
+            >
+              <Ruler className="size-4" /> حاسبة المقاسات
+            </button>
           </div>
           <div className="absolute bottom-5 left-5 hidden size-16 items-center justify-center rounded-2xl border border-white/15 bg-white/10 sm:flex">
             <Sofa className="size-8 text-[#e2c99f]" strokeWidth={1.5} />
@@ -269,6 +295,10 @@ function WorkshopModels() {
                   inventory={inventory}
                   stagePrices={state?.workshopModelStagePrices ?? []}
                   onEdit={() => setEditor(model)}
+                  onCalculate={() => {
+                    setCalculatorModelId(model.id);
+                    window.setTimeout(focusCalculator, 40);
+                  }}
                   onDelete={() => void deleteModel(model)}
                   busy={busy}
                 />
@@ -284,7 +314,7 @@ function WorkshopModels() {
           )}
         </section>
 
-        <section className="mt-10" aria-labelledby="calculator-heading">
+        <section id="salon-size-calculator" className="mt-10 scroll-mt-6" aria-labelledby="calculator-heading">
           <div className="mb-4 flex items-start gap-3">
             <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eadbc4] text-[#815b39]"><Ruler className="size-5" /></div>
             <div>
@@ -339,23 +369,24 @@ function ModelEditor({
   const normalizedModel = model ? normalizeSalonModel(model, inventory, costs) : null;
   const [name, setName] = useState(model?.name ?? "");
   const [shape, setShape] = useState(normalizedModel?.shape ?? "normal");
-  const [seatCount, setSeatCount] = useState(normalizedModel?.seatCount ?? 7);
-  const [pieces, setPieces] = useState<PieceDraft[]>(() =>
-    normalizedModel?.pieces.length
-      ? normalizedModel.pieces.map((piece) => ({
-          id: piece.id || uid(),
-          name: piece.name,
-          length: piece.lengthCm == null ? "" : String(piece.lengthCm),
-        }))
-      : suggestedPieces("normal", 7).map((pieceName) => ({
-          id: uid(),
-          name: pieceName,
-          length: "",
-        })),
-  );
-  const [piecesCustomized, setPiecesCustomized] = useState(
-    Boolean(model?.components?.length),
-  );
+  const [seatCount, setSeatCount] = useState(normalizedModel?.seatCount ?? 1);
+  const [pieces, setPieces] = useState<PieceDraft[]>(() => {
+    const normalized = normalizedModel?.pieces ?? [];
+    const requiredNames = suggestedPieces(normalizedModel?.shape ?? "normal", 0);
+    let requiredLeft = requiredNames.length;
+    return normalized.map((piece) => {
+      const requiredCorner =
+        requiredLeft > 0 &&
+        ["فرماجة", "مادونة"].includes(piece.name.trim());
+      if (requiredCorner) requiredLeft -= 1;
+      return {
+        id: piece.id || uid(),
+        name: piece.name,
+        length: piece.lengthCm == null ? "" : String(piece.lengthCm),
+        ...(requiredCorner ? { requiredCorner: true } : {}),
+      };
+    });
+  });
   const [materials, setMaterials] = useState<MaterialDraft[]>(() =>
     normalizedModel?.materials.map((material) => ({
       id: material.key,
@@ -406,19 +437,23 @@ function ModelEditor({
   const updateMaterial = (id: string, patch: Partial<MaterialDraft>) =>
     setMaterials((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
   const addPiece = (pieceName: string) => {
-    setPiecesCustomized(true);
     setPieces((current) => [
       ...current,
-      { id: uid(), name: pieceName === "قطعة مخصصة" ? "قطعة جديدة" : pieceName, length: "" },
+      {
+        id: uid(),
+        name: pieceName === "قطعة مخصصة" ? "قطعة جديدة" : pieceName,
+        length: "",
+      },
     ]);
   };
-  const updateSuggestedPieces = (nextShape: typeof shape, nextSeats: number) => {
-    if (piecesCustomized) return;
-    setPieces(
-      suggestedPieces(nextShape, nextSeats).map((pieceName, index) => ({
+  const changeShape = (nextShape: SalonShape) => {
+    setShape(nextShape);
+    setPieces((current) =>
+      reconcileSalonCornerPieces(nextShape, current, (pieceName) => ({
         id: uid(),
         name: pieceName,
-        length: pieces[index]?.length ?? "",
+        length: "",
+        requiredCorner: true,
       })),
     );
   };
@@ -476,7 +511,7 @@ function ModelEditor({
     const payload = {
       name: name.trim(),
       category: model?.category ?? "",
-      type: shape === "normal" ? "other" : shape,
+      type: shape.startsWith("L") ? "corner_l" : shape.startsWith("U") ? "corner_u" : "other",
       typeLabel: shapeOptions.find((item) => item.key === shape)?.label ?? shape,
       sofaType: shape,
       seatCount,
@@ -504,7 +539,7 @@ function ModelEditor({
       stagePrices: stageNames.map(({ key }) => ({
         stageKey: key,
         basis: "unit",
-        priceDzd: Math.round(n(labor[key])),
+        priceDzd: n(labor[key]),
       })),
     };
     await onSave(payload);
@@ -527,17 +562,18 @@ function ModelEditor({
           </label>
           <fieldset>
             <legend className="text-sm font-bold text-[#516159]">الشكل</legend>
-            <div className="mt-2 grid grid-cols-3 gap-2">
+            <div className="mt-2 grid grid-cols-2 gap-2">
               {shapeOptions.map((option) => (
-                <button key={option.key} type="button" aria-pressed={shape === option.key} data-testid={`button-model-shape-${option.key}`} onClick={() => { setShape(option.key); updateSuggestedPieces(option.key, seatCount); }} className={`min-h-12 rounded-xl border text-sm font-extrabold transition ${shape === option.key ? "border-[#528264] bg-[#e4efe3] text-[#28593c]" : "border-[#e0e1d8] bg-[#fffefa] text-[#67736b]"}`}>{option.label}</button>
+                <button key={option.key} type="button" aria-pressed={shape === option.key} data-testid={`button-model-shape-${option.key}`} onClick={() => changeShape(option.key)} className={`min-h-12 rounded-xl border text-sm font-extrabold transition ${shape === option.key ? "border-[#528264] bg-[#e4efe3] text-[#28593c]" : "border-[#e0e1d8] bg-[#fffefa] text-[#67736b]"}`}>{option.label}</button>
               ))}
             </div>
           </fieldset>
         </div>
+        <p className="-mt-3 text-xs text-[#7b857c]">عدد المقاعد مستقل عن شكل الصالون وقطعه.</p>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#f1f1e8] px-3 py-3 sm:px-4">
-          <div><p className="text-sm font-extrabold">عدد المقاعد</p><p className="mt-0.5 text-xs text-[#7b857c]">اختَر من 1 إلى 7</p></div>
-          <QuantityCounter value={seatCount} min={1} max={7} onChange={(next) => { setSeatCount(next); updateSuggestedPieces(shape, next); }} ariaLabel="عدد المقاعد" testId="counter-model-seats" unit="مقاعد" />
+          <div><p className="text-sm font-extrabold">عدد المقاعد</p><p className="mt-0.5 text-xs text-[#7b857c]">اختر العدد بحرية</p></div>
+          <QuantityCounter value={seatCount} min={1} step={1} onChange={(next) => setSeatCount(Math.max(1, Math.floor(next)))} ariaLabel="عدد المقاعد" testId="counter-model-seats" unit="مقاعد" />
         </div>
 
         <section aria-labelledby="pieces-heading">
@@ -551,12 +587,12 @@ function ModelEditor({
             {pieces.map((piece, index) => (
               <div key={piece.id} data-testid={`row-model-piece-${index}`} className="grid grid-cols-[minmax(0,1fr)_minmax(95px,0.7fr)_40px] items-end gap-2 rounded-xl border border-[#e7e6dc] bg-[#fffefa] p-2.5">
                 <label className="text-xs font-bold text-[#707c73]">اسم القطعة
-                   <input value={piece.name} onChange={(event) => { setPiecesCustomized(true); updatePiece(piece.id, { name: event.target.value }); }} maxLength={50} data-testid={`input-piece-name-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm font-semibold text-[#304139]" />
+                   <input value={piece.name} onChange={(event) => updatePiece(piece.id, { name: event.target.value })} maxLength={50} data-testid={`input-piece-name-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-sm font-semibold text-[#304139]" />
                 </label>
                 <label className="text-xs font-bold text-[#707c73]">الطول · سم
-                   <WesternNumericInput value={piece.length} onChange={(event) => { setPiecesCustomized(true); updatePiece(piece.id, { length: event.currentTarget.value }); }} min="1" step="any" data-testid={`input-piece-length-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-center text-sm font-bold tabular-nums text-[#304139]" />
+                   <WesternNumericInput value={piece.length} onChange={(event) => updatePiece(piece.id, { length: event.currentTarget.value })} min="1" step="any" data-testid={`input-piece-length-${index}`} className="mt-1 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-2 text-center text-sm font-bold tabular-nums text-[#304139]" />
                 </label>
-                 <button type="button" aria-label={`حذف ${piece.name}`} data-testid={`button-remove-piece-${index}`} onClick={() => { setPiecesCustomized(true); setPieces((current) => current.filter((entry) => entry.id !== piece.id)); }} className="mb-0.5 flex size-12 items-center justify-center rounded-lg text-[#a36b59] hover:bg-[#f7e9e4]"><Minus className="size-4" /></button>
+                 <button type="button" aria-label={`حذف ${piece.name}`} title={piece.requiredCorner ? "قطعة الركن مطلوبة لهذا الشكل" : undefined} disabled={piece.requiredCorner} data-testid={`button-remove-piece-${index}`} onClick={() => setPieces((current) => current.filter((entry) => entry.id !== piece.id))} className="mb-0.5 flex size-12 items-center justify-center rounded-lg text-[#a36b59] hover:bg-[#f7e9e4] disabled:cursor-not-allowed disabled:opacity-35"><Minus className="size-4" /></button>
               </div>
             ))}
           </div>
@@ -668,6 +704,7 @@ function ModelCard({
   inventory,
   stagePrices,
   onEdit,
+  onCalculate,
   onDelete,
   busy,
 }: {
@@ -676,6 +713,7 @@ function ModelCard({
   inventory: Array<{ id: string; name: string; unit: string }>;
   stagePrices: Array<{ modelId?: string; stageKey: string; priceDzd: number }>;
   onEdit: () => void;
+  onCalculate: () => void;
   onDelete: () => void;
   busy: boolean;
 }) {
@@ -697,6 +735,7 @@ function ModelCard({
           </div>
         </div>
         <div className="flex shrink-0 gap-1">
+          <button type="button" data-testid={`button-calculate-model-${model.id}`} onClick={onCalculate} aria-label="حاسبة المقاسات لهذا الصالون" className="flex size-12 items-center justify-center rounded-xl text-[#557360] hover:bg-[#e7eee5]"><Ruler className="size-4" /></button>
           <button type="button" data-testid={`button-edit-model-${model.id}`} onClick={onEdit} aria-label="تعديل النموذج" className="flex size-12 items-center justify-center rounded-xl text-[#557360] hover:bg-[#e7eee5]"><Pencil className="size-4" /></button>
           <button type="button" data-testid={`button-delete-model-${model.id}`} onClick={onDelete} disabled={busy} aria-label="حذف النموذج" className="flex size-12 items-center justify-center rounded-xl text-[#a26350] hover:bg-[#f6e9e4] disabled:opacity-50"><Trash2 className="size-4" /></button>
         </div>

@@ -388,7 +388,9 @@ function WorkshopWorkSettings() {
                         السعر الافتراضي دج
                         <WesternNumericInput
                           type="text"
-                          inputMode="numeric"
+                          inputMode="decimal"
+                          min="0"
+                          step="any"
                           value={draft.priceDzd}
                           onChange={(event) =>
                             setStagePrices((previous) => ({
@@ -463,7 +465,9 @@ function WorkshopWorkSettings() {
           <div className="mt-2 flex gap-2">
             <WesternNumericInput
               type="text"
-              inputMode="numeric"
+              inputMode="decimal"
+              min="0"
+              step="any"
               value={modelPrice}
               onChange={(event) => setModelPrice(event.target.value)}
               placeholder="السعر لكل قطعة دج"

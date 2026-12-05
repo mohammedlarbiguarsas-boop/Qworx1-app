@@ -153,21 +153,26 @@ export function allocateTaskPrice(
   priceDzd: number,
   units: number,
 ): number[] | null {
+  const totalCents = Number.isFinite(priceDzd) && priceDzd >= 0
+    ? Math.round((priceDzd + Number.EPSILON) * 100)
+    : Number.NaN;
   if (
-    !Number.isSafeInteger(priceDzd) ||
-    priceDzd < 0 ||
+    !Number.isSafeInteger(totalCents) ||
+    Math.abs(totalCents / 100 - priceDzd) >= 0.000001 ||
     !Number.isSafeInteger(units) ||
     units < 1 ||
     units > 1000
   ) {
     return null;
   }
-  if (basis === "unit") return Array.from({ length: units }, () => priceDzd);
-  const base = Math.floor(priceDzd / units);
-  const remainder = priceDzd % units;
+  if (basis === "unit") {
+    return Array.from({ length: units }, () => totalCents / 100);
+  }
+  const base = Math.floor(totalCents / units);
+  const remainder = totalCents % units;
   return Array.from(
     { length: units },
-    (_, index) => base + (index < remainder ? 1 : 0),
+    (_, index) => (base + (index < remainder ? 1 : 0)) / 100,
   );
 }
 

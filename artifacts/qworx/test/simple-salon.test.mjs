@@ -5,15 +5,84 @@ import {
   calculateSalonCost,
   calculateSalonScale,
   normalizeSalonModel,
+  reconcileSalonCornerPieces,
   suggestedPieces,
 } from "../src/lib/simple-salon.ts";
 
-test("suggested pieces cover common shapes and freely chosen seat counts", () => {
-  assert.deepEqual(suggestedPieces("normal", 7), ["1p", "1p", "2p", "3p"]);
-  assert.deepEqual(suggestedPieces("L", 7), ["3p", "3p", "فرماجة"]);
-  assert.deepEqual(suggestedPieces("U", 7), ["3p", "3p", "3p", "فرماجة", "فرماجة"]);
-  assert.deepEqual(suggestedPieces("normal", 4), ["3p", "1p"]);
-  assert.deepEqual(suggestedPieces("normal", 1), ["1p"]);
+test("all five shapes require only their corner pieces, independently of seats", () => {
+  assert.deepEqual(suggestedPieces("normal", 1), []);
+  assert.deepEqual(suggestedPieces("normal", 18), []);
+  assert.deepEqual(suggestedPieces("L", 2), ["فرماجة"]);
+  assert.deepEqual(suggestedPieces("L_madouna", 11), ["مادونة"]);
+  assert.deepEqual(suggestedPieces("U", 6), ["فرماجة", "فرماجة"]);
+  assert.deepEqual(suggestedPieces("U_madouna", 20), ["مادونة", "مادونة"]);
+});
+
+test("corner reconciliation preserves custom pieces and lengths while swapping the required type", () => {
+  const existing = [
+    { id: "custom", name: "1p", length: "145" },
+    { id: "corner", name: "فرماجة", length: "62", requiredCorner: true },
+  ];
+  const updated = reconcileSalonCornerPieces("U_madouna", existing, (name) => ({
+    id: `new-${name}`,
+    name,
+    length: "",
+    requiredCorner: true,
+  }));
+  assert.deepEqual(updated.map((piece) => piece.name), ["1p", "مادونة", "مادونة"]);
+  assert.equal(updated[0].length, "145");
+  assert.equal(updated[1].length, "62");
+  assert.equal(updated[1].requiredCorner, true);
+  assert.equal(updated[2].length, "");
+});
+
+test("the five shape variants retain varied free seat counts and user-defined piece counts", () => {
+  const cases = [
+    { sofaType: "normal", seats: 12, names: ["1p"] },
+    { sofaType: "L", seats: 3, names: ["فرماجة", "1p"] },
+    { sofaType: "L_madouna", seats: 9, names: ["مادونة", "1p", "2p"] },
+    { sofaType: "U", seats: 14, names: ["فرماجة", "فرماجة", "3p"] },
+    { sofaType: "U_madouna", seats: 22, names: ["مادونة", "مادونة", "2p", "3p"] },
+  ];
+  for (const [index, item] of cases.entries()) {
+    const normalized = normalizeSalonModel(
+      {
+        id: `variant-${index}`,
+        workshopId: "workshop",
+        name: "موديل",
+        type: item.sofaType.startsWith("L") ? "corner_l" : item.sofaType.startsWith("U") ? "corner_u" : "other",
+        typeLabel: item.sofaType,
+        category: "",
+        sofaType: item.sofaType,
+        standardLengthCm: null,
+        standardWidthCm: null,
+        seatCount: item.seats,
+        woodQuantity: "0",
+        fabricQuantity: "0",
+        foamQuantity: "0",
+        glueQuantity: "0",
+        agrafesQuantity: "0",
+        laborCost: "0",
+        components: item.names.map((name, pieceIndex) => ({
+          id: `piece-${pieceIndex}`,
+          name,
+          defaultQuantity: 1,
+          length: 100 + pieceIndex,
+          lengthUnit: "cm",
+          laborCost: 0,
+          materialUse: [],
+        })),
+        materialItems: [],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      [],
+      [],
+    );
+    assert.equal(normalized.shape, item.sofaType);
+    assert.equal(normalized.seatCount, item.seats);
+    assert.deepEqual(normalized.pieces.map((piece) => piece.name), item.names);
+  }
 });
 
 test("a 3p piece growing from 150 to 170 cm scales the whole model by total length", () => {
@@ -29,6 +98,22 @@ test("a 3p piece growing from 150 to 170 cm scales the whole model by total leng
   assert.equal(result.newLength, 280);
   assert.equal(result.ratio, 280 / 260);
   assert.ok(Math.abs(result.percentChange - (20 / 260) * 100) < 1e-10);
+});
+
+test("both framaġa and madouna lengths contribute to the calculator ratio", () => {
+  for (const cornerName of ["فرماجة", "مادونة"]) {
+    const result = calculateSalonScale(
+      [
+        { id: "three-seat", name: "3p", lengthCm: 150 },
+        { id: "corner", name: cornerName, lengthCm: 60 },
+        { id: "two-seat", name: "2p", lengthCm: 110 },
+      ],
+      { "three-seat": 170, corner: 60, "two-seat": 110 },
+    );
+    assert.equal(result.originalLength, 320);
+    assert.equal(result.newLength, 340);
+    assert.equal(result.ratio, 340 / 320);
+  }
 });
 
 test("empty, zero, or negative new piece lengths never produce a price ratio", () => {
@@ -78,6 +163,13 @@ test("fixed materials stay constant while other materials and labor scale by the
   assert.equal(result.materials[1].costChange, 0);
   assert.equal(result.laborBefore, 1000);
   assert.equal(result.laborAfter, 1000 * (280 / 260));
+});
+
+test("fractional labor wages stay fractional when scaled", () => {
+  const result = calculateSalonCost([], 1500.5, 1.1);
+  assert.equal(result.laborBefore, 1500.5);
+  assert.ok(Math.abs(result.laborAfter - 1650.55) < 1e-9);
+  assert.ok(Math.abs(result.totalAfter - 1650.55) < 1e-9);
 });
 
 test("legacy models open with their saved lengths and material data intact", () => {
