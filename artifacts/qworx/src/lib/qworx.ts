@@ -422,6 +422,9 @@ export type QworxFinanceSummary = {
 export type QworxWorkshopModel = {
   id: string;
   workshopId: string;
+  salonId?: string | null;
+  salonName?: string | null;
+  variantName?: string | null;
   name: string | null;
   type: string;
   typeLabel: string;
@@ -436,6 +439,7 @@ export type QworxWorkshopModel = {
   glueQuantity: string;
   agrafesQuantity: string;
   laborCost: string;
+  salePrice?: string | null;
   components?: Array<{
     id: string;
     name: string;
@@ -524,6 +528,14 @@ export type QworxWorkshopMaterialCost = {
   unit: string;
   unitCost: string;
   inventoryItemId: string | null;
+  updatedAt: string;
+};
+
+export type QworxWorkshopSalon = {
+  id: string;
+  workshopId: string;
+  name: string;
+  createdAt: string;
   updatedAt: string;
 };
 
@@ -687,6 +699,7 @@ export type QworxState = {
   workshopSettings?: QworxWorkshopSettings[];
   workshopStagePrices?: QworxStagePrice[];
   workshopModelStagePrices?: QworxStagePrice[];
+  workshopSalons?: QworxWorkshopSalon[];
   workerDirectory?: Array<{ id: string; name: string }>;
   inventory?: QworxInventoryItem[];
   showroomInventory?: QworxShowroomInventoryItem[];

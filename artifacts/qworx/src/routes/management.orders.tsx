@@ -34,6 +34,7 @@ import {
   suggestedPieces,
   type SalonShape,
 } from "@/lib/simple-salon";
+import { salonVariantLabel } from "@/lib/salon-variants";
 import {
   formatWorkshopOrderDimensions,
   workshopOrderPiecePresets,
@@ -62,17 +63,6 @@ const statusTone: Record<QworxWorkshopOrder["status"], string> = {
 const fieldClass =
   "mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground";
 const shapes = ["L", "U", "7 مقاعد", "6 مقاعد", "ميتراج", "طقم كامل", "قطعة مفردة", "مستقيم", "زاوية"];
-const modelTypeLabels: Record<string, string> = {
-  "7-seat": "7 مقاعد",
-  "6-seat": "6 مقاعد",
-  L: "زاوية L",
-  U: "زاوية U",
-  seven_seats: "7 مقاعد",
-  six_seats: "6 مقاعد",
-  corner_l: "زاوية L",
-  corner_u: "زاوية U",
-  other: "نوع آخر",
-};
 const specialties = ["تنجيد", "خياطة", "نجارة", "دهان وتلميع", "قص وتفصيل"];
 function modelInventoryRequirements(
   model: QworxWorkshopModel,
@@ -212,7 +202,9 @@ function WorkshopOrders() {
     setModelId(id);
     const model = models.find((entry) => entry.id === id);
     if (!model) return;
-    setModelName(model.name ?? "");
+    setModelName(
+      `${model.salonName || model.name || "صالون"} · ${salonVariantLabel(model)}`,
+    );
     const savedType = model.type || ({
       "7-seat": "seven_seats",
       "6-seat": "six_seats",
@@ -554,9 +546,7 @@ function WorkshopOrders() {
                 <option value="">بدون موديل محفوظ</option>
                 {models.map((model) => (
                   <option key={model.id} value={model.id}>
-                    {model.name || "بلا اسم"} · {(model.type || model.sofaType) === "other"
-                      ? model.typeLabel || model.category || "نوع آخر"
-                      : modelTypeLabels[model.type || model.sofaType] ?? model.sofaType}
+                    {model.salonName || model.name || "بلا اسم"} · {salonVariantLabel(model)}
                   </option>
                 ))}
               </select>

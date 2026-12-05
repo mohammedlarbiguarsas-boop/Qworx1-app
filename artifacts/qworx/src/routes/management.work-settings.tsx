@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import { useQworxState, type QworxStagePrice, type QworxWorkshopStage } from "@/lib/qworx";
+import { salonVariantLabel } from "@/lib/salon-variants";
 
 export const Route = createFileRoute("/management/work-settings")({
   component: WorkshopWorkSettings,
@@ -433,7 +434,9 @@ function WorkshopWorkSettings() {
             <option value="">اختر الموديل</option>
             {models.map((model) => (
               <option key={model.id} value={model.id}>
-                {model.name || ("typeLabel" in model ? model.typeLabel : "") || "موديل"}
+                {"sofaType" in model
+                  ? `${model.salonName || model.name || "صالون"} · ${salonVariantLabel(model)}`
+                  : model.name || "موديل خياطة"}
               </option>
             ))}
           </select>

@@ -32,6 +32,20 @@ export type QworxWorkshopModelComponent = {
   }>;
 };
 
+export const qworxWorkshopSalons = pgTable(
+  "qworx_workshop_salons",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workshopId: uuid("workshop_id")
+      .notNull()
+      .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("qworx_workshop_salons_workshop_idx").on(table.workshopId)],
+);
+
 export const qworxWorkshopModels = pgTable(
   "qworx_workshop_models",
   {
@@ -39,6 +53,10 @@ export const qworxWorkshopModels = pgTable(
     workshopId: uuid("workshop_id")
       .notNull()
       .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
+    salonId: uuid("salon_id").references(() => qworxWorkshopSalons.id, {
+      onDelete: "cascade",
+    }),
+    variantName: text("variant_name"),
     name: text("name"),
     type: text("type").notNull().default(""),
     typeLabel: text("type_label").notNull().default(""),
@@ -52,6 +70,7 @@ export const qworxWorkshopModels = pgTable(
     glueQuantity: numeric("glue_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
     agrafesQuantity: numeric("agrafes_quantity", { precision: 12, scale: 2 }).notNull().default("0"),
     laborCost: numeric("labor_cost", { precision: 12, scale: 2 }).notNull().default("0"),
+    salePrice: numeric("sale_price", { precision: 12, scale: 2 }),
     category: text("category").notNull().default(""),
     components: jsonb("components").$type<QworxWorkshopModelComponent[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -105,13 +124,20 @@ export const insertQworxWorkshopModelSchema = createInsertSchema(qworxWorkshopMo
   createdAt: true,
   updatedAt: true,
 });
+export const insertQworxWorkshopSalonSchema = createInsertSchema(qworxWorkshopSalons).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
 export const insertQworxWorkshopMaterialCostSchema = createInsertSchema(
   qworxWorkshopMaterialCosts,
 ).omit({ id: true, updatedAt: true });
 
 export type QworxWorkshopModel = typeof qworxWorkshopModels.$inferSelect;
+export type QworxWorkshopSalon = typeof qworxWorkshopSalons.$inferSelect;
 export type QworxWorkshopMaterialCost = typeof qworxWorkshopMaterialCosts.$inferSelect;
 export type InsertQworxWorkshopModel = z.infer<typeof insertQworxWorkshopModelSchema>;
+export type InsertQworxWorkshopSalon = z.infer<typeof insertQworxWorkshopSalonSchema>;
 export type InsertQworxWorkshopMaterialCost = z.infer<
   typeof insertQworxWorkshopMaterialCostSchema
 >;

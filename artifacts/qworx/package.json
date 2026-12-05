@@ -11,6 +11,7 @@
     "test:i18n": "node --test ./test/i18n-catalog.test.mjs",
     "test:workshop-orders": "node --experimental-strip-types --test ./test/workshop-order-status.test.mjs",
     "test:simple-salon": "node --experimental-strip-types --test ./test/simple-salon.test.mjs",
+    "test:salon-variants": "node --experimental-strip-types --test ./test/salon-variants.test.mjs",
     "start": "node .output/server/index.mjs",
     "preview": "vite preview",
     "cap:sync": "node scripts/prepare-capacitor-web.mjs && cap sync",

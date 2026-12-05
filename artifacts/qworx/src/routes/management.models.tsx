@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ChevronDown,
   CircleHelp,
+  Copy,
   Layers3,
   Minus,
   Pencil,
@@ -30,6 +31,12 @@ import {
   type QworxWorkshopModel,
   type QworxWorkshopMaterialCost,
 } from "@/lib/qworx";
+import {
+  cloneSalonVariant,
+  groupSalonVariants,
+  salonVariantLabel,
+  type SalonVariantGroup,
+} from "@/lib/salon-variants";
 import {
   calculateSalonCost,
   calculateSalonScale,
@@ -91,6 +98,13 @@ const niceNumber = (value: number) =>
   formatNumber(value, { maximumFractionDigits: 2 });
 const labelUnit = (unit: string) =>
   unitOptions.find(([value]) => value === unit)?.[1] ?? unit;
+type ModelEditorState = {
+  mode: "newSalon" | "newVariant" | "copyVariant" | "editVariant";
+  key: string;
+  salonId?: string;
+  salonName: string;
+  model: QworxWorkshopModel | null;
+};
 
 function WorkshopModels() {
   const { dir } = useI18n();
@@ -100,12 +114,16 @@ function WorkshopModels() {
   });
   const profile = state?.profile;
   const models = state?.workshopModels ?? [];
+  const salons = state?.workshopSalons ?? [];
+  const salonGroups = groupSalonVariants(models, salons);
   const costs = state?.materialCosts ?? [];
   const inventory = (state?.inventory ?? []).filter((item) => item.category !== "منتجات جاهزة");
   const busy = action.isPending;
-  const [editor, setEditor] = useState<QworxWorkshopModel | "new" | null>(null);
+  const [editor, setEditor] = useState<ModelEditorState | null>(null);
+  const [expandedSalonId, setExpandedSalonId] = useState("");
   const [notice, setNotice] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [calculatorModelId, setCalculatorModelId] = useState("");
+  const [calculatorSalonId, setCalculatorSalonId] = useState("");
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [onboardingFinished, setOnboardingFinished] = useState(false);
   useEffect(() => {
@@ -119,7 +137,9 @@ function WorkshopModels() {
     !onboardingFinished;
 
   useEffect(() => {
-    if (onboardingPending && editor === null) setEditor("new");
+    if (onboardingPending && editor === null) {
+      setEditor({ mode: "newSalon", key: "new-salon-onboarding", salonName: "", model: null });
+    }
   }, [editor, onboardingPending]);
 
   const finishOnboarding = async () => {
@@ -151,13 +171,21 @@ function WorkshopModels() {
     }
   };
 
-  const run = async (actionName: "saveWorkshopModel" | "deleteWorkshopModel", data: Record<string, unknown>) => {
+  const run = async (
+    actionName: "saveWorkshopModel" | "deleteWorkshopModel" | "deleteWorkshopSalon",
+    data: Record<string, unknown>,
+  ) => {
     setNotice(null);
     try {
       await action.mutateAsync({ data: { action: actionName, data } });
       setNotice({
         kind: "success",
-        message: actionName === "deleteWorkshopModel" ? "تم حذف النموذج." : "تم حفظ النموذج.",
+        message:
+          actionName === "deleteWorkshopModel"
+            ? "تم حذف النوع."
+            : actionName === "deleteWorkshopSalon"
+              ? "تم حذف الصالون وأنواعه."
+              : "تم حفظ التغيير.",
       });
       return true;
     } catch {
@@ -166,10 +194,28 @@ function WorkshopModels() {
     }
   };
 
+  const selectedCalculatorSalon =
+    salonGroups.find((salon) => salon.id === calculatorSalonId) ?? salonGroups[0];
   const selectedCalculatorModel =
-    models.find((model) => model.id === calculatorModelId) ?? models[0] ?? null;
+    selectedCalculatorSalon?.variants.find((model) => model.id === calculatorModelId) ??
+    selectedCalculatorSalon?.variants[0] ??
+    null;
+  const selectedCalculatorSalonId = selectedCalculatorSalon?.id ?? "";
   const openCalculator = (modelId?: string) => {
-    if (modelId) setCalculatorModelId(modelId);
+    if (modelId) {
+      const model = models.find((entry) => entry.id === modelId);
+      setCalculatorModelId(modelId);
+      setCalculatorSalonId(model?.salonId || model?.id || "");
+    } else {
+      const currentSalon = salonGroups.find((salon) => salon.id === calculatorSalonId);
+      if (!currentSalon?.variants.length) {
+        const nextSalon = salonGroups.find((salon) => salon.variants.length) ?? salonGroups[0];
+        if (nextSalon) {
+          setCalculatorSalonId(nextSalon.id);
+          setCalculatorModelId(nextSalon.variants[0]?.id ?? "");
+        }
+      }
+    }
     setCalculatorOpen(true);
   };
   const saveModelCurrentLength = async (
@@ -210,6 +256,7 @@ function WorkshopModels() {
           glueQuantity: model.glueQuantity,
           agrafesQuantity: model.agrafesQuantity,
           laborCost: model.laborCost,
+          salePrice: model.salePrice ?? null,
           components,
         },
       },
@@ -218,8 +265,13 @@ function WorkshopModels() {
   };
 
   const deleteModel = async (model: QworxWorkshopModel) => {
-    if (!window.confirm(`حذف نموذج «${model.name || "بلا اسم"}»؟ لا يمكن التراجع عن هذا الإجراء.`)) return;
+    if (!window.confirm(`حذف النوع «${salonVariantLabel(model)}»؟ سيبقى الصالون وبقية أنواعه.`)) return;
     await run("deleteWorkshopModel", { modelId: model.id });
+  };
+  const deleteSalon = async (salon: SalonVariantGroup<QworxWorkshopModel>) => {
+    if (!window.confirm(`حذف الصالون «${salon.name}» وجميع أنواعه؟ لا يمكن التراجع عن ذلك.`)) return;
+    await run("deleteWorkshopSalon", { salonId: salon.id });
+    if (expandedSalonId === salon.id) setExpandedSalonId("");
   };
 
   return (
@@ -237,10 +289,10 @@ function WorkshopModels() {
           <div className="pointer-events-none absolute -left-10 -top-16 size-56 rounded-full border border-[#b7c7ad]/20" />
           <div className="pointer-events-none absolute -left-2 -top-8 size-40 rounded-full border border-[#b7c7ad]/20" />
           <div className="relative max-w-2xl">
-            <p className="text-xs font-bold tracking-[0.16em] text-[#d2ba91]">دفتر الموديلات</p>
-            <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">نماذج الصالونات</h1>
+            <p className="text-xs font-bold tracking-[0.16em] text-[#d2ba91]">صالونات الورشة</p>
+            <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">صالوناتك وأنواعها</h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-[#dce4d8]">
-              احفظ مقاسات واستهلاك كل موديل مرة واحدة، ثم جرّب أطوالاً جديدة قبل ما تبدأ الشغل.
+              اكتب اسم الصالون مرة واحدة، ثم أضف له أنواعاً مختلفة بقطعها وموادها وأجورها.
             </p>
             <button
               type="button"
@@ -277,16 +329,23 @@ function WorkshopModels() {
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <p className="text-xs font-bold tracking-wide text-[#a66648]">مرجع الورشة</p>
-              <h2 id="saved-models-heading" className="mt-1 text-xl font-extrabold">الموديلات المحفوظة</h2>
+              <h2 id="saved-models-heading" className="mt-1 text-xl font-extrabold">الصالونات المحفوظة</h2>
             </div>
             {!editor ? (
               <button
                 type="button"
-                data-testid="button-add-model"
-                onClick={() => setEditor("new")}
+                data-testid="button-add-salon"
+                onClick={() =>
+                  setEditor({
+                    mode: "newSalon",
+                    key: `new-salon-${uid()}`,
+                    salonName: "",
+                    model: null,
+                  })
+                }
                 className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#dce9dc] px-4 text-sm font-extrabold text-[#28563f] transition hover:bg-[#cfdfd0]"
               >
-                <Plus className="size-4" /> موديل جديد
+                <Plus className="size-4" /> إضافة صالون
               </button>
             ) : null}
           </div>
@@ -300,20 +359,27 @@ function WorkshopModels() {
 
           {editor ? (
             <ModelEditor
-              key={editor === "new" ? "new-model" : editor.id}
-              model={editor === "new" ? null : editor}
+              key={editor.key}
+              model={editor.model}
+              salonName={editor.salonName}
+              newSalon={editor.mode === "newSalon"}
+              copying={editor.mode === "copyVariant"}
               inventory={inventory}
               costs={costs}
               stagePrices={state?.workshopModelStagePrices ?? []}
               busy={busy}
-                  onCancel={() => onboardingPending ? void finishOnboarding() : setEditor(null)}
+              onCancel={() => onboardingPending ? void finishOnboarding() : setEditor(null)}
               onSave={async (payload) => {
                 const success = await run("saveWorkshopModel", {
-                  ...(editor === "new" ? {} : { modelId: editor.id }),
+                  ...(editor.mode === "editVariant" && editor.model
+                    ? { modelId: editor.model.id }
+                    : {}),
+                  ...(editor.salonId ? { salonId: editor.salonId } : {}),
                   ...payload,
                 });
                 if (success) {
                   setEditor(null);
+                  if (editor.salonId) setExpandedSalonId(editor.salonId);
                   if (onboardingPending) await finishOnboarding();
                 }
               }}
@@ -330,28 +396,104 @@ function WorkshopModels() {
               <p className="font-bold text-[#804b3b]">ما قدرناش نحمّل الموديلات.</p>
               <button type="button" data-testid="button-retry-models" onClick={() => void refetch()} className="mt-3 min-h-12 rounded-lg bg-[#8c5844] px-4 text-sm font-bold text-white">إعادة المحاولة</button>
             </div>
-          ) : models.length ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {models.map((model) => (
-                <ModelCard
-                  key={model.id}
-                  model={model}
-                  costs={costs}
-                  inventory={inventory}
-                  stagePrices={state?.workshopModelStagePrices ?? []}
-                  onEdit={() => setEditor(model)}
-                  onCalculate={() => openCalculator(model.id)}
-                  onDelete={() => void deleteModel(model)}
-                  busy={busy}
-                />
+          ) : salonGroups.length ? (
+            <div className="space-y-3">
+              {salonGroups.map((salon) => (
+                <section
+                  key={salon.id}
+                  data-testid={`card-workshop-salon-${salon.id}`}
+                  className="overflow-hidden rounded-2xl border border-[#e0e1d8] bg-[#fbfaf5]"
+                >
+                  <div className="flex items-start gap-2 p-4">
+                    <button
+                      type="button"
+                      aria-expanded={expandedSalonId === salon.id}
+                      data-testid={`button-open-salon-${salon.id}`}
+                      onClick={() =>
+                        setExpandedSalonId((current) => current === salon.id ? "" : salon.id)
+                      }
+                      className="min-w-0 flex-1 text-start"
+                    >
+                      <span className="block truncate text-lg font-extrabold">{salon.name}</span>
+                      <span className="mt-1 block text-xs text-[#758078]">
+                        {salon.variants.length} أنواع
+                        {salon.variants.length
+                          ? ` · ${salon.variants.map(salonVariantLabel).join(" · ")}`
+                          : " · لا توجد أنواع بعد"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`button-add-salon-variant-${salon.id}`}
+                      onClick={() => {
+                        setExpandedSalonId(salon.id);
+                        setEditor({
+                          mode: "newVariant",
+                          key: `new-variant-${uid()}`,
+                          salonId: salon.id,
+                          salonName: salon.name,
+                          model: null,
+                        });
+                      }}
+                      className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-[#e4eee1] px-3 text-xs font-extrabold text-[#315e43]"
+                    >
+                      <Plus className="size-4" /> إضافة نوع
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`button-delete-salon-${salon.id}`}
+                      onClick={() => void deleteSalon(salon)}
+                      disabled={busy}
+                      aria-label={`حذف الصالون ${salon.name}`}
+                      className="flex size-11 shrink-0 items-center justify-center rounded-xl text-[#a26350] hover:bg-[#f6e9e4] disabled:opacity-50"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                  {expandedSalonId === salon.id ? (
+                    <div className="grid gap-3 border-t border-[#ecebe3] bg-[#f6f6ef] p-3 sm:grid-cols-2">
+                      {salon.variants.map((model) => (
+                        <ModelCard
+                          key={model.id}
+                          model={model}
+                          variantLabel={salonVariantLabel(model)}
+                          costs={costs}
+                          inventory={inventory}
+                          stagePrices={state?.workshopModelStagePrices ?? []}
+                          onEdit={() =>
+                            setEditor({
+                              mode: "editVariant",
+                              key: `edit-variant-${model.id}`,
+                              salonId: salon.id,
+                              salonName: salon.name,
+                              model,
+                            })
+                          }
+                          onCopy={() =>
+                            setEditor({
+                              mode: "copyVariant",
+                              key: `copy-variant-${model.id}-${uid()}`,
+                              salonId: salon.id,
+                              salonName: salon.name,
+                              model: cloneSalonVariant(model),
+                            })
+                          }
+                          onCalculate={() => openCalculator(model.id)}
+                          onDelete={() => void deleteModel(model)}
+                          busy={busy}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                </section>
               ))}
             </div>
           ) : (
             <div data-testid="empty-models" className="rounded-[1.75rem] border border-dashed border-[#bdcdbf] bg-[#f8f7f0] px-5 py-9 text-center">
               <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[#e7eee4] text-[#4a765b]"><Sofa className="size-7" /></div>
-              <h3 className="mt-4 text-lg font-extrabold">ابدأ بأول موديل من ورشتك</h3>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#738078]">أضف الاسم والأطوال والمواد واليد العاملة. تقدر تحفظه حتى لو ما عندكش أسعار لكل المواد.</p>
-              {!editor ? <button type="button" data-testid="button-create-first-model" onClick={() => setEditor("new")} className="mt-5 min-h-12 rounded-xl bg-[#1d5145] px-5 text-sm font-bold text-white">إضافة أول موديل</button> : null}
+              <h3 className="mt-4 text-lg font-extrabold">ابدأ بأول صالون من ورشتك</h3>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#738078]">أضف اسم الصالون وأنواعه ومقاساتها وموادها وأجورها.</p>
+              {!editor ? <button type="button" data-testid="button-create-first-salon" onClick={() => setEditor({ mode: "newSalon", key: `new-salon-${uid()}`, salonName: "", model: null })} className="mt-5 min-h-12 rounded-xl bg-[#1d5145] px-5 text-sm font-bold text-white">إضافة أول صالون</button> : null}
             </div>
           )}
         </section>
@@ -396,12 +538,18 @@ function WorkshopModels() {
               >
                 الحاسبة غير متاحة حالياً. أعد تحميل الصفحة أو حاول بعد قليل.
               </div>
-            ) : models.length ? (
+            ) : salonGroups.length ? (
               <Calculator
                 key={selectedCalculatorModel?.id ?? "no-model"}
-                models={models}
+                salons={salonGroups}
+                selectedSalonId={selectedCalculatorSalonId}
                 selectedModel={selectedCalculatorModel}
-                onSelect={setCalculatorModelId}
+                onSelectSalon={(salonId) => {
+                  const next = salonGroups.find((salon) => salon.id === salonId);
+                  setCalculatorSalonId(salonId);
+                  setCalculatorModelId(next?.variants[0]?.id ?? "");
+                }}
+                onSelectModel={setCalculatorModelId}
                 costs={costs}
                 stagePrices={state?.workshopModelStagePrices ?? []}
                 inventory={inventory}
@@ -422,9 +570,11 @@ function WorkshopModels() {
     </main>
   );
 }
-
 function ModelEditor({
   model,
+  salonName: initialSalonName,
+  newSalon,
+  copying,
   inventory,
   costs,
   stagePrices,
@@ -433,6 +583,9 @@ function ModelEditor({
   onSave,
 }: {
   model: QworxWorkshopModel | null;
+  salonName: string;
+  newSalon: boolean;
+  copying: boolean;
   inventory: Array<{ id: string; name: string; unit: string }>;
   costs: QworxWorkshopMaterialCost[];
   stagePrices: Array<{ modelId?: string; stageKey: string; priceDzd: number }>;
@@ -441,7 +594,7 @@ function ModelEditor({
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }) {
   const normalizedModel = model ? normalizeSalonModel(model, inventory, costs) : null;
-  const [name, setName] = useState(model?.name ?? "");
+  const [salonName, setSalonName] = useState(initialSalonName);
   const [shape, setShape] = useState(normalizedModel?.shape ?? "normal");
   const [seatCount, setSeatCount] = useState(normalizedModel?.seatCount ?? 1);
   const [pieces, setPieces] = useState<PieceDraft[]>(() => {
@@ -479,6 +632,7 @@ function ModelEditor({
     padding: String(existingStagePrices.find((entry) => entry.stageKey === "padding")?.priceDzd ?? 0),
     assembly: String(existingStagePrices.find((entry) => entry.stageKey === "assembly")?.priceDzd ?? model?.laborCost ?? 0),
   });
+  const [salePrice, setSalePrice] = useState(model?.salePrice ?? "");
   const [error, setError] = useState("");
 
   const materialTotal = materials.reduce((sum, item) => {
@@ -549,7 +703,7 @@ function ModelEditor({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
-    if (!name.trim()) { setError("اكتب اسم الموديل."); return; }
+    if (newSalon && !salonName.trim()) { setError("اكتب اسم الصالون."); return; }
     if (!pieces.length || pieces.some((piece) => !piece.name.trim() || n(piece.length) <= 0)) {
       setError("أضف اسم وطولاً صحيحاً لكل قطعة."); return;
     }
@@ -583,7 +737,12 @@ function ModelEditor({
       );
     }
     const payload = {
-      name: name.trim(),
+      name: salonName.trim() || model?.salonName || model?.name || "",
+      salonName: salonName.trim() || model?.salonName || model?.name || "",
+      variantName: [
+        shapeOptions.find((item) => item.key === shape)?.label ?? shape,
+        `${seatCount} مقاعد`,
+      ].join(" · "),
       category: model?.category ?? "",
       type: shape.startsWith("L") ? "corner_l" : shape.startsWith("U") ? "corner_u" : "other",
       typeLabel: shapeOptions.find((item) => item.key === shape)?.label ?? shape,
@@ -597,6 +756,7 @@ function ModelEditor({
       glueQuantity: model?.glueQuantity ?? 0,
       agrafesQuantity: model?.agrafesQuantity ?? 0,
       laborCost: laborTotal,
+      salePrice: salePrice.trim() ? n(salePrice) : null,
       components: pieces.map((piece, index) => ({
         id: piece.id,
         name: piece.name.trim(),
@@ -623,17 +783,28 @@ function ModelEditor({
     <form onSubmit={(event) => void submit(event)} data-testid="form-workshop-model" className="mb-5 rounded-[1.75rem] border border-[#d9ded3] bg-[#fbfaf5] p-4 shadow-[0_12px_35px_rgba(43,65,54,0.06)] sm:p-6">
       <div className="flex items-start justify-between gap-3 border-b border-[#e8e6dc] pb-4">
         <div>
-          <p className="text-xs font-bold tracking-wide text-[#a66648]">{model ? "تعديل النموذج" : "نموذج جديد"}</p>
-          <h3 className="mt-1 text-xl font-extrabold">{model ? "حدّث تفاصيل الموديل" : "أضف صالوناً"}</h3>
+          <p className="text-xs font-bold tracking-wide text-[#a66648]">
+            {newSalon ? "صالون جديد" : copying ? "نسخ نوع" : model ? "تعديل النوع" : "نوع جديد"}
+          </p>
+          <h3 className="mt-1 text-xl font-extrabold">
+            {newSalon ? "أضف صالوناً ونوعه الأول" : copying ? "عدّل ما يختلف فقط" : model ? "حدّث تفاصيل النوع" : "أضف نوعاً للصالون"}
+          </h3>
+          {!newSalon ? (
+            <p className="mt-1 text-sm text-[#69766f]">
+              الصالون: {salonName || model?.salonName || model?.name}
+            </p>
+          ) : null}
         </div>
          <button type="button" data-testid="button-cancel-model" onClick={onCancel} aria-label="إلغاء" className="flex size-12 items-center justify-center rounded-xl border border-[#e2e3da] text-[#67756d]"><X className="size-5" /></button>
       </div>
 
       <div className="mt-5 grid gap-5">
-        <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
-          <label className="block text-sm font-bold text-[#516159]">اسم الموديل
-            <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required placeholder="مثال: فيرونا" data-testid="input-model-name" className="mt-2 h-12 w-full rounded-xl border border-[#d8ddd3] bg-[#fffefa] px-3 text-base font-semibold text-[#293a33] outline-none focus:border-[#5d8b68]" />
-          </label>
+        <div className={`grid gap-4 ${newSalon ? "sm:grid-cols-[1.4fr_1fr]" : ""}`}>
+          {newSalon ? (
+            <label className="block text-sm font-bold text-[#516159]">اسم الصالون
+              <input value={salonName} onChange={(event) => setSalonName(event.target.value)} maxLength={80} required placeholder="مثال: أرينا" data-testid="input-salon-name" className="mt-2 h-12 w-full rounded-xl border border-[#d8ddd3] bg-[#fffefa] px-3 text-base font-semibold text-[#293a33] outline-none focus:border-[#5d8b68]" />
+            </label>
+          ) : null}
           <fieldset>
             <legend className="text-sm font-bold text-[#516159]">الشكل</legend>
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -758,6 +929,19 @@ function ModelEditor({
           </div>
         </section>
 
+        <label className="block rounded-xl border border-[#e6e5dc] bg-[#fffefa] p-3 text-sm font-bold text-[#516159]">
+          سعر البيع · دج <span className="font-normal text-[#7b857c]">(اختياري)</span>
+          <WesternNumericInput
+            value={salePrice}
+            onChange={(event) => setSalePrice(event.currentTarget.value)}
+            min="0"
+            step="any"
+            placeholder="اتركه فارغاً إن لم تحدد السعر"
+            data-testid="input-variant-sale-price"
+            className="mt-2 h-12 w-full rounded-lg border border-[#e1e3da] bg-white px-3 text-base tabular-nums text-[#304139]"
+          />
+        </label>
+
         <div data-testid="text-model-current-cost" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#e8ede4] px-4 py-3">
           <div><p className="text-sm font-extrabold text-[#365645]">تكلفة الموديل الحالية</p><p className="mt-0.5 text-xs text-[#758078]">{hasMissingCost ? "المجموع تقديري للمواد المسعّرة فقط" : "مواد + يد عاملة"}</p></div>
           <strong className="text-xl tabular-nums text-[#244d39]">{money(currentCost)} <span className="text-xs">دج</span></strong>
@@ -765,7 +949,7 @@ function ModelEditor({
         {error ? <p role="alert" data-testid="status-model-form-error" className="rounded-lg bg-[#f8e8e2] px-3 py-2 text-sm font-semibold text-[#984d3a]">{error}</p> : null}
         <div className="flex flex-col-reverse gap-2 border-t border-[#e8e6dc] pt-4 sm:flex-row sm:justify-end">
           <button type="button" data-testid="button-cancel-model-form" onClick={onCancel} className="min-h-12 rounded-xl border border-[#dce0d8] px-5 text-sm font-bold text-[#65736a]">إلغاء</button>
-          <button type="submit" disabled={busy} data-testid="button-save-model" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#1d5145] px-5 text-sm font-extrabold text-white disabled:opacity-60"><Save className="size-4" />{busy ? "جارٍ الحفظ…" : model ? "حفظ التعديلات" : "حفظ الموديل"}</button>
+          <button type="submit" disabled={busy} data-testid="button-save-model" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#1d5145] px-5 text-sm font-extrabold text-white disabled:opacity-60"><Save className="size-4" />{busy ? "جارٍ الحفظ…" : model && !copying ? "حفظ التعديلات" : "حفظ النوع"}</button>
         </div>
       </div>
     </form>
@@ -774,19 +958,23 @@ function ModelEditor({
 
 function ModelCard({
   model,
+  variantLabel,
   costs,
   inventory,
   stagePrices,
   onEdit,
+  onCopy,
   onCalculate,
   onDelete,
   busy,
 }: {
   model: QworxWorkshopModel;
+  variantLabel: string;
   costs: QworxWorkshopMaterialCost[];
   inventory: Array<{ id: string; name: string; unit: string }>;
   stagePrices: Array<{ modelId?: string; stageKey: string; priceDzd: number }>;
   onEdit: () => void;
+  onCopy: () => void;
   onCalculate: () => void;
   onDelete: () => void;
   busy: boolean;
@@ -804,12 +992,13 @@ function ModelCard({
         <div className="flex min-w-0 items-start gap-3">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#e9eee5] text-[#467052]"><Sofa className="size-5" /></div>
           <div className="min-w-0">
-            <h3 data-testid={`text-model-name-${model.id}`} className="truncate text-lg font-extrabold">{model.name || "موديل بلا اسم"}</h3>
-            <p className="mt-1 text-xs text-[#758078]">{shapeLabel(normalized.shape)} · {normalized.seatCount} مقاعد · {pieces.length} قطع</p>
+            <h3 data-testid={`text-model-name-${model.id}`} className="truncate text-lg font-extrabold">{variantLabel}</h3>
+            <p className="mt-1 text-xs text-[#758078]">{pieces.length} قطع</p>
           </div>
         </div>
         <div className="flex shrink-0 gap-1">
           <button type="button" data-testid={`button-calculate-model-${model.id}`} onClick={onCalculate} aria-label="حاسبة المقاسات لهذا الصالون" className="flex size-12 items-center justify-center rounded-xl text-[#557360] hover:bg-[#e7eee5]"><Ruler className="size-4" /></button>
+          <button type="button" data-testid={`button-copy-model-${model.id}`} onClick={onCopy} aria-label="نسخ هذا النوع" className="flex size-12 items-center justify-center rounded-xl text-[#557360] hover:bg-[#e7eee5]"><Copy className="size-4" /></button>
           <button type="button" data-testid={`button-edit-model-${model.id}`} onClick={onEdit} aria-label="تعديل النموذج" className="flex size-12 items-center justify-center rounded-xl text-[#557360] hover:bg-[#e7eee5]"><Pencil className="size-4" /></button>
           <button type="button" data-testid={`button-delete-model-${model.id}`} onClick={onDelete} disabled={busy} aria-label="حذف النموذج" className="flex size-12 items-center justify-center rounded-xl text-[#a26350] hover:bg-[#f6e9e4] disabled:opacity-50"><Trash2 className="size-4" /></button>
         </div>
@@ -818,7 +1007,11 @@ function ModelCard({
         <span className="inline-flex items-center gap-1"><Ruler className="size-3.5" /> {niceNumber(totalLength)} سم إجمالي</span>
         <span className="inline-flex items-center gap-1"><Layers3 className="size-3.5" /> {uses.length} مواد</span>
         <span data-testid={`text-model-cost-${model.id}`} className="me-auto font-extrabold text-[#3b6549]">
-          {allPriced ? `${money(cost.totalBefore)} دج` : `مواد مسعّرة ${money(cost.materialCostBefore)} دج`}
+          {model.salePrice != null && n(model.salePrice) > 0
+            ? `سعر البيع ${money(n(model.salePrice))} دج`
+            : allPriced
+              ? `${money(cost.totalBefore)} دج تكلفة`
+              : `مواد مسعّرة ${money(cost.materialCostBefore)} دج`}
         </span>
       </div>
     </article>
@@ -826,17 +1019,21 @@ function ModelCard({
 }
 
 function Calculator({
-  models,
+  salons,
+  selectedSalonId,
   selectedModel,
-  onSelect,
+  onSelectSalon,
+  onSelectModel,
   costs,
   stagePrices,
   inventory,
   onSaveCurrentLength,
 }: {
-  models: QworxWorkshopModel[];
+  salons: SalonVariantGroup<QworxWorkshopModel>[];
+  selectedSalonId: string;
   selectedModel: QworxWorkshopModel | null;
-  onSelect: (id: string) => void;
+  onSelectSalon: (id: string) => void;
+  onSelectModel: (id: string) => void;
   costs: QworxWorkshopMaterialCost[];
   stagePrices: Array<{ modelId?: string; stageKey: string; basis?: string; priceDzd: number }>;
   inventory: Array<{ id: string; name: string; unit: string }>;
@@ -846,6 +1043,7 @@ function Calculator({
     lengthCm: number,
   ) => Promise<void>;
 }) {
+  const selectedSalon = salons.find((salon) => salon.id === selectedSalonId);
   const normalizedModel = selectedModel
     ? normalizeSalonModel(selectedModel, inventory, costs)
     : null;
@@ -905,11 +1103,19 @@ function Calculator({
 
   return (
     <div data-testid="panel-length-calculator" className="overflow-hidden rounded-[1.75rem] border border-[#d9ded3] bg-[#fbfaf5] shadow-[0_12px_35px_rgba(43,65,54,0.05)]">
-      <div className="grid gap-4 border-b border-[#e8e6dc] bg-[#f8f7f0] p-4 sm:grid-cols-[1fr_auto] sm:items-end sm:px-5">
-        <label className="block text-sm font-bold text-[#516159]">الموديل
+      <div className="grid gap-4 border-b border-[#e8e6dc] bg-[#f8f7f0] p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:px-5">
+        <label className="block text-sm font-bold text-[#516159]">الصالون
           <div className="relative mt-2">
-            <select value={selectedModel?.id ?? ""} onChange={(event) => onSelect(event.target.value)} data-testid="select-calculator-model" className="h-12 w-full appearance-none rounded-xl border border-[#d8ddd3] bg-[#fffefa] px-3 pe-10 text-sm font-bold text-[#304139] outline-none focus:border-[#5d8b68]">
-              {models.map((model) => <option key={model.id} value={model.id}>{model.name || "موديل بلا اسم"}</option>)}
+            <select value={selectedSalon?.id ?? ""} onChange={(event) => onSelectSalon(event.target.value)} data-testid="select-calculator-salon" className="h-12 w-full appearance-none rounded-xl border border-[#d8ddd3] bg-[#fffefa] px-3 pe-10 text-sm font-bold text-[#304139] outline-none focus:border-[#5d8b68]">
+              {salons.map((salon) => <option key={salon.id} value={salon.id}>{salon.name}</option>)}
+            </select>
+            <ChevronDown className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#78847b]" />
+          </div>
+        </label>
+        <label className="block text-sm font-bold text-[#516159]">النوع
+          <div className="relative mt-2">
+            <select value={selectedModel?.id ?? ""} onChange={(event) => onSelectModel(event.target.value)} data-testid="select-calculator-variant" disabled={!selectedSalon?.variants.length} className="h-12 w-full appearance-none rounded-xl border border-[#d8ddd3] bg-[#fffefa] px-3 pe-10 text-sm font-bold text-[#304139] outline-none focus:border-[#5d8b68] disabled:opacity-60">
+              {selectedSalon?.variants.map((model) => <option key={model.id} value={model.id}>{salonVariantLabel(model)}</option>)}
             </select>
             <ChevronDown className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#78847b]" />
           </div>
@@ -1095,8 +1301,4 @@ function Calculator({
       )}
     </div>
   );
-}
-
-function shapeLabel(shape: string) {
-  return shapeOptions.find((option) => option.key.toLowerCase() === shape.toLowerCase())?.label ?? (shape || "عادي");
 }

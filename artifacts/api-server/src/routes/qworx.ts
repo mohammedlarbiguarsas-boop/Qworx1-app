@@ -49,6 +49,7 @@ import {
   qworxSupportRequests,
   qworxWorkshopDebts,
   qworxWorkshopMoneyMovements,
+  qworxWorkshopSalons,
   qworxWorkshopModels,
   qworxWorkshopModelItems,
   qworxWorkshopMaterialCosts,
@@ -1906,7 +1907,7 @@ async function workshopFinanceState(workshopId: string) {
 }
 
 async function workshopCalculatorState(workshopId: string) {
-  const [workshopModels, materialCosts, inventory] = await Promise.all([
+  const [workshopModels, materialCosts, inventory, salons] = await Promise.all([
     db
       .select()
       .from(qworxWorkshopModels)
@@ -1921,7 +1922,13 @@ async function workshopCalculatorState(workshopId: string) {
       .from(qworxInventoryItems)
       .where(eq(qworxInventoryItems.workshopId, workshopId))
       .orderBy(asc(qworxInventoryItems.name)),
+    db
+      .select()
+      .from(qworxWorkshopSalons)
+      .where(eq(qworxWorkshopSalons.workshopId, workshopId))
+      .orderBy(asc(qworxWorkshopSalons.name)),
   ]);
+  const salonNames = new Map(salons.map((salon) => [salon.id, salon.name]));
   const materialItems = workshopModels.length
     ? await db
         .select()
@@ -1943,8 +1950,10 @@ async function workshopCalculatorState(workshopId: string) {
   return {
     workshopModels: workshopModels.map((model) => ({
       ...model,
+      salonName: model.salonId ? salonNames.get(model.salonId) ?? model.name : null,
       materialItems: itemsByModel.get(model.id) ?? [],
     })),
+    workshopSalons: salons,
     materialCosts,
     inventory,
   };
@@ -2886,6 +2895,17 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           .where(eq(qworxWorkshopModels.workshopId, workshop.id))
           .orderBy(asc(qworxWorkshopModels.name))
       : [];
+  const workshopSalons =
+    profile?.role === "workshopOwner" && workshop
+      ? await db
+          .select()
+          .from(qworxWorkshopSalons)
+          .where(eq(qworxWorkshopSalons.workshopId, workshop.id))
+          .orderBy(asc(qworxWorkshopSalons.name))
+      : [];
+  const workshopSalonNames = new Map(
+    workshopSalons.map((salon) => [salon.id, salon.name]),
+  );
   const workshopModelItems = rawWorkshopModels.length
     ? await db
         .select()
@@ -2906,6 +2926,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   }
   const workshopModels = rawWorkshopModels.map((model) => ({
     ...model,
+    salonName: model.salonId
+      ? workshopSalonNames.get(model.salonId) ?? model.name
+      : null,
     materialItems: modelItemsById.get(model.id) ?? [],
   }));
   const materialCosts =
@@ -3591,6 +3614,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
                 .orderBy(desc(qworxWorkshopPartners.linkedAt))
           : [],
       workshopModels,
+      workshopSalons,
       materialCosts,
       activeWorkCounts,
       applications,
@@ -8567,7 +8591,9 @@ router.post(
     } else if (action === "saveWorkshopModel") {
       const workshop = await workshopForOwner(userId);
       const modelId = text(data.modelId, 50);
-      const name = text(data.name, 80) || null;
+      const requestedSalonId = text(data.salonId, 50);
+      const name = text(data.salonName, 80) || text(data.name, 80) || null;
+      const suppliedVariantName = text(data.variantName, 80);
       const sofaType = text(data.sofaType, 80);
       const category = text(data.category, 80);
       const suppliedType = text(data.type, 32);
@@ -8615,12 +8641,24 @@ router.post(
         data.seatCount == null || data.seatCount === ""
           ? null
           : Number(data.seatCount);
+      const variantName =
+        suppliedVariantName ||
+        [
+          typeLabel || sofaType || "عادي",
+          seatCount === null ? "" : `${seatCount} مقاعد`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
       const woodQuantity = Number(data.woodQuantity);
       const fabricQuantity = Number(data.fabricQuantity);
       const foamQuantity = Number(data.foamQuantity);
       const glueQuantity = Number(data.glueQuantity);
       const agrafesQuantity = Number(data.agrafesQuantity);
       const laborCost = Number(data.laborCost);
+      const salePrice =
+        data.salePrice == null || data.salePrice === ""
+          ? null
+          : Number(data.salePrice);
       const componentsInput = Array.isArray(data.components)
         ? data.components
         : [];
@@ -8709,6 +8747,8 @@ router.post(
       if (
         !workshop ||
         !sofaType ||
+        (requestedSalonId && !isUuid(requestedSalonId)) ||
+        (!modelId && !requestedSalonId && !name) ||
         (standardLengthCm !== null &&
           (!Number.isInteger(standardLengthCm) ||
             standardLengthCm < 1 ||
@@ -8722,6 +8762,7 @@ router.post(
         (referenceType === "other" && !typeLabel) ||
         materialQuantities.some((quantity) => !isValidMoney(quantity, true)) ||
         !isValidMoney(laborCost, true) ||
+        (salePrice !== null && !isValidMoney(salePrice, true)) ||
         components.length > 100 ||
         (materialItems !== null &&
           (materialItems.length > 100 ||
@@ -8855,6 +8896,7 @@ router.post(
         glueQuantity: glueQuantity.toFixed(2),
         agrafesQuantity: agrafesQuantity.toFixed(2),
         laborCost: laborCost.toFixed(2),
+        salePrice: salePrice === null ? null : salePrice.toFixed(2),
         components:
           components as typeof qworxWorkshopModels.$inferInsert.components,
         updatedAt: new Date(),
@@ -8866,9 +8908,68 @@ router.post(
           return;
         }
         const model = await db.transaction(async (tx) => {
+          const [current] = await tx
+            .select()
+            .from(qworxWorkshopModels)
+            .where(
+              and(
+                eq(qworxWorkshopModels.id, modelId),
+                eq(qworxWorkshopModels.workshopId, workshop.id),
+              ),
+            );
+          if (!current) return null;
+
+          let targetSalonId = current.salonId;
+          if (requestedSalonId) {
+            if (current.salonId && current.salonId !== requestedSalonId) {
+              return null;
+            }
+            let [salon] = await tx
+              .select()
+              .from(qworxWorkshopSalons)
+              .where(
+                and(
+                  eq(qworxWorkshopSalons.id, requestedSalonId),
+                  eq(qworxWorkshopSalons.workshopId, workshop.id),
+                ),
+              );
+            if (!salon && requestedSalonId === current.id && !current.salonId) {
+              [salon] = await tx
+                .insert(qworxWorkshopSalons)
+                .values({
+                  id: current.id,
+                  workshopId: workshop.id,
+                  name: name || current.name || "صالون بلا اسم",
+                })
+                .returning();
+              await tx
+                .update(qworxWorkshopModels)
+                .set({
+                  salonId: current.id,
+                  variantName:
+                    current.variantName ||
+                    current.typeLabel ||
+                    current.sofaType ||
+                    "نوع الصالون",
+                })
+                .where(eq(qworxWorkshopModels.id, current.id));
+            }
+            if (!salon) return null;
+            targetSalonId = salon.id;
+            if (name) {
+              await tx
+                .update(qworxWorkshopSalons)
+                .set({ name, updatedAt: new Date() })
+                .where(eq(qworxWorkshopSalons.id, salon.id));
+            }
+          }
           const [saved] = await tx
             .update(qworxWorkshopModels)
-            .set(values)
+            .set({
+              ...values,
+              salonId: targetSalonId,
+              variantName: targetSalonId ? variantName : current.variantName,
+            })
             .where(
               and(
                 eq(qworxWorkshopModels.id, modelId),
@@ -8924,10 +9025,71 @@ router.post(
         result = { model };
       } else {
         const model = await db.transaction(async (tx) => {
+          let salonId: string | null = null;
+          if (requestedSalonId) {
+            if (requestedSalonId !== "" && !isUuid(requestedSalonId)) return null;
+            let [salon] = await tx
+              .select()
+              .from(qworxWorkshopSalons)
+              .where(
+                and(
+                  eq(qworxWorkshopSalons.id, requestedSalonId),
+                  eq(qworxWorkshopSalons.workshopId, workshop.id),
+                ),
+              );
+            if (!salon) {
+              const [legacy] = await tx
+                .select()
+                .from(qworxWorkshopModels)
+                .where(
+                  and(
+                    eq(qworxWorkshopModels.id, requestedSalonId),
+                    eq(qworxWorkshopModels.workshopId, workshop.id),
+                    isNull(qworxWorkshopModels.salonId),
+                  ),
+                );
+              if (!legacy) return null;
+              [salon] = await tx
+                .insert(qworxWorkshopSalons)
+                .values({
+                  id: legacy.id,
+                  workshopId: workshop.id,
+                  name: name || legacy.name || "صالون بلا اسم",
+                })
+                .returning();
+              await tx
+                .update(qworxWorkshopModels)
+                .set({
+                  salonId: legacy.id,
+                  variantName:
+                    legacy.variantName ||
+                    legacy.typeLabel ||
+                    legacy.sofaType ||
+                    "نوع الصالون",
+                })
+                .where(eq(qworxWorkshopModels.id, legacy.id));
+            }
+            salonId = salon.id;
+            if (name) {
+              await tx
+                .update(qworxWorkshopSalons)
+                .set({ name, updatedAt: new Date() })
+                .where(eq(qworxWorkshopSalons.id, salon.id));
+            }
+          } else {
+            if (!name) return null;
+            const [salon] = await tx
+              .insert(qworxWorkshopSalons)
+              .values({ workshopId: workshop.id, name })
+              .returning();
+            salonId = salon.id;
+          }
           const [saved] = await tx
             .insert(qworxWorkshopModels)
             .values({
               workshopId: workshop.id,
+              salonId,
+              variantName,
               ...values,
             })
             .returning();
@@ -8971,23 +9133,78 @@ router.post(
     } else if (action === "deleteWorkshopModel") {
       const workshop = await workshopForOwner(userId);
       const modelId = text(data.modelId, 50);
-      const [model] =
+      const model =
         workshop && isUuid(modelId)
-          ? await db
-              .delete(qworxWorkshopModels)
-              .where(
-                and(
-                  eq(qworxWorkshopModels.id, modelId),
-                  eq(qworxWorkshopModels.workshopId, workshop.id),
-                ),
-              )
-              .returning()
-          : [];
+          ? await db.transaction(async (tx) => {
+              const [current] = await tx
+                .select()
+                .from(qworxWorkshopModels)
+                .where(
+                  and(
+                    eq(qworxWorkshopModels.id, modelId),
+                    eq(qworxWorkshopModels.workshopId, workshop.id),
+                  ),
+                );
+              if (!current) return null;
+              if (!current.salonId) {
+                await tx
+                  .insert(qworxWorkshopSalons)
+                  .values({
+                    id: current.id,
+                    workshopId: workshop.id,
+                    name: current.name || "صالون بلا اسم",
+                  })
+                  .onConflictDoNothing();
+              }
+              const [deleted] = await tx
+                .delete(qworxWorkshopModels)
+                .where(eq(qworxWorkshopModels.id, current.id))
+                .returning();
+              return deleted ?? null;
+            })
+          : null;
       if (!model) {
         res.status(404).json({ error: "Workshop model not found" });
         return;
       }
       result = { model };
+    } else if (action === "deleteWorkshopSalon") {
+      const workshop = await workshopForOwner(userId);
+      const salonId = text(data.salonId, 50);
+      if (!workshop || !isUuid(salonId)) {
+        res.status(400).json({ error: "Valid workshop salon is required" });
+        return;
+      }
+      const deleted = await db.transaction(async (tx) => {
+        const [salon] = await tx
+          .delete(qworxWorkshopSalons)
+          .where(
+            and(
+              eq(qworxWorkshopSalons.id, salonId),
+              eq(qworxWorkshopSalons.workshopId, workshop.id),
+            ),
+          )
+          .returning();
+        if (salon) return { salon, legacy: false };
+        const [legacyModel] = await tx
+          .delete(qworxWorkshopModels)
+          .where(
+            and(
+              eq(qworxWorkshopModels.id, salonId),
+              eq(qworxWorkshopModels.workshopId, workshop.id),
+              isNull(qworxWorkshopModels.salonId),
+            ),
+          )
+          .returning();
+        return legacyModel
+          ? { salon: { id: salonId, name: legacyModel.name }, legacy: true }
+          : null;
+      });
+      if (!deleted) {
+        res.status(404).json({ error: "Workshop salon not found" });
+        return;
+      }
+      result = { salon: deleted.salon, legacy: deleted.legacy };
     } else if (action === "saveWorkshopMaterialCost") {
       const workshop = await workshopForOwner(userId);
       const materialKey = text(data.materialKey, 80);
