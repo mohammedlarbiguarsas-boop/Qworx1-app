@@ -68,6 +68,11 @@ export function WorkerMarket() {
   const connectedWorkshops = (state?.relations ?? []).flatMap((relation) =>
     relation.workshop ? [relation.workshop] : [],
   );
+  const workerHasConfiguredStages = (state?.relations ?? []).some(
+    (relation) =>
+      Boolean(relation.membership.workshopRoles?.length) ||
+      Boolean(relation.membership.sewingRoles?.length),
+  );
   const availableGroups = useMemo(() => {
     const groups = new Map<string, QworxTask[]>();
     for (const task of state?.availableTasks ?? []) {
@@ -437,7 +442,7 @@ export function WorkerMarket() {
                         </p>
                       )}
                     </details>
-                    {order.status === "available" ? (
+                    {order.status === "available" && !order.stageDestinations?.length ? (
                       <button
                         type="button"
                         onClick={() => void updateWorkshopOrder(order, "reserved")}
@@ -447,6 +452,10 @@ export function WorkerMarket() {
                       >
                         حجز للعمل في الورشة
                       </button>
+                    ) : order.stageDestinations?.length ? (
+                      <p className="mt-3 rounded-lg bg-surface px-3 py-2 text-xs font-semibold text-muted-foreground">
+                        احجز مرحلة العمل من قسم المهام المتاحة؛ لكل مرحلة وجهة مستقلة.
+                      </p>
                     ) : order.workerId === state?.profile?.id && order.status === "reserved" ? (
                       <button
                         type="button"
@@ -793,7 +802,9 @@ export function WorkerMarket() {
               ) : (
                 <p className="rounded-2xl bg-card p-5 text-center text-sm text-muted-foreground">
                   {connectedWorkshops.length
-                    ? "لا توجد أعمال معتمدة ومتاحة حالياً."
+                    ? !workerHasConfiguredStages
+                      ? "لم يحدد صاحب الورشة مراحل عملك بعد"
+                      : "لا توجد أعمال معتمدة ومتاحة حالياً."
                     : "ستظهر الأعمال بعد ربط الورشة عبر QR."}
                 </p>
               )}

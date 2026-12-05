@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { qworxProfiles, qworxWorkshops } from "./qworx";
+import { qworxWorkshopOrders } from "./qworx-workshop-orders";
 
 export const qworxSewingModels = pgTable(
   "qworx_sewing_models",
@@ -50,6 +51,12 @@ export const qworxSewingOrders = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
     partnerWorkshopId: uuid("partner_workshop_id").references(() => qworxWorkshops.id, { onDelete: "set null" }),
+    sourceWorkshopOrderId: uuid("source_workshop_order_id").references(
+      () => qworxWorkshopOrders.id,
+      { onDelete: "set null" },
+    ),
+    sourceStageKey: text("source_stage_key"),
+    rejectionReason: text("rejection_reason"),
     modelId: uuid("model_id").references(() => qworxSewingModels.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     modelName: text("model_name").notNull().default(""),

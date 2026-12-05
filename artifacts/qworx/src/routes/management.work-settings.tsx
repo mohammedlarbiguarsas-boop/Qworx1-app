@@ -44,6 +44,8 @@ function WorkshopWorkSettings() {
   const [stages, setStages] = useState<QworxWorkshopStage[]>([]);
   const [payrollPeriod, setPayrollPeriod] = useState<"weekly" | "biweekly" | "monthly">("weekly");
   const [payrollStartDay, setPayrollStartDay] = useState(6);
+  const [hasSewingDepartment, setHasSewingDepartment] = useState(false);
+  const [defaultSewingPartnerId, setDefaultSewingPartnerId] = useState("");
   const [stagePrices, setStagePrices] = useState<
     Record<string, { basis: "unit" | "order" | "manual"; priceDzd: string }>
   >({});
@@ -60,6 +62,8 @@ function WorkshopWorkSettings() {
     setStages(saved.stages);
     setPayrollPeriod(saved.payrollPeriod);
     setPayrollStartDay(saved.payrollStartDay);
+    setHasSewingDepartment(saved.hasSewingDepartment ?? false);
+    setDefaultSewingPartnerId(saved.defaultSewingPartnerId ?? "");
   }, [saved, dirty]);
 
   const sortedStages = useMemo(
@@ -127,7 +131,14 @@ function WorkshopWorkSettings() {
       await action.mutateAsync({
         data: {
           action: "saveWorkshopSettings",
-          data: { stages, payrollPeriod, payrollStartDay },
+          data: {
+            stages,
+            payrollPeriod,
+            payrollStartDay,
+            hasSewingDepartment,
+            defaultSewingPartnerId:
+              hasSewingDepartment ? null : defaultSewingPartnerId || null,
+          },
         },
       });
       setDirty(false);
@@ -203,6 +214,73 @@ function WorkshopWorkSettings() {
       <p className="mt-2 text-sm text-muted-foreground">
         هذه الإعدادات اختيارية. إذا لم تحفظها، يستمر سوق العمل الحالي كما هو.
       </p>
+
+      {!isSewingOwner ? (
+        <section className="mt-5 rounded-2xl bg-card p-4">
+          <h2 className="font-extrabold">قسم الخياطة</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            حدّد أين تُنفّذ مراحل الخياطة في هذه الورشة.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              aria-pressed={hasSewingDepartment}
+              onClick={() => {
+                setHasSewingDepartment(true);
+                setDefaultSewingPartnerId("");
+                setDirty(true);
+              }}
+              className={`min-h-12 rounded-xl border px-3 text-sm font-bold ${
+                hasSewingDepartment
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : "border-border"
+              }`}
+            >
+              نعم، داخل الورشة
+            </button>
+            <button
+              type="button"
+              aria-pressed={!hasSewingDepartment}
+              onClick={() => {
+                setHasSewingDepartment(false);
+                setDirty(true);
+              }}
+              className={`min-h-12 rounded-xl border px-3 text-sm font-bold ${
+                !hasSewingDepartment
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : "border-border"
+              }`}
+            >
+              لا، لدى شريك
+            </button>
+          </div>
+          {!hasSewingDepartment ? (
+            <label className="mt-3 block text-xs font-bold text-muted-foreground">
+              ورشة الخياطة الافتراضية
+              <select
+                value={defaultSewingPartnerId}
+                onChange={(event) => {
+                  setDefaultSewingPartnerId(event.target.value);
+                  setDirty(true);
+                }}
+                className="mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+              >
+                <option value="">اختر عند إنشاء الطلبية</option>
+                {(state?.sewingPartners ?? []).map((partner) => (
+                  <option key={partner.workshopId} value={partner.workshopId}>
+                    {partner.name}{partner.city ? ` · ${partner.city}` : ""}
+                  </option>
+                ))}
+              </select>
+              {!state?.sewingPartners?.length ? (
+                <span className="mt-1 block font-normal">
+                  لا توجد ورش خياطة مرتبطة بعد؛ اربط ورشة من صفحة الخياطة.
+                </span>
+              ) : null}
+            </label>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="mt-5 rounded-2xl bg-card p-4">
         <h2 className="font-extrabold">مراحل الورشة</h2>

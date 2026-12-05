@@ -27,13 +27,20 @@ function ManagementDashboard() {
   const [inviteCopyNotice, setInviteCopyNotice] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [inviteWorkerId, setInviteWorkerId] = useState("");
+  const [inviteRoles, setInviteRoles] = useState<string[]>([]);
   const [workshopCodeNotice, setWorkshopCodeNotice] = useState("");
   const createInvite = async () => {
     setInviteError("");
     setInviteCopyNotice("");
     try {
       const response = await action.mutateAsync({
-        data: { action: "createInvite", data: inviteWorkerId ? { workerId: inviteWorkerId } : {} },
+        data: {
+          action: "createInvite",
+          data: {
+            ...(inviteWorkerId ? { workerId: inviteWorkerId } : {}),
+            workshopRoles: inviteRoles,
+          },
+        },
       });
       const token = response.result?.["token"];
       if (typeof token === "string") {
@@ -94,6 +101,16 @@ function ManagementDashboard() {
     },
   ];
   const isSewingOwner = state?.profile?.role === "sewing";
+  const workshopStages =
+    state?.workshopSettings?.find(
+      (settings) => settings.workshopId === state?.workshop?.id,
+    )?.stages.filter((stage) => stage.active) ?? [
+      { key: "carcass", label: "الهيكل" },
+      { key: "foam", label: "الإسفنج" },
+      { key: "upholstery", label: "التنجيد" },
+      { key: "assembly", label: "التركيب" },
+      { key: "ready", label: "الإنجاز" },
+    ];
 
   if (isSewingOwner) {
     return (
@@ -269,6 +286,32 @@ function ManagementDashboard() {
             ))}
           </select>
         </label>
+        <fieldset className="mt-3">
+          <legend className="text-xs font-bold text-muted-foreground">
+            مراحل العامل (اختر مرحلة أو أكثر)
+          </legend>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {workshopStages.map((stage) => (
+              <label
+                key={stage.key}
+                className="flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 text-xs font-semibold"
+              >
+                <input
+                  type="checkbox"
+                  checked={inviteRoles.includes(stage.key)}
+                  onChange={() =>
+                    setInviteRoles((current) =>
+                      current.includes(stage.key)
+                        ? current.filter((key) => key !== stage.key)
+                        : [...current, stage.key],
+                    )
+                  }
+                />
+                {stage.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <button
           type="button"
           onClick={createInvite}

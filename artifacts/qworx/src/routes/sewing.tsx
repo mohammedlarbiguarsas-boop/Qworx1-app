@@ -235,6 +235,15 @@ function SewingWorkshop() {
     );
   };
 
+  const rejectOrder = async (orderId: string) => {
+    const reason = window.prompt("سبب الرفض (اختياري):") ?? "";
+    await runAction(
+      "rejectSewingOrder",
+      { orderId, reason },
+      "تم رفض الطلب وإبلاغ الورشة المرسلة.",
+    );
+  };
+
   const togglePermission = async (workerId: string, canConfirmReceipt: boolean) => {
     await runAction(
       "setSewingWorkerPermissions",
@@ -758,6 +767,7 @@ function SewingWorkshop() {
                   }
                   onConfirmReceipt={() => void confirmReceipt(order)}
                   onAccept={() => void acceptOrder(order.id)}
+                  onReject={() => void rejectOrder(order.id)}
                   isOwner={isSewingOwner}
                   currentUserId={state?.profile?.id ?? ""}
                   canConfirmReceipt={
@@ -879,6 +889,7 @@ function SewingOrderCard({
   onReceiptChange,
   onConfirmReceipt,
   onAccept,
+  onReject,
   isOwner,
   currentUserId,
   canConfirmReceipt,
@@ -891,6 +902,7 @@ function SewingOrderCard({
   onReceiptChange: (value: string) => void;
   onConfirmReceipt: () => void;
   onAccept: () => void;
+  onReject: () => void;
   isOwner: boolean;
   currentUserId: string;
   canConfirmReceipt: boolean;
@@ -912,6 +924,8 @@ function SewingOrderCard({
           ? "جاهزة للحجز"
           : order.status === "reserved"
             ? "قيد التنفيذ"
+            : order.status === "rejected"
+              ? "مرفوضة"
             : "منجزة";
   return (
     <article className="space-y-3 rounded-2xl border border-border bg-card p-4">
@@ -982,14 +996,24 @@ function SewingOrderCard({
         </p>
       ) : null}
       {isOwner && order.status === "awaitingAcceptance" ? (
-        <button
-          type="button"
-          onClick={onAccept}
-          disabled={disabled}
-          className="min-h-11 w-full rounded-xl bg-primary text-xs font-bold text-primary-foreground disabled:opacity-50"
-        >
-          قبول طلبية الخياطة
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onAccept}
+            disabled={disabled}
+            className="min-h-11 rounded-xl bg-primary text-xs font-bold text-primary-foreground disabled:opacity-50"
+          >
+            أقبل
+          </button>
+          <button
+            type="button"
+            onClick={onReject}
+            disabled={disabled}
+            className="min-h-11 rounded-xl border border-border text-xs font-bold text-destructive disabled:opacity-50"
+          >
+            أرفض
+          </button>
+        </div>
       ) : !isOwner && availableStage ? (
         <button
           type="button"

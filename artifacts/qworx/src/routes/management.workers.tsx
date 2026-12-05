@@ -49,6 +49,11 @@ function WorkerAccounts() {
   const [workMessage, setWorkMessage] = useState("");
   const [workError, setWorkError] = useState("");
   const workers = (state?.relations ?? []).flatMap((item) => (item.profile ? [item.profile] : []));
+  const workerMemberships = new Map(
+    (state?.relations ?? []).flatMap((item) =>
+      item.profile ? [[item.profile.id, item.membership] as const] : [],
+    ),
+  );
   const isSewingOwner = state?.profile?.role === "sewing";
   const entries = (state?.payroll ?? []).filter((task) => task.workerId === selectedWorker);
   const total = sumMoney(entries.map((entry) => entry.payDzd));
@@ -56,6 +61,10 @@ function WorkerAccounts() {
   const stages = (settings?.stages ?? (isSewingOwner ? [] : legacyStages)).filter(
     (stage) => stage.active,
   );
+  const workersWithoutStages = workers.filter((worker) => {
+    const membership = workerMemberships.get(worker.id);
+    return !membership?.workshopRoles?.length && !membership?.sewingRoles?.length;
+  });
   const selectedStage = stages.find((stage) => stage.key === workStage) ?? stages[0];
   const orders = isSewingOwner ? (state?.sewingOrders ?? []) : (state?.workshopOrders ?? []);
   const models = isSewingOwner ? (state?.sewingModels ?? []) : (state?.workshopModels ?? []);
@@ -192,6 +201,25 @@ function WorkerAccounts() {
       setWorkError("");
     } catch {
       setWorkError("تعذر إلغاء العمل. قد يكون حُجز بالفعل.");
+    }
+  };
+
+  const toggleWorkerStage = async (workerId: string, stageKey: string) => {
+    const current = workerMemberships.get(workerId)?.workshopRoles ?? [];
+    const workshopRoles = current.includes(stageKey)
+      ? current.filter((stage) => stage !== stageKey)
+      : [...current, stageKey];
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "setSewingWorkerRoles",
+          data: { workerId, workshopRoles },
+        },
+      });
+      setWorkMessage("تم تحديث مراحل عمل العامل.");
+      setWorkError("");
+    } catch {
+      setWorkError("تعذر تحديث مراحل العامل.");
     }
   };
 
@@ -429,6 +457,25 @@ function WorkerAccounts() {
       )}
 
       <section className="mt-6 space-y-2">
+        {!isSewingOwner && workersWithoutStages.length > 0 ? (
+          <aside className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+            <p className="text-sm font-extrabold">
+              هؤلاء العمال لا يرون أي عمل حتى تحدد مراحلهم
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {workersWithoutStages.map((worker) => (
+                <button
+                  key={worker.id}
+                  type="button"
+                  onClick={() => setSelectedWorker(worker.id)}
+                  className="min-h-10 rounded-lg border border-amber-400 bg-white px-3 text-xs font-bold"
+                >
+                  تحديد مراحل {worker.name}
+                </button>
+              ))}
+            </div>
+          </aside>
+        ) : null}
         {isLoading ? (
           <div className="h-16 animate-pulse rounded-2xl bg-card" />
         ) : isError ? (
@@ -480,6 +527,30 @@ function WorkerAccounts() {
               </p>
             </div>
           </header>
+          {!isSewingOwner ? (
+            <section className="rounded-2xl bg-card p-4">
+              <h3 className="text-sm font-extrabold">مراحل عمل العامل</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                تظهر له في السوق المراحل المحددة فقط.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {stages.map((stage) => (
+                  <label
+                    key={stage.key}
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 text-xs font-semibold"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={(workerMemberships.get(selectedWorker)?.workshopRoles ?? []).includes(stage.key)}
+                      disabled={action.isPending}
+                      onChange={() => void toggleWorkerStage(selectedWorker, stage.key)}
+                    />
+                    {stage.label}
+                  </label>
+                ))}
+              </div>
+            </section>
+          ) : null}
           {periodGroups.length ? (
             periodGroups.map(([periodKey, tasks]) => {
               const periodTotal = sumMoney(tasks.map((task) => task.payDzd));

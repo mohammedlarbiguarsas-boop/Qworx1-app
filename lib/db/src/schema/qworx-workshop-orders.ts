@@ -1,6 +1,7 @@
 import {
   date,
   index,
+  jsonb,
   numeric,
   pgTable,
   text,
@@ -11,6 +12,16 @@ import {
 import { qworxProfiles, qworxWorkshops } from "./qworx";
 import { qworxInventoryItems } from "./qworx-inventory";
 import { qworxWorkshopModels } from "./qworx-workshop-models";
+
+export type QworxOrderStageDestination = {
+  stageKey: string;
+  destination: "market" | "worker" | "sewing_partner";
+  workerId?: string;
+  partnerWorkshopId?: string;
+  sewingOrderId?: string;
+  partnerStatus?: "pending" | "accepted" | "rejected";
+  rejectionReason?: string;
+};
 
 export const qworxWorkshopOrders = pgTable(
   "qworx_workshop_orders",
@@ -35,6 +46,10 @@ export const qworxWorkshopOrders = pgTable(
     deliveryDate: date("delivery_date", { mode: "string" }),
     priority: text("priority").notNull().default("normal"),
     assignmentMode: text("assignment_mode").notNull().default("open"),
+    stageDestinations: jsonb("stage_destinations")
+      .$type<QworxOrderStageDestination[]>()
+      .notNull()
+      .default([]),
     status: text("status").notNull().default("available"),
     workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "set null" }),
     quantity: numeric("quantity", { precision: 12, scale: 2 }).notNull().default("1"),

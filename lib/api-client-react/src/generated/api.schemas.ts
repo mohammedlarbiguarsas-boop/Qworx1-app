@@ -82,6 +82,8 @@ export const QworxActionAction = {
   linkSewingWorkshop: 'linkSewingWorkshop',
   createSewingOrder: 'createSewingOrder',
   acceptSewingOrder: 'acceptSewingOrder',
+  rejectSewingOrder: 'rejectSewingOrder',
+  resendSewingOrder: 'resendSewingOrder',
   claimSewingStage: 'claimSewingStage',
   completeSewingStage: 'completeSewingStage',
   setSewingWorkerRoles: 'setSewingWorkerRoles',

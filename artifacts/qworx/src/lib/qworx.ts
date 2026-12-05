@@ -119,6 +119,8 @@ export type QworxWorkshopStage = {
 export type QworxWorkshopSettings = {
   workshopId: string;
   stages: QworxWorkshopStage[];
+  hasSewingDepartment?: boolean;
+  defaultSewingPartnerId?: string | null;
   payrollPeriod: "weekly" | "biweekly" | "monthly";
   payrollStartDay: number;
   updatedAt?: string;
@@ -152,6 +154,15 @@ export type QworxWorkshopOrder = {
   deliveryDate: string | null;
   priority: "normal" | "urgent";
   assignmentMode: "open" | "direct";
+  stageDestinations?: Array<{
+    stageKey: string;
+    destination: "market" | "worker" | "sewing_partner";
+    workerId?: string;
+    partnerWorkshopId?: string;
+    sewingOrderId?: string;
+    partnerStatus?: "pending" | "accepted" | "rejected";
+    rejectionReason?: string;
+  }>;
   status: "available" | "reserved" | "inProgress" | "completed" | "cancelled" | "closed";
   workerId: string | null;
   quantity: string;
@@ -476,6 +487,9 @@ export type QworxSewingOrder = {
   workshopId: string;
   workshopName: string;
   partnerWorkshopId: string | null;
+  sourceWorkshopOrderId?: string | null;
+  sourceStageKey?: string | null;
+  rejectionReason?: string | null;
   modelId: string | null;
   title: string;
   modelName: string;
@@ -487,7 +501,7 @@ export type QworxSewingOrder = {
   notes: string;
   deliveryDate: string | null;
   currentStage: "cutting" | "padding" | "sewing" | "completed";
-  status: "awaitingAcceptance" | "awaitingFabric" | "available" | "reserved" | "completed";
+  status: "awaitingAcceptance" | "awaitingFabric" | "available" | "reserved" | "completed" | "rejected";
   workerId: string | null;
   receivedAt: string | null;
   receivedBy: string | null;
@@ -587,6 +601,7 @@ export type QworxState = {
     workshop?: { id: string; name: string; city?: string };
     membership: {
       joinedAt: string;
+      workshopRoles?: string[];
       sewingRoles?: string[];
       canConfirmSewingReceipt?: boolean;
     };

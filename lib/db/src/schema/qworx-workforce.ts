@@ -1,5 +1,6 @@
 import { createInsertSchema } from "drizzle-zod";
 import {
+  boolean,
   integer,
   jsonb,
   numeric,
@@ -29,6 +30,11 @@ export const qworxWorkshopSettings = pgTable("qworx_workshop_settings", {
     .primaryKey()
     .references(() => qworxWorkshops.id, { onDelete: "cascade" }),
   stages: jsonb("stages").$type<QworxWorkshopStage[]>().notNull().default([]),
+  hasSewingDepartment: boolean("has_sewing_department").notNull().default(false),
+  defaultSewingPartnerId: uuid("default_sewing_partner_id").references(
+    () => qworxWorkshops.id,
+    { onDelete: "set null" },
+  ),
   payrollPeriod: text("payroll_period").notNull().default("weekly"),
   payrollStartDay: integer("payroll_start_day").notNull().default(6),
   updatedAt: timestamp("updated_at", { withTimezone: true })

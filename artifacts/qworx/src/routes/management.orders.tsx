@@ -128,6 +128,14 @@ const timestampLabel = (value: string) =>
     timeStyle: "short",
     timeZone: "Africa/Algiers",
   }).format(new Date(value));
+type StageRouteDraft = {
+  destination: "market" | "worker" | "sewing_partner";
+  workerId: string;
+  partnerWorkshopId: string;
+  manualPriceDzd: string;
+};
+const isSewingStageForOrder = (key: string, label: string) =>
+  /sew|stitch|cut|tailor|خياطة|فصالة|تفصيل|قص/i.test(`${key} ${label}`);
 
 function WorkshopOrders() {
   const { dir } = useI18n();
@@ -154,10 +162,14 @@ function WorkshopOrders() {
   const [priority, setPriority] = useState<"normal" | "urgent">("normal");
   const [assignmentMode, setAssignmentMode] = useState<"open" | "direct">("open");
   const [workerId, setWorkerId] = useState("");
+  const [stageRouteDrafts, setStageRouteDrafts] = useState<
+    Record<string, StageRouteDraft>
+  >({});
   const [quantity, setQuantity] = useState("1");
   const [productUnit, setProductUnit] = useState("قطعة");
   const [draftMaterials, setDraftMaterials] = useState<WorkshopOrderMaterialDraft[]>([]);
   const [assignmentSelections, setAssignmentSelections] = useState<Record<string, string>>({});
+  const [resendPartners, setResendPartners] = useState<Record<string, string>>({});
   const [producedQuantities, setProducedQuantities] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -170,6 +182,40 @@ function WorkshopOrders() {
   const orders = state?.workshopOrders ?? [];
   const inventory = (state?.inventory ?? []).filter((item) => item.category !== "منتجات جاهزة");
   const models = state?.workshopModels ?? [];
+  const workshopSettings = state?.workshopSettings?.find(
+    (item) => item.workshopId === state?.workshop?.id,
+  );
+  const activeStages = (workshopSettings?.stages ?? [])
+    .filter((stage) => stage.active)
+    .sort((left, right) => left.position - right.position);
+  const sewingPartners = state?.sewingPartners ?? [];
+  const createInitialStageRoutes = () =>
+    Object.fromEntries(
+      activeStages.map((stage) => {
+        const sewingStage = isSewingStageForOrder(stage.key, stage.label);
+        const preferredPartner =
+          workshopSettings?.defaultSewingPartnerId ??
+          (sewingPartners.length === 1 ? sewingPartners[0]?.workshopId : "");
+        const destination =
+          sewingStage &&
+          !workshopSettings?.hasSewingDepartment &&
+          sewingPartners.length > 0
+            ? "sewing_partner"
+            : stage.workMode === "assigned" || stage.workMode === "owner_record"
+              ? "worker"
+              : "market";
+        return [
+          stage.key,
+          {
+            destination: destination as StageRouteDraft["destination"],
+            workerId: "",
+            partnerWorkshopId:
+              destination === "sewing_partner" ? preferredPartner ?? "" : "",
+            manualPriceDzd: "",
+          },
+        ];
+      }),
+    ) as Record<string, StageRouteDraft>;
   const activeCount = (id: string | null) =>
     state?.activeWorkCounts?.find(
       (item) => item.workerId === id && item.workshopId === state?.workshop?.id,
@@ -200,6 +246,7 @@ function WorkshopOrders() {
     setPriority("normal");
     setAssignmentMode("open");
     setWorkerId("");
+    setStageRouteDrafts({});
     setQuantity("1");
     setProductUnit("قطعة");
     setDraftMaterials([]);
@@ -270,6 +317,41 @@ function WorkshopOrders() {
       setError("لا يمكن أن يتجاوز العربون المبلغ الإجمالي.");
       return;
     }
+    const stageDestinations = activeStages.map((stage) => {
+      const draft = stageRouteDrafts[stage.key];
+      return {
+        stageKey: stage.key,
+        destination:
+          draft?.destination ??
+          (stage.workMode === "assigned" || stage.workMode === "owner_record"
+            ? "worker"
+            : "market"),
+        ...(draft?.destination === "worker" && draft.workerId
+          ? { workerId: draft.workerId }
+          : {}),
+        ...(draft?.destination === "sewing_partner" && draft.partnerWorkshopId
+          ? { partnerWorkshopId: draft.partnerWorkshopId }
+          : {}),
+        ...(draft?.manualPriceDzd !== "" && draft?.manualPriceDzd !== undefined
+          ? { manualPriceDzd: Number(draft.manualPriceDzd) }
+          : {}),
+      };
+    });
+    if (
+      activeStages.length &&
+      stageDestinations.some(
+        (route) =>
+          (route.destination === "worker" && !("workerId" in route)) ||
+          (route.destination === "sewing_partner" && !("partnerWorkshopId" in route)),
+      )
+    ) {
+      setError("اختر العامل أو ورشة الخياطة لكل مرحلة قبل الحفظ.");
+      return;
+    }
+    if (activeStages.length && !Number.isInteger(Number(quantity))) {
+      setError("عدد وحدات الطلبية يجب أن يكون عدداً صحيحاً عند توزيع المراحل.");
+      return;
+    }
     const materials = draftMaterials
       .filter((item) => item.itemName.trim() && Number(item.quantity) > 0)
       .map((draft) => {
@@ -308,6 +390,7 @@ function WorkshopOrders() {
             priority,
             assignmentMode,
             ...(assignmentMode === "direct" ? { workerId } : {}),
+            ...(activeStages.length ? { stageDestinations } : {}),
             materials,
           },
         },
@@ -332,6 +415,22 @@ function WorkshopOrders() {
       setAssignmentSelections((current) => ({ ...current, [orderId]: "" }));
     } catch {
       setError("تعذر إسناد الطلبية؛ ربما حجزها أحد أعضاء الفريق.");
+    }
+  };
+  const resendSewingStage = async (orderId: string, stageKey: string) => {
+    const partnerWorkshopId = resendPartners[`${orderId}:${stageKey}`];
+    if (!partnerWorkshopId) return;
+    setError("");
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "resendSewingOrder",
+          data: { sourceOrderId: orderId, stageKey, partnerWorkshopId },
+        },
+      });
+      setNotice("أُعيد إرسال مرحلة الخياطة إلى الورشة المختارة.");
+    } catch {
+      setError("تعذر إعادة الإرسال. تحقق من ارتباط ورشة الخياطة.");
     }
   };
   const advanceOrder = async (order: QworxWorkshopOrder) => {
@@ -394,7 +493,9 @@ function WorkshopOrders() {
           <button
             type="button"
             onClick={() => {
-              setShowForm((v) => !v);
+              const nextOpen = !showForm;
+              if (nextOpen) setStageRouteDrafts(createInitialStageRoutes());
+              setShowForm(nextOpen);
               setError("");
               setNotice("");
             }}
@@ -853,43 +954,181 @@ function WorkshopOrders() {
                 data-testid="input-order-notes"
               />
             </label>
-            <fieldset className="mt-4 space-y-2">
-              <legend className="text-xs font-bold">توزيع الطلبية</legend>
-              <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs">
-                <input
-                  type="radio"
-                  checked={assignmentMode === "open"}
-                  onChange={() => {
-                    setAssignmentMode("open");
-                    setWorkerId("");
-                  }}
-                />
-                إتاحتها لحجز حرفي مرتبط
-              </label>
-              <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs">
-                <input
-                  type="radio"
-                  checked={assignmentMode === "direct"}
-                  onChange={() => setAssignmentMode("direct")}
-                />
-                إسناد مباشر إلى حرفي
-              </label>
-            </fieldset>
-            {assignmentMode === "direct" && (
-              <select
-                required
-                value={workerId}
-                onChange={(e) => setWorkerId(e.target.value)}
-                className={fieldClass}
-                data-testid="select-order-worker"
-              >
-                <option value="">اختر حرفياً مرتبطاً</option>
-                {workers.map((worker) => (
-                  <option key={worker.id} value={worker.id}>
-                    {worker.name} · {activeCount(worker.id)} نشطة
-                  </option>
-                ))}
-              </select>
+            {activeStages.length ? (
+              <fieldset className="mt-4 space-y-3">
+                <legend className="text-xs font-bold">وجهة كل مرحلة</legend>
+                <p className="text-[11px] leading-5 text-muted-foreground">
+                  يمكنك توزيع مراحل الطلبية على السوق أو العمال أو ورشة خياطة مرتبطة.
+                </p>
+                {activeStages.map((stage) => {
+                  const draft = stageRouteDrafts[stage.key] ?? {
+                    destination:
+                      stage.workMode === "assigned" || stage.workMode === "owner_record"
+                        ? "worker"
+                        : "market",
+                    workerId: "",
+                    partnerWorkshopId: "",
+                    manualPriceDzd: "",
+                  };
+                  const modelStagePrice = state?.workshopModelStagePrices?.find(
+                    (price) => price.modelId === modelId && price.stageKey === stage.key,
+                  );
+                  const workshopStagePrice = state?.workshopStagePrices?.find(
+                    (price) => price.stageKey === stage.key,
+                  );
+                  const price = modelStagePrice ?? workshopStagePrice;
+                  const sewingStage = isSewingStageForOrder(stage.key, stage.label);
+                  return (
+                    <div
+                      key={stage.key}
+                      className="space-y-2 rounded-xl border border-border bg-background p-3"
+                      data-testid={`order-stage-route-${stage.key}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-sm">{stage.label}</strong>
+                        {price && price.basis !== "manual" ? (
+                          <span className="text-[11px] text-muted-foreground">
+                            الأجر المحفوظ: {numberLabel(price.priceDzd)} دج
+                          </span>
+                        ) : null}
+                      </div>
+                      <label className="block text-xs font-semibold text-muted-foreground">
+                        الوجهة
+                        <select
+                          value={draft.destination}
+                          onChange={(event) =>
+                            setStageRouteDrafts((current) => ({
+                              ...current,
+                              [stage.key]: {
+                                ...draft,
+                                destination: event.target.value as StageRouteDraft["destination"],
+                              },
+                            }))
+                          }
+                          className={fieldClass}
+                          aria-label={`وجهة مرحلة ${stage.label}`}
+                        >
+                          <option value="market">سوق ورشتي</option>
+                          <option value="worker">عامل محدد</option>
+                          {sewingStage ? (
+                            <option value="sewing_partner">ورشة خياطة مرتبطة</option>
+                          ) : null}
+                        </select>
+                      </label>
+                      {draft.destination === "worker" ? (
+                        <label className="block text-xs font-semibold text-muted-foreground">
+                          العامل
+                          <select
+                            value={draft.workerId}
+                            onChange={(event) =>
+                              setStageRouteDrafts((current) => ({
+                                ...current,
+                                [stage.key]: { ...draft, workerId: event.target.value },
+                              }))
+                            }
+                            className={fieldClass}
+                          >
+                            <option value="">اختر عاملاً مرتبطاً</option>
+                            {workers.map((worker) => (
+                              <option key={worker.id} value={worker.id}>
+                                {worker.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
+                      {draft.destination === "sewing_partner" ? (
+                        <label className="block text-xs font-semibold text-muted-foreground">
+                          ورشة الخياطة
+                          <select
+                            value={draft.partnerWorkshopId}
+                            onChange={(event) =>
+                              setStageRouteDrafts((current) => ({
+                                ...current,
+                                [stage.key]: {
+                                  ...draft,
+                                  partnerWorkshopId: event.target.value,
+                                },
+                              }))
+                            }
+                            className={fieldClass}
+                          >
+                            <option value="">اختر ورشة مرتبطة</option>
+                            {sewingPartners.map((partner) => (
+                              <option key={partner.workshopId} value={partner.workshopId}>
+                                {partner.name}{partner.city ? ` · ${partner.city}` : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
+                      {price?.basis === "manual" &&
+                      draft.destination !== "sewing_partner" ? (
+                        <label className="block text-xs font-semibold text-muted-foreground">
+                          الأجر الذي حدده صاحب الورشة (دج)
+                          <WesternNumericInput
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={draft.manualPriceDzd}
+                            onChange={(event) =>
+                              setStageRouteDrafts((current) => ({
+                                ...current,
+                                [stage.key]: {
+                                  ...draft,
+                                  manualPriceDzd: event.target.value,
+                                },
+                              }))
+                            }
+                            className={fieldClass}
+                          />
+                        </label>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </fieldset>
+            ) : (
+              <>
+                <fieldset className="mt-4 space-y-2">
+                  <legend className="text-xs font-bold">توزيع الطلبية</legend>
+                  <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs">
+                    <input
+                      type="radio"
+                      checked={assignmentMode === "open"}
+                      onChange={() => {
+                        setAssignmentMode("open");
+                        setWorkerId("");
+                      }}
+                    />
+                    إتاحتها لحجز حرفي مرتبط
+                  </label>
+                  <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs">
+                    <input
+                      type="radio"
+                      checked={assignmentMode === "direct"}
+                      onChange={() => setAssignmentMode("direct")}
+                    />
+                    إسناد مباشر إلى حرفي
+                  </label>
+                </fieldset>
+                {assignmentMode === "direct" && (
+                  <select
+                    required
+                    value={workerId}
+                    onChange={(e) => setWorkerId(e.target.value)}
+                    className={fieldClass}
+                    data-testid="select-order-worker"
+                  >
+                    <option value="">اختر حرفياً مرتبطاً</option>
+                    {workers.map((worker) => (
+                      <option key={worker.id} value={worker.id}>
+                        {worker.name} · {activeCount(worker.id)} نشطة
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </>
             )}
           </section>
           {error && (
@@ -1050,6 +1289,84 @@ function WorkshopOrders() {
                     {order.dimensions ? ` · ${order.dimensions}` : ""}
                   </p>
                 )}
+                {order.stageDestinations?.length ? (
+                  <section className="mt-3 space-y-2 rounded-xl bg-surface p-3">
+                    <h4 className="text-xs font-bold">وجهات مراحل الطلبية</h4>
+                    {order.stageDestinations.map((route) => {
+                      const stageLabel =
+                        workshopSettings?.stages.find((stage) => stage.key === route.stageKey)
+                          ?.label ?? route.stageKey;
+                      const partnerStatus =
+                        route.partnerStatus === "pending"
+                          ? "بانتظار قبول ورشة الخياطة"
+                          : route.partnerStatus === "accepted"
+                            ? "قبلت ورشة الخياطة"
+                            : route.partnerStatus === "rejected"
+                              ? "رفضت ورشة الخياطة"
+                              : "";
+                      return (
+                        <div
+                          key={route.stageKey}
+                          className="rounded-lg border border-border bg-card p-2.5 text-[11px]"
+                        >
+                          <p className="font-bold">
+                            {stageLabel} ·{" "}
+                            {route.destination === "market"
+                              ? "سوق ورشتي"
+                              : route.destination === "worker"
+                                ? workers.find((item) => item.id === route.workerId)?.name ??
+                                  "عامل محدد"
+                                : "ورشة خياطة مرتبطة"}
+                          </p>
+                          {route.destination === "sewing_partner" ? (
+                            <p className="mt-1 text-muted-foreground">
+                              {partnerStatus}
+                              {route.rejectionReason ? ` · السبب: ${route.rejectionReason}` : ""}
+                            </p>
+                          ) : null}
+                          {owner && route.destination === "sewing_partner" &&
+                          route.partnerStatus === "rejected" ? (
+                            <div className="mt-2 flex gap-2">
+                              <select
+                                value={resendPartners[`${order.id}:${route.stageKey}`] ?? ""}
+                                onChange={(event) =>
+                                  setResendPartners((current) => ({
+                                    ...current,
+                                    [`${order.id}:${route.stageKey}`]: event.target.value,
+                                  }))
+                                }
+                                aria-label={`ورشة بديلة لمرحلة ${stageLabel}`}
+                                className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-xs"
+                              >
+                                <option value="">اختر ورشة أخرى</option>
+                                {sewingPartners
+                                  .filter((partner) => partner.workshopId !== route.partnerWorkshopId)
+                                  .map((partner) => (
+                                  <option key={partner.workshopId} value={partner.workshopId}>
+                                    {partner.name}
+                                  </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void resendSewingStage(order.id, route.stageKey)
+                                }
+                                disabled={
+                                  action.isPending ||
+                                  !resendPartners[`${order.id}:${route.stageKey}`]
+                                }
+                                className="min-h-10 rounded-lg bg-foreground px-3 text-xs font-bold text-background disabled:opacity-50"
+                              >
+                                إعادة الإرسال
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </section>
+                ) : null}
                 {order.status === "inProgress" && (
                   <label className="mt-3 block text-xs font-semibold text-muted-foreground">
                     الكمية المنجزة
