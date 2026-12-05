@@ -96,8 +96,39 @@ test("a 3p piece growing from 150 to 170 cm scales the whole model by total leng
 
   assert.equal(result.originalLength, 260);
   assert.equal(result.newLength, 280);
+  assert.equal(result.hasNewLengths, true);
   assert.equal(result.ratio, 280 / 260);
   assert.ok(Math.abs(result.percentChange - (20 / 260) * 100) < 1e-10);
+});
+
+test("blank new lengths leave their pieces unchanged and require at least one entered length", () => {
+  const pieces = [
+    { id: "piece-3p", name: "3p", lengthCm: 150 },
+    { id: "corner", name: "فرماجة", lengthCm: 60 },
+  ];
+  const untouched = calculateSalonScale(pieces, { "piece-3p": "", corner: "   " });
+  assert.equal(untouched.hasNewLengths, false);
+  assert.equal(untouched.newLength, 210);
+  assert.equal(untouched.valid, false);
+
+  const oneChanged = calculateSalonScale(pieces, { "piece-3p": "170", corner: "" });
+  assert.equal(oneChanged.hasNewLengths, true);
+  assert.equal(oneChanged.newLength, 230);
+  assert.equal(oneChanged.ratio, 230 / 210);
+  assert.equal(oneChanged.valid, true);
+});
+
+test("models without saved current lengths cannot produce calculator results", () => {
+  const result = calculateSalonScale(
+    [
+      { id: "piece-3p", name: "3p", lengthCm: null },
+      { id: "corner", name: "فرماجة", lengthCm: 60 },
+    ],
+    { "piece-3p": "170" },
+  );
+  assert.equal(result.hasNewLengths, true);
+  assert.equal(result.valid, false);
+  assert.equal(result.ratio, 0);
 });
 
 test("both framaġa and madouna lengths contribute to the calculator ratio", () => {
@@ -116,12 +147,12 @@ test("both framaġa and madouna lengths contribute to the calculator ratio", () 
   }
 });
 
-test("empty, zero, or negative new piece lengths never produce a price ratio", () => {
+test("zero or negative new piece lengths never produce a price ratio", () => {
   const pieces = [
     { id: "piece-3p", name: "3p", lengthCm: 150 },
     { id: "piece-2p", name: "2p", lengthCm: 110 },
   ];
-  for (const value of ["", "0", "-20"]) {
+  for (const value of ["0", "-20"]) {
     const result = calculateSalonScale(pieces, {
       "piece-3p": value,
       "piece-2p": "110",

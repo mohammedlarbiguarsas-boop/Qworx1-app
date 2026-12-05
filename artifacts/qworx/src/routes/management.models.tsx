@@ -37,6 +37,7 @@ import {
   reconcileSalonCornerPieces,
   scaleSalonMaterials,
   suggestedPieces,
+  type SalonPiece,
   type SalonShape,
 } from "@/lib/simple-salon";
 
@@ -170,6 +171,50 @@ function WorkshopModels() {
   const openCalculator = (modelId?: string) => {
     if (modelId) setCalculatorModelId(modelId);
     setCalculatorOpen(true);
+  };
+  const saveModelCurrentLength = async (
+    model: QworxWorkshopModel,
+    pieceId: string,
+    lengthCm: number,
+  ) => {
+    const normalized = normalizeSalonModel(model, inventory, costs);
+    const storedComponents = model.components ?? [];
+    const components = normalized.pieces.map((piece) => {
+      const stored = storedComponents.find((component) => component.id === piece.id);
+      return {
+        id: piece.id,
+        name: piece.name,
+        defaultQuantity: stored?.defaultQuantity ?? 1,
+        length: piece.id === pieceId ? lengthCm : piece.lengthCm,
+        lengthUnit: "cm",
+        laborCost: stored?.laborCost ?? 0,
+        materialUse: stored?.materialUse ?? [],
+      };
+    });
+    await action.mutateAsync({
+      data: {
+        action: "saveWorkshopModel",
+        data: {
+          modelId: model.id,
+          name: model.name ?? "",
+          type: model.type,
+          typeLabel: model.typeLabel,
+          sofaType: model.sofaType,
+          category: model.category,
+          standardLengthCm: model.standardLengthCm,
+          standardWidthCm: model.standardWidthCm,
+          seatCount: model.seatCount,
+          woodQuantity: model.woodQuantity,
+          fabricQuantity: model.fabricQuantity,
+          foamQuantity: model.foamQuantity,
+          glueQuantity: model.glueQuantity,
+          agrafesQuantity: model.agrafesQuantity,
+          laborCost: model.laborCost,
+          components,
+        },
+      },
+    });
+    await refetch();
   };
 
   const deleteModel = async (model: QworxWorkshopModel) => {
@@ -360,6 +405,7 @@ function WorkshopModels() {
                 costs={costs}
                 stagePrices={state?.workshopModelStagePrices ?? []}
                 inventory={inventory}
+                onSaveCurrentLength={saveModelCurrentLength}
               />
             ) : (
               <div
@@ -786,6 +832,7 @@ function Calculator({
   costs,
   stagePrices,
   inventory,
+  onSaveCurrentLength,
 }: {
   models: QworxWorkshopModel[];
   selectedModel: QworxWorkshopModel | null;
@@ -793,22 +840,34 @@ function Calculator({
   costs: QworxWorkshopMaterialCost[];
   stagePrices: Array<{ modelId?: string; stageKey: string; basis?: string; priceDzd: number }>;
   inventory: Array<{ id: string; name: string; unit: string }>;
+  onSaveCurrentLength: (
+    model: QworxWorkshopModel,
+    pieceId: string,
+    lengthCm: number,
+  ) => Promise<void>;
 }) {
   const normalizedModel = selectedModel
     ? normalizeSalonModel(selectedModel, inventory, costs)
     : null;
   const pieces = normalizedModel?.pieces ?? [];
-  const [lengths, setLengths] = useState<Record<string, string>>(() =>
-    Object.fromEntries(pieces.map((piece) => [piece.id, String(piece.lengthCm ?? "")])),
-  );
+  const [lengths, setLengths] = useState<Record<string, string>>({});
+  const [currentLengthDrafts, setCurrentLengthDrafts] = useState<Record<string, string>>({});
   const [currentSalePrice, setCurrentSalePrice] = useState("");
+  const [currentLengthError, setCurrentLengthError] = useState("");
+  const [savingPieceId, setSavingPieceId] = useState("");
   useEffect(() => {
-    setLengths(Object.fromEntries(pieces.map((piece) => [piece.id, String(piece.lengthCm ?? "")])));
+    setLengths({});
+    setCurrentLengthDrafts({});
     setCurrentSalePrice("");
+    setCurrentLengthError("");
   }, [selectedModel?.id]);
   const scale = calculateSalonScale(pieces, lengths);
   const ratio = scale.ratio;
   const changePct = scale.percentChange;
+  const currentLengthsSaved = pieces.every(
+    (piece) => piece.lengthCm !== null && piece.lengthCm > 0,
+  );
+  const canCalculate = currentLengthsSaved && scale.valid;
   const materials = normalizedModel?.materials ?? [];
   const laborRows = stageNames.map(({ key, label }) => {
     const saved = stagePrices.find((entry) => entry.modelId === selectedModel?.id && entry.stageKey === key);
@@ -819,13 +878,31 @@ function Calculator({
   const costResult = calculateSalonCost(materials, totalLaborBefore, ratio);
   const scaledMaterials = scaleSalonMaterials(materials, ratio);
   const missingMaterialPrices = materials.some((item) => item.unitPrice === null);
-  const completePrice = scale.valid && costResult.complete;
+  const completePrice = canCalculate && costResult.complete;
   const proposedSalePrice =
-    scale.valid && currentSalePrice.trim() && Number.isFinite(Number(currentSalePrice))
+    canCalculate && currentSalePrice.trim() && Number.isFinite(Number(currentSalePrice))
       ? Number(currentSalePrice) * ratio
       : null;
 
   const setLength = (id: string, value: string) => setLengths((current) => ({ ...current, [id]: value }));
+  const saveCurrentLength = async (piece: SalonPiece) => {
+    const value = Number((currentLengthDrafts[piece.id] ?? "").replace(",", "."));
+    if (!selectedModel || !Number.isFinite(value) || value <= 0) {
+      setCurrentLengthError("اكتب طولاً حالياً صحيحاً أكبر من صفر.");
+      return;
+    }
+    setSavingPieceId(piece.id);
+    setCurrentLengthError("");
+    try {
+      await onSaveCurrentLength(selectedModel, piece.id, value);
+      setCurrentLengthDrafts((current) => ({ ...current, [piece.id]: "" }));
+    } catch {
+      setCurrentLengthError("تعذر حفظ الطول للموديل. حاول مرة أخرى.");
+    } finally {
+      setSavingPieceId("");
+    }
+  };
+
   return (
     <div data-testid="panel-length-calculator" className="overflow-hidden rounded-[1.75rem] border border-[#d9ded3] bg-[#fbfaf5] shadow-[0_12px_35px_rgba(43,65,54,0.05)]">
       <div className="grid gap-4 border-b border-[#e8e6dc] bg-[#f8f7f0] p-4 sm:grid-cols-[1fr_auto] sm:items-end sm:px-5">
@@ -837,10 +914,12 @@ function Calculator({
             <ChevronDown className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#78847b]" />
           </div>
         </label>
-        <div data-testid="text-calculator-change" className={`rounded-xl px-4 py-2.5 text-center ${changePct > 0.01 ? "bg-[#f4e7d8] text-[#875936]" : changePct < -0.01 ? "bg-[#e3eee2] text-[#356545]" : "bg-[#ecece4] text-[#59665e]"}`}>
-          <p className="text-[10px] font-bold">التغيير في الطول الإجمالي</p>
-          <strong className="mt-0.5 block text-lg tabular-nums">{changePct > 0 ? "+" : ""}{niceNumber(changePct)}%</strong>
-        </div>
+        {canCalculate ? (
+          <div data-testid="text-calculator-change" className={`rounded-xl px-4 py-2.5 text-center ${changePct > 0.01 ? "bg-[#f4e7d8] text-[#875936]" : changePct < -0.01 ? "bg-[#e3eee2] text-[#356545]" : "bg-[#ecece4] text-[#59665e]"}`}>
+            <p className="text-[10px] font-bold">التغيير في الطول الإجمالي</p>
+            <strong className="mt-0.5 block text-lg tabular-nums">{changePct > 0 ? "+" : ""}{niceNumber(changePct)}%</strong>
+          </div>
+        ) : null}
       </div>
       <div className="border-b border-[#e8e6dc] bg-[#fbfaf5] px-4 py-3 sm:px-5">
         <label className="block max-w-sm text-sm font-bold text-[#516159]">
@@ -853,25 +932,100 @@ function Calculator({
         <div className="p-4 sm:p-5">
           <div className="flex items-center gap-2">
             <Ruler className="size-4 text-[#6b8069]" />
-            <h3 className="font-extrabold">الأطوال الجديدة</h3>
+            <h3 className="font-extrabold">أطوال القطع</h3>
           </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {pieces.map((piece, index) => (
-              <label key={piece.id} data-testid={`calculator-piece-${piece.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-[#e6e5dc] bg-[#fffefa] px-3 py-2.5">
-                <span className="min-w-0"><span className="block truncate text-sm font-bold">{piece.name}</span><span className="text-xs text-[#7b857c]">قبل: {piece.lengthCm == null ? "غير مسجل" : `${niceNumber(piece.lengthCm)} سم`}</span></span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <WesternNumericInput value={lengths[piece.id] ?? String(piece.lengthCm ?? "")} onChange={(event) => setLength(piece.id, event.currentTarget.value)} min="1" step="any" aria-label={`الطول الجديد للقطعة ${piece.name}`} data-testid={`input-calculator-length-${index}`} className="h-12 w-24 rounded-lg border border-[#dfe2d8] bg-white px-2 text-center text-sm font-bold tabular-nums" />
-                  <span className="text-xs text-[#78837b]">سم</span>
-                </span>
-              </label>
+              <div
+                key={piece.id}
+                data-testid={`calculator-piece-${piece.id}`}
+                className="min-w-0 rounded-xl border border-[#e6e5dc] bg-[#fffefa] p-3"
+              >
+                <p className="truncate text-sm font-extrabold">{piece.name}</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    {piece.lengthCm !== null && piece.lengthCm > 0 ? (
+                      <p
+                        data-testid={`text-current-length-${index}`}
+                        className="flex min-h-12 items-center text-sm font-semibold text-[#516159]"
+                      >
+                        الطول الحالي: {niceNumber(piece.lengthCm)} سم
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        <label className="block text-xs font-bold text-[#516159]">
+                          الطول الحالي · سم
+                          <WesternNumericInput
+                            value={currentLengthDrafts[piece.id] ?? ""}
+                            onChange={(event) => {
+                              const value = event.currentTarget.value;
+                              setCurrentLengthDrafts((current) => ({
+                                ...current,
+                                [piece.id]: value,
+                              }));
+                            }}
+                            min="1"
+                            step="any"
+                            emptyOnBlur
+                            placeholder="اكتب الطول الحالي"
+                            aria-label={`الطول الحالي للقطعة ${piece.name}`}
+                            data-testid={`input-current-length-${index}`}
+                            className="mt-1 h-12 w-full rounded-lg border border-[#dfe2d8] bg-white px-3 text-base font-bold tabular-nums"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          data-testid={`button-save-current-length-${index}`}
+                          onClick={() => void saveCurrentLength(piece)}
+                          disabled={savingPieceId !== ""}
+                          className="min-h-12 w-full rounded-lg bg-[#e3eee2] px-3 text-xs font-extrabold text-[#315c49] disabled:opacity-60"
+                        >
+                          {savingPieceId === piece.id ? "جارٍ الحفظ…" : "احفظ كطول للموديل"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <label className="block min-w-0 text-xs font-bold text-[#516159]">
+                    الطول الجديد · سم
+                    <WesternNumericInput
+                      value={lengths[piece.id] ?? ""}
+                      onChange={(event) => setLength(piece.id, event.currentTarget.value)}
+                      min="1"
+                      step="any"
+                      emptyOnBlur
+                      placeholder="اكتب الطول الجديد"
+                      aria-label={`الطول الجديد للقطعة ${piece.name}`}
+                      data-testid={`input-calculator-length-${index}`}
+                      className="mt-1 h-12 w-full rounded-lg border border-[#dfe2d8] bg-white px-3 text-base font-bold tabular-nums"
+                    />
+                  </label>
+                </div>
+              </div>
             ))}
           </div>
-          {!scale.valid ? (
+          {currentLengthError ? (
+            <p role="alert" data-testid="status-calculator-current-length-error" className="mt-3 rounded-xl bg-[#f7eadf] px-3 py-2 text-xs text-[#875936]">
+              {currentLengthError}
+            </p>
+          ) : null}
+          {!currentLengthsSaved ? (
+            <p data-testid="status-calculator-missing-current-lengths" className="mt-3 rounded-xl bg-[#f7eadf] px-3 py-2 text-xs text-[#875936]">
+              سجّل الأطوال الحالية الناقصة واحفظها للموديل قبل عرض النتائج.
+            </p>
+          ) : null}
+          {!scale.hasNewLengths ? (
+            <p data-testid="status-calculator-enter-new-length" className="mt-3 rounded-xl bg-[#f7eadf] px-3 py-2 text-xs text-[#875936]">
+              اكتب الطول الجديد لقطعة واحدة على الأقل
+            </p>
+          ) : null}
+          {scale.hasNewLengths && !scale.valid ? (
             <p data-testid="status-calculator-invalid-lengths" className="mt-3 rounded-xl bg-[#f7eadf] px-3 py-2 text-xs text-[#875936]">
-              سجّل أطوال القطع القديمة والجديدة ليظهر الحساب.
+              اكتب طولاً جديداً صحيحاً أكبر من صفر.
             </p>
           ) : null}
 
+          {canCalculate ? (
+          <>
           <div className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
             <section aria-labelledby="calculator-materials-heading" className="rounded-2xl border border-[#e6e5dc] bg-[#f8f7f1] p-3.5">
               <div className="flex items-center justify-between gap-2">
@@ -933,6 +1087,8 @@ function Calculator({
             </div>
           </div>
           {missingMaterialPrices ? <p data-testid="status-missing-prices" className="mt-3 text-xs leading-5 text-[#79837a]">الأسعار الناقصة لا تمنع استخدام الحاسبة؛ كل الكميات تظهر بدون تخمين تكلفة إجمالية.</p> : null}
+          </>
+          ) : null}
         </div>
       ) : (
         <div data-testid="empty-calculator-pieces" className="p-6 text-sm text-[#778279]">أضف أطوال القطع إلى هذا الموديل لتشغيل المقارنة.</div>

@@ -7,6 +7,8 @@ import { createServer } from "vite";
 let vite;
 let Input;
 let PhoneInput;
+let WesternNumericInput;
+let normalizeNumericBlurValue;
 
 before(async () => {
   vite = await createServer({
@@ -15,7 +17,7 @@ before(async () => {
     appType: "custom",
   });
   ({ Input } = await vite.ssrLoadModule("/src/components/ui/input.tsx"));
-  ({ PhoneInput } = await vite.ssrLoadModule("/src/components/WesternNumericInput.tsx"));
+  ({ PhoneInput, WesternNumericInput, normalizeNumericBlurValue } = await vite.ssrLoadModule("/src/components/WesternNumericInput.tsx"));
 });
 
 after(async () => {
@@ -47,4 +49,25 @@ test("phone input keeps allowed phone characters and westernizes Arabic digits",
   assert.match(html, /type="tel"/);
   assert.match(html, /inputMode="tel"/);
   assert.match(html, /value=""/);
+});
+
+test("optional numeric inputs can stay empty instead of defaulting to zero", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(WesternNumericInput, {
+      value: "",
+      emptyOnBlur: true,
+      placeholder: "اكتب الطول الجديد",
+      "data-testid": "optional-length",
+    }),
+  );
+  assert.match(html, /type="text"/);
+  assert.match(html, /inputMode="decimal"/);
+  assert.match(html, /value=""/);
+  assert.match(html, /placeholder="اكتب الطول الجديد"/);
+  assert.doesNotMatch(html, /value="0"/);
+  assert.doesNotMatch(html, /emptyOnBlur=/);
+  assert.equal(normalizeNumericBlurValue("", true), "");
+  assert.equal(normalizeNumericBlurValue(".", true), "");
+  assert.equal(normalizeNumericBlurValue("150,5", true), "150.5");
+  assert.equal(normalizeNumericBlurValue("", false), "0");
 });

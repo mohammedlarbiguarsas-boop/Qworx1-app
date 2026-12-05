@@ -4,10 +4,17 @@ import { cn } from "@/lib/utils";
 import { normalizeNumericInput, toWesternDigits } from "@/lib/number-format";
 
 type WesternNumericInputProps = React.ComponentProps<"input">;
+type OptionalNumericInputProps = WesternNumericInputProps & { emptyOnBlur?: boolean };
 const normalizeNumber = (value: string) => normalizeNumericInput(toWesternDigits(value));
 
-export const WesternNumericInput = React.forwardRef<HTMLInputElement, WesternNumericInputProps>(
-  ({ className, type: _type, inputMode, min, max, step, onChange, onBlur, ...props }, ref) => {
+export function normalizeNumericBlurValue(value: string, emptyOnBlur = false) {
+  const normalized = normalizeNumber(value);
+  if (normalized === "" || normalized === ".") return emptyOnBlur ? "" : "0";
+  return normalized;
+}
+
+export const WesternNumericInput = React.forwardRef<HTMLInputElement, OptionalNumericInputProps>(
+  ({ className, type: _type, inputMode, min, max, step, onChange, onBlur, emptyOnBlur, ...props }, ref) => {
     const setConstraints = (input: HTMLInputElement, value: string) => {
       if (!value) {
         input.setCustomValidity("");
@@ -60,15 +67,11 @@ export const WesternNumericInput = React.forwardRef<HTMLInputElement, WesternNum
         }}
         onBlur={(event) => {
           const input = event.currentTarget;
-          const normalized = normalizeNumber(input.value);
+          const raw = input.value;
+          const normalized = normalizeNumericBlurValue(raw, emptyOnBlur);
           if (normalized !== input.value) input.value = normalized;
-          if (normalized === "" || normalized === ".") {
-            input.value = "0";
-            setConstraints(input, "0");
-            onChange?.(event);
-          } else {
-            setConstraints(input, normalized);
-          }
+          setConstraints(input, normalized);
+          if (raw === "" || raw === "." || (emptyOnBlur && raw !== normalized)) onChange?.(event);
           onBlur?.(event);
         }}
       />

@@ -266,16 +266,21 @@ export function calculateSalonScale(
   nextLengths: Record<string, string | number | null | undefined>,
 ) {
   const originalLength = pieces.reduce((sum, piece) => sum + numberValue(piece.lengthCm), 0);
+  const hasNewLengths = Object.values(nextLengths).some(
+    (length) => length != null && String(length).trim() !== "",
+  );
   const resolvedLengths = pieces.map((piece) => {
     const raw = nextLengths[piece.id];
+    const isBlank = raw == null || String(raw).trim() === "";
     return {
       original: numberValue(piece.lengthCm),
-      next: raw === undefined ? numberValue(piece.lengthCm) : numberValue(raw),
+      next: isBlank ? numberValue(piece.lengthCm) : numberValue(raw),
     };
   });
   const newLength = resolvedLengths.reduce((sum, piece) => sum + piece.next, 0);
   const valid =
     pieces.length > 0 &&
+    hasNewLengths &&
     originalLength > 0 &&
     newLength > 0 &&
     resolvedLengths.every((piece) => piece.original > 0 && piece.next > 0);
@@ -283,6 +288,7 @@ export function calculateSalonScale(
   return {
     originalLength,
     newLength,
+    hasNewLengths,
     ratio,
     percentChange: valid ? (ratio - 1) * 100 : 0,
     valid,
