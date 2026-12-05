@@ -13,6 +13,38 @@ export type OrderStageDestination = {
   rejectionReason?: string;
 };
 
+export type ConfiguredOrderStage = {
+  key: string;
+  active?: boolean;
+};
+
+export function selectOrderStageRoutes(
+  configuredStages: ConfiguredOrderStage[],
+  routes: OrderStageDestination[],
+): OrderStageDestination[] | null {
+  const activeKeys = new Set(
+    configuredStages.filter((stage) => stage.active !== false).map((stage) => stage.key),
+  );
+  const selectedKeys = new Set(routes.map((route) => route.stageKey));
+  if (
+    selectedKeys.size !== routes.length ||
+    routes.some((route) => !activeKeys.has(route.stageKey))
+  ) {
+    return null;
+  }
+  return routes;
+}
+
+export function hasOrderSpecialty(specialties: string[]) {
+  return specialties.some((specialty) => specialty.trim().length > 0);
+}
+
+export function shouldCreateMarketTask(
+  route: OrderStageDestination,
+): boolean {
+  return route.destination !== "sewing_partner";
+}
+
 export function workerStageKeys(membership: WorkerStageMembership | null | undefined) {
   const workshopRoles = Array.isArray(membership?.workshopRoles)
     ? membership.workshopRoles

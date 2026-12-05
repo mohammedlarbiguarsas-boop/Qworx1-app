@@ -32,8 +32,14 @@ import {
 import {
   normalizeSalonModel,
   suggestedPieces,
-  type SalonShape,
 } from "@/lib/simple-salon";
+import {
+  hasOrderSpecialty,
+  normalizeLegacyOrderChoices,
+  resolveSelectedLabels,
+  suggestedPieceShape,
+  toggleMultiChoice,
+} from "@/lib/workshop-order-selection";
 import {
   formatWorkshopOrderDimensions,
   workshopOrderPiecePresets,
@@ -61,7 +67,7 @@ const statusTone: Record<QworxWorkshopOrder["status"], string> = {
 };
 const fieldClass =
   "mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground";
-const shapes = ["L", "U", "7 مقاعد", "6 مقاعد", "ميتراج", "طقم كامل", "قطعة مفردة", "مستقيم", "زاوية"];
+const shapeOptions = ["L", "U", "7 مقاعد", "6 مقاعد", "ميتراج", "طقم كامل", "قطعة مفردة", "مستقيم", "زاوية"];
 const modelTypeLabels: Record<string, string> = {
   "7-seat": "7 مقاعد",
   "6-seat": "6 مقاعد",
@@ -106,10 +112,8 @@ function modelInventoryRequirements(
   return [...grouped.values()];
 }
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-const salonShape = (shape: string): SalonShape =>
-  shape === "L" ? "L" : shape === "U" ? "U" : "normal";
-const suggestedOrderPieces = (shape: string, seats: number): WorkshopOrderPieceDraft[] =>
-  suggestedPieces(salonShape(shape), seats).map((name) => ({
+const suggestedOrderPieces = (selectedShapes: string[], seats: number): WorkshopOrderPieceDraft[] =>
+  suggestedPieces(suggestedPieceShape(selectedShapes), seats).map((name) => ({
     id: uid(),
     name,
     length: "",
@@ -148,14 +152,16 @@ function WorkshopOrders() {
   const [depositAmount, setDepositAmount] = useState("0");
   const [modelId, setModelId] = useState("");
   const [modelName, setModelName] = useState("");
-  const [shape, setShape] = useState("مستقيم");
+  const [selectedShapes, setSelectedShapes] = useState<string[]>(["مستقيم"]);
   const [customShape, setCustomShape] = useState("");
   const [seatCount, setSeatCount] = useState(7);
   const [orderPieces, setOrderPieces] = useState<WorkshopOrderPieceDraft[]>(() =>
-    suggestedOrderPieces("مستقيم", 7),
+    suggestedOrderPieces(["مستقيم"], 7),
   );
   const [piecesCustomized, setPiecesCustomized] = useState(false);
-  const [specialty, setSpecialty] = useState("تنجيد");
+  const [selectedStageKeys, setSelectedStageKeys] = useState<string[]>([]);
+  const [selectedFallbackSpecialties, setSelectedFallbackSpecialties] = useState<string[]>(["تنجيد"]);
+  const [customSpecialtySelected, setCustomSpecialtySelected] = useState(false);
   const [customSpecialty, setCustomSpecialty] = useState("");
   const [notes, setNotes] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
@@ -188,6 +194,12 @@ function WorkshopOrders() {
   const activeStages = (workshopSettings?.stages ?? [])
     .filter((stage) => stage.active)
     .sort((left, right) => left.position - right.position);
+  const selectedStages = activeStages.filter((stage) =>
+    selectedStageKeys.includes(stage.key),
+  );
+  const specialtyOptions = activeStages.length
+    ? activeStages.map((stage) => ({ key: stage.key, label: stage.label }))
+    : specialties.map((specialty) => ({ key: specialty, label: specialty }));
   const sewingPartners = state?.sewingPartners ?? [];
   const createInitialStageRoutes = () =>
     Object.fromEntries(
@@ -234,12 +246,14 @@ function WorkshopOrders() {
     setDepositAmount("0");
     setModelId("");
     setModelName("");
-    setShape("مستقيم");
+    setSelectedShapes(["مستقيم"]);
     setCustomShape("");
     setSeatCount(7);
-    setOrderPieces(suggestedOrderPieces("مستقيم", 7));
+    setOrderPieces(suggestedOrderPieces(["مستقيم"], 7));
     setPiecesCustomized(false);
-    setSpecialty("تنجيد");
+    setSelectedStageKeys([]);
+    setSelectedFallbackSpecialties(["تنجيد"]);
+    setCustomSpecialtySelected(false);
     setCustomSpecialty("");
     setNotes("");
     setDeliveryDate("");
@@ -251,9 +265,9 @@ function WorkshopOrders() {
     setProductUnit("قطعة");
     setDraftMaterials([]);
   };
-  const updateSuggestedOrderPieces = (nextShape: string, nextSeats: number) => {
+  const updateSuggestedOrderPieces = (nextShapes: string[], nextSeats: number) => {
     if (piecesCustomized) return;
-    setOrderPieces(suggestedOrderPieces(nextShape, nextSeats));
+    setOrderPieces(suggestedOrderPieces(nextShapes, nextSeats));
   };
   const applyModel = (id: string) => {
     setModelId(id);
@@ -281,11 +295,11 @@ function WorkshopOrders() {
           : model.typeLabel || model.category || "أخرى",
     };
     const shapeValue = modelShape[savedType] ?? modelShape[model.sofaType] ?? model.sofaType;
-    if (shapes.includes(shapeValue)) {
-      setShape(shapeValue);
+    if (shapeOptions.includes(shapeValue)) {
+      setSelectedShapes([shapeValue]);
       setCustomShape("");
     } else {
-      setShape("أخرى");
+      setSelectedShapes(["أخرى"]);
       setCustomShape(shapeValue);
     }
     const normalized = normalizeSalonModel(model, inventory, state?.materialCosts ?? []);
@@ -309,6 +323,30 @@ function WorkshopOrders() {
     event.preventDefault();
     setError("");
     setNotice("");
+    const resolvedShapes = resolveSelectedLabels(selectedShapes, "أخرى", customShape);
+    const resolvedSpecialties = activeStages.length
+      ? [
+          ...selectedStages.map((stage) => stage.label),
+          ...(customSpecialtySelected && customSpecialty.trim()
+            ? [customSpecialty.trim()]
+            : []),
+        ]
+      : resolveSelectedLabels(
+          [
+            ...selectedFallbackSpecialties,
+            ...(customSpecialtySelected ? ["أخرى"] : []),
+          ],
+          "أخرى",
+          customSpecialty,
+        );
+    if (!resolvedShapes.length) {
+      setError("اختر شكلاً واحداً على الأقل.");
+      return;
+    }
+    if (!hasOrderSpecialty(resolvedSpecialties)) {
+      setError("اختر تخصصاً واحداً على الأقل.");
+      return;
+    }
     if (!Number.isFinite(Number(quantity)) || Number(quantity) <= 0) {
       setError("أدخل كمية أكبر من صفر.");
       return;
@@ -317,7 +355,7 @@ function WorkshopOrders() {
       setError("لا يمكن أن يتجاوز العربون المبلغ الإجمالي.");
       return;
     }
-    const stageDestinations = activeStages.map((stage) => {
+    const stageDestinations = selectedStages.map((stage) => {
       const draft = stageRouteDrafts[stage.key];
       return {
         stageKey: stage.key,
@@ -365,8 +403,9 @@ function WorkshopOrders() {
           deducted: false,
         };
       });
-    const resolvedShape = shape === "أخرى" ? customShape : shape;
-    const orderTitle = modelName.trim() || `${resolvedShape} · ${seatCount} مقاعد`;
+    const shapeLabel = resolvedShapes.join("، ");
+    const specialtyLabel = resolvedSpecialties.join("، ");
+    const orderTitle = modelName.trim() || `${shapeLabel} · ${seatCount} مقاعد`;
     try {
       await action.mutateAsync({
         data: {
@@ -380,11 +419,13 @@ function WorkshopOrders() {
             workshopModelId: modelId || null,
             title: orderTitle,
             modelName,
-            shape: resolvedShape,
+            shape: shapeLabel,
+            shapes: resolvedShapes,
             dimensions: formatWorkshopOrderDimensions(orderPieces),
             quantity: Number(quantity),
             productUnit,
-            specialty: specialty === "أخرى" ? customSpecialty : specialty,
+            specialty: specialtyLabel,
+            specialties: resolvedSpecialties,
             notes,
             deliveryDate: deliveryDate || null,
             priority,
@@ -676,15 +717,17 @@ function WorkshopOrders() {
               <fieldset>
                 <legend className="text-xs font-semibold text-muted-foreground">الشكل</legend>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {shapes.map((item) => (
+                  {shapeOptions.map((item) => (
                     <button
                       type="button"
                       key={item}
+                      aria-pressed={selectedShapes.includes(item)}
                       onClick={() => {
-                        setShape(item);
-                        updateSuggestedOrderPieces(item, seatCount);
+                        const nextShapes = toggleMultiChoice(selectedShapes, item);
+                        setSelectedShapes(nextShapes);
+                        updateSuggestedOrderPieces(nextShapes, seatCount);
                       }}
-                      className={`rounded-full border px-3 py-2 text-xs font-semibold ${shape === item ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+                      className={`rounded-full border px-3 py-2 text-xs font-semibold ${selectedShapes.includes(item) ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
                       data-testid={`button-shape-${item}`}
                     >
                       {item}
@@ -692,16 +735,18 @@ function WorkshopOrders() {
                   ))}
                   <button
                     type="button"
+                    aria-pressed={selectedShapes.includes("أخرى")}
                     onClick={() => {
-                      setShape("أخرى");
-                      updateSuggestedOrderPieces("أخرى", seatCount);
+                      const nextShapes = toggleMultiChoice(selectedShapes, "أخرى");
+                      setSelectedShapes(nextShapes);
+                      updateSuggestedOrderPieces(nextShapes, seatCount);
                     }}
-                    className={`rounded-full border px-3 py-2 text-xs font-semibold ${shape === "أخرى" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+                    className={`rounded-full border px-3 py-2 text-xs font-semibold ${selectedShapes.includes("أخرى") ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
                   >
                     أخرى
                   </button>
                 </div>
-                {shape === "أخرى" && (
+                {selectedShapes.includes("أخرى") && (
                   <input
                     required
                     value={customShape}
@@ -730,7 +775,7 @@ function WorkshopOrders() {
                       testId="counter-order-seats"
                       onChange={(next) => {
                         setSeatCount(next);
-                        updateSuggestedOrderPieces(shape, next);
+                        updateSuggestedOrderPieces(selectedShapes, next);
                       }}
                     />
                   </div>
@@ -811,28 +856,52 @@ function WorkshopOrders() {
                 </div>
               </div>
               <fieldset>
-                <legend className="text-xs font-semibold text-muted-foreground">التخصص</legend>
+                <legend className="text-xs font-semibold text-muted-foreground">
+                  {activeStages.length ? "التخصصات والمراحل" : "التخصص"}
+                </legend>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {activeStages.length
+                    ? "اختر المراحل التي تدخل في هذه الطلبية فقط. لكل مرحلة مختارة مهمة ووجهة مستقلة."
+                    : "يمكنك اختيار أكثر من تخصص لهذه الطلبية."}
+                </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {specialties.map((item) => (
+                  {specialtyOptions.map((item) => {
+                    const selected = activeStages.length
+                      ? selectedStageKeys.includes(item.key)
+                      : selectedFallbackSpecialties.includes(item.key);
+                    return (
                     <button
                       type="button"
-                      key={item}
-                      onClick={() => setSpecialty(item)}
-                      className={`rounded-full border px-3 py-2 text-xs font-semibold ${specialty === item ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
-                      data-testid={`button-specialty-${item}`}
+                      key={item.key}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        if (activeStages.length) {
+                          setSelectedStageKeys((current) =>
+                            toggleMultiChoice(current, item.key),
+                          );
+                        } else {
+                          setSelectedFallbackSpecialties((current) =>
+                            toggleMultiChoice(current, item.key),
+                          );
+                        }
+                      }}
+                      className={`rounded-full border px-3 py-2 text-xs font-semibold ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+                      data-testid={`button-specialty-${item.key}`}
                     >
-                      {item}
+                      {item.label}
                     </button>
-                  ))}
+                    );
+                  })}
                   <button
                     type="button"
-                    onClick={() => setSpecialty("أخرى")}
-                    className={`rounded-full border px-3 py-2 text-xs font-semibold ${specialty === "أخرى" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
+                    aria-pressed={customSpecialtySelected}
+                    onClick={() => setCustomSpecialtySelected((current) => !current)}
+                    className={`rounded-full border px-3 py-2 text-xs font-semibold ${customSpecialtySelected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
                   >
                     أخرى
                   </button>
                 </div>
-                {specialty === "أخرى" && (
+                {customSpecialtySelected && (
                   <input
                     required
                     value={customSpecialty}
@@ -956,11 +1025,15 @@ function WorkshopOrders() {
             </label>
             {activeStages.length ? (
               <fieldset className="mt-4 space-y-3">
-                <legend className="text-xs font-bold">وجهة كل مرحلة</legend>
+                <legend className="text-xs font-bold">وجهة كل مرحلة مختارة</legend>
                 <p className="text-[11px] leading-5 text-muted-foreground">
-                  يمكنك توزيع مراحل الطلبية على السوق أو العمال أو ورشة خياطة مرتبطة.
+                  المراحل التي لم تخترها لن تُنشئ لها مهاماً في هذه الطلبية.
                 </p>
-                {activeStages.map((stage) => {
+                {selectedStages.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">
+                    اختر مرحلة أعلاه، أو اختر «أخرى» فقط لكتابة تخصص دون إنشاء مهمة سوق.
+                  </p>
+                ) : selectedStages.map((stage) => {
                   const draft = stageRouteDrafts[stage.key] ?? {
                     destination:
                       stage.workMode === "assigned" || stage.workMode === "owner_record"
@@ -1208,6 +1281,14 @@ function WorkshopOrders() {
         ) : orders.length ? (
           orders.map((order) => {
             const assignedWorker = workers.find((worker) => worker.id === order.workerId);
+            const orderShapeLabel = normalizeLegacyOrderChoices(
+              order.shapes,
+              order.shape,
+            ).join("، ");
+            const orderSpecialtyLabel = normalizeLegacyOrderChoices(
+              order.specialties,
+              order.specialty,
+            ).join("، ");
             const events = [...(order.events ?? [])].sort(
               (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
             );
@@ -1221,7 +1302,7 @@ function WorkshopOrders() {
                   <div className="min-w-0">
                     <h3 className="font-bold">{order.title}</h3>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {order.modelName || "موديل غير محدد"} · {order.specialty}
+                      {order.modelName || "موديل غير محدد"} · {orderSpecialtyLabel}
                     </p>
                   </div>
                   <span
@@ -1282,10 +1363,10 @@ function WorkshopOrders() {
                     )}
                   </section>
                 )}
-                {(order.shape || order.dimensions) && (
+                {(orderShapeLabel || order.dimensions) && (
                   <p className="mt-3 text-xs font-semibold text-secondary-foreground">
                     <Sofa className="me-1 inline size-3.5" />
-                    {order.shape || "الشكل غير محدد"}
+                    {orderShapeLabel || "الشكل غير محدد"}
                     {order.dimensions ? ` · ${order.dimensions}` : ""}
                   </p>
                 )}
@@ -1474,7 +1555,10 @@ function WorkshopOrders() {
                     </ol>
                   </details>
                 )}
-                {owner && order.status === "available" && workers.length > 0 && (
+                {owner &&
+                  !order.stageRoutingEnabled &&
+                  order.status === "available" &&
+                  workers.length > 0 && (
                   <div className="mt-3 flex gap-2">
                     <select
                       value={assignmentSelections[order.id] ?? ""}

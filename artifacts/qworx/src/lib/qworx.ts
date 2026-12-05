@@ -147,9 +147,12 @@ export type QworxWorkshopOrder = {
   workshopModelId?: string | null;
   modelName?: string;
   shape?: string;
+  shapes?: string[];
   dimensions?: string;
   trackingToken?: string | null;
   specialty: string;
+  specialties?: string[];
+  stageRoutingEnabled?: boolean;
   notes: string;
   deliveryDate: string | null;
   priority: "normal" | "urgent";

@@ -105,7 +105,10 @@ import { normalizeWorkshopOrderMaterials } from "../lib/workshop-order-materials
 import {
   applyPartnerDecision,
   canSewingWorkshopRespond,
+  hasOrderSpecialty,
   isSewingStage,
+  selectOrderStageRoutes,
+  shouldCreateMarketTask,
   workerCanClaimStage,
   workerCanSeeMarketStage,
   type OrderStageDestination,
@@ -127,12 +130,15 @@ const workerWorkshopOrderView = (order: WorkshopOrderRow) => ({
   title: order.title,
   modelName: order.modelName,
   shape: order.shape,
+  shapes: order.shapes,
   dimensions: order.dimensions,
   specialty: order.specialty,
+  specialties: order.specialties,
   notes: order.notes,
   deliveryDate: order.deliveryDate,
   priority: order.priority,
   assignmentMode: order.assignmentMode,
+  stageRoutingEnabled: order.stageRoutingEnabled,
   stageDestinations: order.stageDestinations,
   status: order.status,
   workerId: order.workerId,
@@ -2725,6 +2731,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
     workshopOrders = candidateOrders.filter((order) => {
       const routes = order.stageDestinations ?? [];
       if (routes.length === 0) {
+        if (order.stageRoutingEnabled) {
+          return order.workerId === userId;
+        }
         return (
           (order.status === "available" && order.assignmentMode === "open") ||
           order.workerId === userId
@@ -2829,8 +2838,10 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           title: order.title,
           modelName: order.modelName,
           shape: order.shape,
+          shapes: order.shapes,
           dimensions: order.dimensions,
           specialty: order.specialty,
+          specialties: order.specialties,
           notes: order.notes,
           deliveryDate: order.deliveryDate,
           priority: order.priority,
@@ -6747,9 +6758,32 @@ router.post(
       const totalAmount = Number(data.totalAmount ?? 0);
       const depositAmount = Number(data.depositAmount ?? 0);
       const workshopModelId = text(data.workshopModelId, 36);
-      const shape = text(data.shape, 80);
+      const legacyShape = text(data.shape, 80);
+      const shapesProvided = Array.isArray(data.shapes);
+      const resolvedShapes = shapesProvided
+        ? [...new Set(
+            (data.shapes as unknown[])
+              .filter((value): value is string => typeof value === "string")
+              .map((value) => text(value, 80))
+              .filter(Boolean),
+          )]
+        : legacyShape
+          ? [legacyShape]
+          : [];
+      const shape = resolvedShapes.join("، ");
       const dimensions = text(data.dimensions, 2000);
-      const specialty = text(data.specialty, 60);
+      const legacySpecialty = text(data.specialty, 60);
+      const specialtiesProvided = Array.isArray(data.specialties);
+      const requestedSpecialties = specialtiesProvided
+        ? [...new Set(
+            (data.specialties as unknown[])
+              .filter((value): value is string => typeof value === "string")
+              .map((value) => text(value, 80))
+              .filter(Boolean),
+          )]
+        : legacySpecialty
+          ? [legacySpecialty]
+          : [];
       const notes = text(data.notes, 500);
       const deliveryDate = text(data.deliveryDate, 10) || null;
       const priority = text(data.priority, 20) || "normal";
@@ -6792,11 +6826,31 @@ router.post(
         return [route];
       });
       const hasStageRoutes = normalizedRoutes.length > 0;
+      const stageRoutingEnabled = routesProvided && configuredStages.length > 0;
       const uniqueStageKeys = new Set(normalizedRoutes.map((route) => route.stageKey));
+      const selectedRoutesAreValid = selectOrderStageRoutes(
+        configuredStages,
+        normalizedRoutes,
+      );
+      const routedSpecialtyLabels = normalizedRoutes.flatMap((route) => {
+        const label = stageByKey.get(route.stageKey)?.label;
+        return label ? [label] : [];
+      });
+      const resolvedSpecialties = specialtiesProvided
+        ? requestedSpecialties
+        : legacySpecialty
+          ? [legacySpecialty]
+          : routedSpecialtyLabels;
+      const specialty = resolvedSpecialties.join("، ");
+      const specialtiesMatchRoutes =
+        !specialtiesProvided ||
+        routedSpecialtyLabels.every((label) => requestedSpecialties.includes(label));
       const routePayloadValid =
         !routesProvided ||
         normalizedRoutes.length === routeInput.length &&
+          selectedRoutesAreValid !== null &&
           uniqueStageKeys.size === normalizedRoutes.length &&
+          specialtiesMatchRoutes &&
           normalizedRoutes.every((route) => {
             const stage = stageByKey.get(route.stageKey);
             if (!stage || !["market", "worker", "sewing_partner"].includes(route.destination)) {
@@ -6834,11 +6888,7 @@ router.post(
                 route.manualPriceDzd >= 0 &&
                 route.manualPriceDzd <= 1_000_000_000)
             );
-          }) &&
-          (hasStageRoutes
-            ? configuredStages.length === normalizedRoutes.length &&
-              configuredStages.every((stage) => uniqueStageKeys.has(stage.key))
-            : true);
+          });
       const normalizedMaterials = normalizeWorkshopOrderMaterials(data.materials);
       const materialInputs = normalizedMaterials.materials;
       const materialItemIds = materialInputs.flatMap((material) =>
@@ -6868,13 +6918,14 @@ router.post(
         `${shape || "صالون"} · ${quantity} ${productUnit}`;
       if (
         !workshop ||
-        !specialty ||
+        !hasOrderSpecialty(resolvedSpecialties) ||
+        (shapesProvided && resolvedShapes.length === 0) ||
         !["normal", "urgent"].includes(priority) ||
         !routePayloadValid ||
         !["open", "direct"].includes(assignmentMode) ||
-        (hasStageRoutes && (assignmentMode !== "open" || workerId !== null)) ||
-        (!hasStageRoutes && assignmentMode === "direct" && !workerId) ||
-        (!hasStageRoutes && assignmentMode === "open" && workerId) ||
+        (stageRoutingEnabled && (assignmentMode !== "open" || workerId !== null)) ||
+        (!stageRoutingEnabled && assignmentMode === "direct" && !workerId) ||
+        (!stageRoutingEnabled && assignmentMode === "open" && workerId) ||
         !Number.isFinite(quantity) ||
         quantity < 0.01 ||
         quantity > 100_000 ||
@@ -7006,7 +7057,7 @@ router.post(
       >();
       if (hasStageRoutes) {
         for (const route of normalizedRoutes) {
-          if (route.destination === "sewing_partner") continue;
+          if (!shouldCreateMarketTask(route)) continue;
           const resolved = await resolveWorkshopTaskPrices({
             workshopId: workshop.id,
             stageKey: route.stageKey,
@@ -7099,6 +7150,12 @@ router.post(
             modelName:
               selectedModel?.name ?? (text(data.modelName, 140) || title),
             shape: shape || selectedModel?.sofaType || "",
+            shapes:
+              resolvedShapes.length > 0
+                ? resolvedShapes
+                : selectedModel?.sofaType
+                  ? [selectedModel.sofaType]
+                  : [],
             dimensions:
               dimensions ||
               (selectedModel
@@ -7106,12 +7163,14 @@ router.post(
                 : ""),
             trackingToken: randomBytes(32).toString("base64url"),
             specialty,
+            specialties: resolvedSpecialties,
             notes,
             deliveryDate,
             priority,
-            assignmentMode: hasStageRoutes ? "open" : assignmentMode,
-            status: !hasStageRoutes && assignmentMode === "direct" ? "reserved" : "available",
-            workerId: hasStageRoutes ? null : worker?.id ?? null,
+            assignmentMode: stageRoutingEnabled ? "open" : assignmentMode,
+            stageRoutingEnabled,
+            status: !stageRoutingEnabled && assignmentMode === "direct" ? "reserved" : "available",
+            workerId: stageRoutingEnabled ? null : worker?.id ?? null,
             stageDestinations: normalizedRoutes.map(
               ({ manualPriceDzd: _manualPriceDzd, ...route }) => ({
                 ...route,
@@ -7135,7 +7194,7 @@ router.post(
         for (const route of normalizedRoutes) {
           const stage = stageByKey.get(route.stageKey);
           if (!stage) continue;
-          if (route.destination === "sewing_partner") {
+          if (!shouldCreateMarketTask(route)) {
             const partner = sewingPartners.find(
               (item) => item.workshopId === route.partnerWorkshopId,
             );
@@ -7285,7 +7344,7 @@ router.post(
           status: created.status,
           note: "تم إنشاء طلبية الإنتاج.",
         });
-        const recipientIds = hasStageRoutes
+        const recipientIds = stageRoutingEnabled
           ? []
           : worker
             ? [worker.id]
@@ -7375,6 +7434,7 @@ router.post(
               eq(qworxWorkshopOrders.workshopId, workshop.id),
               eq(qworxWorkshopOrders.status, "available"),
               isNull(qworxWorkshopOrders.workerId),
+              eq(qworxWorkshopOrders.stageRoutingEnabled, false),
             ),
           )
           .returning();
@@ -7428,6 +7488,7 @@ router.post(
             workshopId: qworxWorkshopOrders.workshopId,
             title: qworxWorkshopOrders.title,
             stageDestinations: qworxWorkshopOrders.stageDestinations,
+            stageRoutingEnabled: qworxWorkshopOrders.stageRoutingEnabled,
             ownerId: qworxWorkshops.ownerId,
             workshopName: qworxWorkshops.name,
           })
@@ -7446,7 +7507,13 @@ router.post(
               eq(qworxMemberships.workerId, userId),
             ),
           );
-        if (!member || member.stageDestinations.length > 0) return null;
+        if (
+          !member ||
+          member.stageRoutingEnabled ||
+          member.stageDestinations.length > 0
+        ) {
+          return null;
+        }
         const [updated] = await tx
           .update(qworxWorkshopOrders)
           .set({

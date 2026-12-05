@@ -1,4 +1,5 @@
 import {
+  boolean,
   date,
   index,
   jsonb,
@@ -39,13 +40,16 @@ export const qworxWorkshopOrders = pgTable(
     workshopModelId: uuid("workshop_model_id").references(() => qworxWorkshopModels.id, { onDelete: "set null" }),
     modelName: text("model_name").notNull().default(""),
     shape: text("shape").notNull().default(""),
+    shapes: jsonb("shapes").$type<string[]>().notNull().default([]),
     dimensions: text("dimensions").notNull().default(""),
     trackingToken: text("tracking_token"),
     specialty: text("specialty").notNull(),
+    specialties: jsonb("specialties").$type<string[]>().notNull().default([]),
     notes: text("notes").notNull().default(""),
     deliveryDate: date("delivery_date", { mode: "string" }),
     priority: text("priority").notNull().default("normal"),
     assignmentMode: text("assignment_mode").notNull().default("open"),
+    stageRoutingEnabled: boolean("stage_routing_enabled").notNull().default(false),
     stageDestinations: jsonb("stage_destinations")
       .$type<QworxOrderStageDestination[]>()
       .notNull()
