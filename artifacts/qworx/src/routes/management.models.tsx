@@ -17,6 +17,12 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { QuantityCounter } from "@/components/QuantityCounter";
 import { WesternNumericInput } from "@/components/WesternNumericInput";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n";
 import { formatNumber } from "@/lib/number-format";
 import {
@@ -99,16 +105,12 @@ function WorkshopModels() {
   const [editor, setEditor] = useState<QworxWorkshopModel | "new" | null>(null);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [calculatorModelId, setCalculatorModelId] = useState("");
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [onboardingFinished, setOnboardingFinished] = useState(false);
   useEffect(() => {
     if (window.sessionStorage.getItem("qworx.open-salon-calculator") !== "true") return;
     window.sessionStorage.removeItem("qworx.open-salon-calculator");
-    window.setTimeout(() => {
-      document.getElementById("salon-size-calculator")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 80);
+    setCalculatorOpen(true);
   }, []);
   const onboardingPending =
     profile?.role === "workshopOwner" &&
@@ -165,12 +167,10 @@ function WorkshopModels() {
 
   const selectedCalculatorModel =
     models.find((model) => model.id === calculatorModelId) ?? models[0] ?? null;
-  const currentId = calculatorModelId || selectedCalculatorModel?.id || "";
-  const focusCalculator = () =>
-    document.getElementById("salon-size-calculator")?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+  const openCalculator = (modelId?: string) => {
+    if (modelId) setCalculatorModelId(modelId);
+    setCalculatorOpen(true);
+  };
 
   const deleteModel = async (model: QworxWorkshopModel) => {
     if (!window.confirm(`حذف نموذج «${model.name || "بلا اسم"}»؟ لا يمكن التراجع عن هذا الإجراء.`)) return;
@@ -200,7 +200,7 @@ function WorkshopModels() {
             <button
               type="button"
               data-testid="button-open-size-calculator"
-              onClick={focusCalculator}
+              onClick={() => openCalculator()}
               className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#f5f3e9] px-4 text-sm font-extrabold text-[#1d5145]"
             >
               <Ruler className="size-4" /> حاسبة المقاسات
@@ -295,10 +295,7 @@ function WorkshopModels() {
                   inventory={inventory}
                   stagePrices={state?.workshopModelStagePrices ?? []}
                   onEdit={() => setEditor(model)}
-                  onCalculate={() => {
-                    setCalculatorModelId(model.id);
-                    window.setTimeout(focusCalculator, 40);
-                  }}
+                  onCalculate={() => openCalculator(model.id)}
                   onDelete={() => void deleteModel(model)}
                   busy={busy}
                 />
@@ -313,38 +310,69 @@ function WorkshopModels() {
             </div>
           )}
         </section>
-
-        <section id="salon-size-calculator" className="mt-10 scroll-mt-6" aria-labelledby="calculator-heading">
-          <div className="mb-4 flex items-start gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eadbc4] text-[#815b39]"><Ruler className="size-5" /></div>
-            <div>
-              <p className="text-xs font-bold tracking-wide text-[#a66648]">تجربة المقاس</p>
-              <h2 id="calculator-heading" className="mt-1 text-xl font-extrabold">حاسبة تغيير الأطوال</h2>
-              <p className="mt-1 max-w-xl text-sm leading-6 text-[#748078]">اختَر موديل محفوظاً وعدّل أطوال القطع. الحاسبة تحسب نسبة التغيير وتقدير الاستهلاك والتكلفة.</p>
-            </div>
-          </div>
-          {isLoading ? (
-            <div role="status" data-testid="status-calculator-loading" className="h-64 animate-pulse rounded-2xl bg-[#e3e4da]"><span className="sr-only">جارٍ تحميل الحاسبة</span></div>
-          ) : isError ? (
-            <div data-testid="status-calculator-error" className="rounded-2xl border border-[#e7cbc1] bg-[#faf0ec] p-5 text-sm text-[#804b3b]">الحاسبة غير متاحة حالياً. أعد تحميل الصفحة أو حاول بعد قليل.</div>
-          ) : models.length ? (
-            <Calculator
-              key={currentId}
-              models={models}
-              selectedModel={selectedCalculatorModel}
-              onSelect={setCalculatorModelId}
-              costs={costs}
-              stagePrices={state?.workshopModelStagePrices ?? []}
-              inventory={inventory}
-            />
-          ) : (
-            <div data-testid="empty-calculator" className="flex items-start gap-3 rounded-2xl border border-[#e2dfd3] bg-[#f8f7f0] p-4 text-sm leading-6 text-[#69766f]">
-              <CircleHelp className="mt-0.5 size-5 shrink-0 text-[#8c795b]" />
-              <p>احفظ موديل صالون أولاً، وبعدها تقدر تجرب عليه أطوالاً مختلفة.</p>
-            </div>
-          )}
-        </section>
       </div>
+      <Dialog open={calculatorOpen} onOpenChange={setCalculatorOpen}>
+        <DialogContent
+          dir={dir}
+          data-testid="dialog-size-calculator"
+          className="!fixed !inset-0 !left-0 !top-0 !z-50 !h-[100dvh] !w-full !max-w-none !translate-x-0 !translate-y-0 !gap-0 !overflow-y-auto !rounded-none !border-0 !bg-[#f2f1e9] !p-4 !pt-5 sm:!p-7 [&>button]:hidden"
+        >
+          <div className="mx-auto w-full max-w-5xl">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                data-testid="button-close-size-calculator"
+                onClick={() => setCalculatorOpen(false)}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#315c49] shadow-sm"
+              >
+                <ArrowRight className="size-4" /> رجوع
+              </button>
+              <div className="text-end">
+                <DialogTitle className="text-xl font-extrabold text-[#23322e]">
+                  حاسبة المقاسات
+                </DialogTitle>
+                <DialogDescription className="mt-1 text-xs text-[#748078]">
+                  عدّل أطوال القطع لمقارنة التكلفة والاستهلاك.
+                </DialogDescription>
+              </div>
+            </div>
+            {isLoading ? (
+              <div
+                role="status"
+                data-testid="status-calculator-loading"
+                className="h-64 animate-pulse rounded-2xl bg-[#e3e4da]"
+              >
+                <span className="sr-only">جارٍ تحميل الحاسبة</span>
+              </div>
+            ) : isError ? (
+              <div
+                data-testid="status-calculator-error"
+                className="rounded-2xl border border-[#e7cbc1] bg-[#faf0ec] p-5 text-sm text-[#804b3b]"
+              >
+                الحاسبة غير متاحة حالياً. أعد تحميل الصفحة أو حاول بعد قليل.
+              </div>
+            ) : models.length ? (
+              <Calculator
+                key={selectedCalculatorModel?.id ?? "no-model"}
+                models={models}
+                selectedModel={selectedCalculatorModel}
+                onSelect={setCalculatorModelId}
+                costs={costs}
+                stagePrices={state?.workshopModelStagePrices ?? []}
+                inventory={inventory}
+              />
+            ) : (
+              <div
+                data-testid="empty-calculator"
+                className="flex items-start gap-3 rounded-2xl border border-[#e2dfd3] bg-[#f8f7f0] p-4 text-sm leading-6 text-[#69766f]"
+              >
+                <CircleHelp className="mt-0.5 size-5 shrink-0 text-[#8c795b]" />
+                <p>احفظ موديل صالون أولاً، وبعدها تقدر تجرب عليه أطوالاً مختلفة.</p>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
