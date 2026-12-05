@@ -103,6 +103,18 @@ import {
 } from "../lib/workshop-work";
 import { normalizeSewingOrderInput } from "../lib/sewing-order-input";
 import { normalizeWorkshopOrderMaterials } from "../lib/workshop-order-materials";
+import {
+  makeStageTaskPlan,
+  nextSelectedStageKey,
+  projectStageOrderSummary,
+  projectWorkerStageTask,
+  selectOrderStages,
+  stageOwnerCompletionTitle,
+  stageReadyNotificationTitle,
+  workerCanSeeStage,
+  workerIdsForStage,
+} from "../lib/workshop-stage-orders";
+import { deriveWorkshopOrderMaterials } from "../lib/workshop-model-order-materials";
 
 const router: IRouter = Router();
 const objectStorage = new ObjectStorageService();
@@ -2626,7 +2638,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           .where(eq(qworxTasks.workshopId, workshop.id))
           .orderBy(desc(qworxTasks.createdAt))
       : [];
-  const availableTasks =
+  let availableTasks =
     profile?.role === "worker" && memberWorkshopIds.length
       ? await db
           .select()
@@ -2634,7 +2646,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           .where(
             and(
               inArray(qworxTasks.workshopId, memberWorkshopIds),
-              eq(qworxTasks.status, "available"),
+              inArray(qworxTasks.status, ["available", "waiting"]),
               eq(qworxTasks.workMode, "market"),
               isNull(qworxTasks.workerId),
               isNull(qworxTasks.bookedFor),
@@ -2642,7 +2654,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           )
           .orderBy(desc(qworxTasks.createdAt))
       : [];
-  const workerTasks =
+  let workerTasks =
     profile?.role === "worker"
       ? await db
           .select()
@@ -2650,6 +2662,64 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
           .where(eq(qworxTasks.workerId, userId))
           .orderBy(desc(qworxTasks.createdAt))
       : [];
+  if (profile?.role === "worker") {
+    const membershipByWorkshop = new Map(
+      memberships.map((membership) => [membership.workshopId, membership]),
+    );
+    availableTasks = availableTasks.filter((task) =>
+      workerCanSeeStage(membershipByWorkshop.get(task.workshopId), task.stage),
+    );
+    const taskOrderIds = [
+      ...new Set(
+        [...availableTasks, ...workerTasks].flatMap((task) =>
+          task.workshopOrderId ? [task.workshopOrderId] : [],
+        ),
+      ),
+    ];
+    const taskOrders = taskOrderIds.length
+      ? await db
+          .select({
+            id: qworxWorkshopOrders.id,
+            workshopId: qworxWorkshopOrders.workshopId,
+            modelName: qworxWorkshopOrders.modelName,
+            shape: qworxWorkshopOrders.shape,
+            dimensions: qworxWorkshopOrders.dimensions,
+            priority: qworxWorkshopOrders.priority,
+            stageKeys: qworxWorkshopOrders.stageKeys,
+          })
+          .from(qworxWorkshopOrders)
+          .where(inArray(qworxWorkshopOrders.id, taskOrderIds))
+      : [];
+    const taskOrderById = new Map(taskOrders.map((order) => [order.id, order]));
+    const stageSettingsByWorkshop = new Map(
+      workshopSettings.map((setting) => [setting.workshopId, setting]),
+    );
+    const addSafeStageOrderSummary = (task: (typeof workerTasks)[number]) => {
+      const order = task.workshopOrderId
+        ? taskOrderById.get(task.workshopOrderId)
+        : undefined;
+      if (!order || !order.stageKeys?.length) return task;
+      let waitingForStage: string | undefined;
+      if (task.status === "waiting") {
+        const previousStageKey =
+          order.stageKeys[order.stageKeys.indexOf(task.stage) - 1];
+        if (previousStageKey) {
+          waitingForStage =
+            getWorkshopStages(
+              stageSettingsByWorkshop.get(order.workshopId),
+              true,
+            ).find((stage) => stage.key === previousStageKey)?.label ??
+            previousStageKey;
+        }
+      }
+      return projectWorkerStageTask(
+        task,
+        projectStageOrderSummary(order, waitingForStage),
+      ) as unknown as typeof task;
+    };
+    availableTasks = availableTasks.map(addSafeStageOrderSummary);
+    workerTasks = workerTasks.map(addSafeStageOrderSummary);
+  }
   let workshopOrders =
     profile?.role === "workshopOwner" && workshop
       ? await db
@@ -2713,6 +2783,11 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
       }),
     );
   }
+  if (profile?.role === "worker") {
+    workshopOrders = workshopOrders.filter(
+      (order) => !(order.stageKeys?.length ?? 0),
+    );
+  }
   const workshopOrderIds = workshopOrders.map((order) => order.id);
   const workshopOrderMaterials = workshopOrderIds.length
     ? await db
@@ -2771,7 +2846,9 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
   }));
   const visibleWorkshopOrders =
     profile?.role === "worker"
-      ? enrichedWorkshopOrders.map((order) => ({
+      ? enrichedWorkshopOrders
+          .filter((order) => !order.stageKeys?.length)
+          .map((order) => ({
           id: order.id,
           workshopId: order.workshopId,
           workshopName: order.workshopName,
@@ -2795,7 +2872,7 @@ router.get("/qworx/state", async (req, res): Promise<void> => {
             ({ availableQuantity: _available, ...material }) => material,
           ),
           events: order.events,
-        }))
+          }))
       : enrichedWorkshopOrders;
   const activeWorkCounts =
     memberWorkshopIds.length || workshop
@@ -5129,6 +5206,9 @@ router.post(
       const token = randomBytes(18).toString("base64url");
       const workerId = text(data.workerId, 100) || null;
       const roleInput = Array.isArray(data.sewingRoles) ? data.sewingRoles : [];
+      const workshopRoleInput = Array.isArray(data.workshopRoles)
+        ? data.workshopRoles
+        : [];
       const sewingRoles =
         ownerProfile?.role === "sewing"
           ? [
@@ -5148,6 +5228,37 @@ router.post(
         res
           .status(400)
           .json({ error: "Choose at least one valid sewing role" });
+        return;
+      }
+      const [settings] =
+        ownerProfile?.role === "workshopOwner"
+          ? await db
+              .select()
+              .from(qworxWorkshopSettings)
+              .where(eq(qworxWorkshopSettings.workshopId, workshop.id))
+          : [];
+      const activeWorkshopStageKeys = new Set(
+        getWorkshopStages(settings, true)
+          .filter((stage) => stage.active)
+          .map((stage) => stage.key),
+      );
+      const workshopRoles =
+        ownerProfile?.role === "workshopOwner"
+          ? [
+              ...new Set(
+                workshopRoleInput.filter(
+                  (role): role is string =>
+                    typeof role === "string" &&
+                    activeWorkshopStageKeys.has(role),
+                ),
+              ),
+            ]
+          : [];
+      if (
+        ownerProfile?.role === "workshopOwner" &&
+        workshopRoles.length !== workshopRoleInput.length
+      ) {
+        res.status(400).json({ error: "Choose valid active workshop stages" });
         return;
       }
       const [worker] = workerId
@@ -5171,6 +5282,7 @@ router.post(
           token,
           workshopId: workshop.id,
           workerId,
+          workshopRoles,
           sewingRoles,
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         })
@@ -5228,6 +5340,7 @@ router.post(
           .values({
             workshopId: invite.workshopId,
             workerId: userId,
+            workshopRoles: invite.workshopRoles ?? [],
             sewingRoles: invite.sewingRoles ?? [],
           })
           .onConflictDoNothing()
@@ -5284,6 +5397,54 @@ router.post(
         ]);
       }
       result = { workshop: joined };
+    } else if (action === "setWorkshopWorkerRoles") {
+      const workshop = await workshopForOwner(userId);
+      const workerId = text(data.workerId, 120);
+      const requestedRoles = Array.isArray(data.workshopRoles)
+        ? data.workshopRoles
+        : [];
+      const [settings] = workshop
+        ? await db
+            .select()
+            .from(qworxWorkshopSettings)
+            .where(eq(qworxWorkshopSettings.workshopId, workshop.id))
+        : [];
+      const activeStageKeys = new Set(
+        getWorkshopStages(settings, true)
+          .filter((stage) => stage.active)
+          .map((stage) => stage.key),
+      );
+      const workshopRoles = [
+        ...new Set(
+          requestedRoles.filter(
+            (role): role is string =>
+              typeof role === "string" && activeStageKeys.has(role),
+          ),
+        ),
+      ];
+      if (
+        !workshop ||
+        !workerId ||
+        requestedRoles.length !== workshopRoles.length
+      ) {
+        res.status(400).json({ error: "Choose valid active workshop stages" });
+        return;
+      }
+      const [membership] = await db
+        .update(qworxMemberships)
+        .set({ workshopRoles })
+        .where(
+          and(
+            eq(qworxMemberships.workshopId, workshop.id),
+            eq(qworxMemberships.workerId, workerId),
+          ),
+        )
+        .returning();
+      if (!membership) {
+        res.status(404).json({ error: "Worker is not linked to this workshop" });
+        return;
+      }
+      result = { workerId, workshopRoles };
     } else if (action === "apply") {
       const opportunityId = text(data.opportunityId, 120);
       const applicantName = text(data.applicantName, 100);
@@ -6386,30 +6547,52 @@ router.post(
       const totalAmount = Number(data.totalAmount ?? 0);
       const depositAmount = Number(data.depositAmount ?? 0);
       const workshopModelId = text(data.workshopModelId, 36);
-      const shape = text(data.shape, 80);
+      const requestedShape = text(data.shape, 80);
+      const requestedSalonName = text(data.salonName, 120);
+      const requestedTypeName = text(data.typeName, 120);
       const dimensions = text(data.dimensions, 2000);
+      const requestedStageKeys = Array.isArray(data.stageKeys)
+        ? data.stageKeys
+        : null;
+      const isSequentialStageOrder = requestedStageKeys !== null;
+      const [stageSettings] = workshop
+        ? await db
+            .select()
+            .from(qworxWorkshopSettings)
+            .where(eq(qworxWorkshopSettings.workshopId, workshop.id))
+        : [];
+      const selectedStages = isSequentialStageOrder
+        ? selectOrderStages(
+            getWorkshopStages(stageSettings, true),
+            requestedStageKeys,
+          )
+        : null;
       const specialty = text(data.specialty, 60);
       const notes = text(data.notes, 500);
       const deliveryDate = text(data.deliveryDate, 10) || null;
       const priority = text(data.priority, 20) || "normal";
-      const assignmentMode = text(data.assignmentMode, 20) || "open";
-      const workerId = text(data.workerId, 120) || null;
+      const assignmentMode = isSequentialStageOrder
+        ? "open"
+        : text(data.assignmentMode, 20) || "open";
+      const workerId = isSequentialStageOrder
+        ? null
+        : text(data.workerId, 120) || null;
       const quantity = Number(data.quantity ?? 1);
-      const productUnit = text(data.productUnit, 30) || "قطعة";
+      const productUnit = isSequentialStageOrder
+        ? "قطعة"
+        : text(data.productUnit, 30) || "قطعة";
       const normalizedMaterials = normalizeWorkshopOrderMaterials(data.materials);
-      const materialInputs = normalizedMaterials.materials;
-      const materialItemIds = materialInputs.flatMap((material) =>
-        material.inventoryItemId ? [material.inventoryItemId] : [],
-      );
+      let materialInputs = normalizedMaterials.materials;
       const hasInvalidMaterialPayload =
-        normalizedMaterials.invalid ||
+        !isSequentialStageOrder &&
+        (normalizedMaterials.invalid ||
         materialInputs.some(
           (material) =>
             (material.inventoryItemId && !isUuid(material.inventoryItemId)) ||
             !material.unit ||
             material.unit.length > 30 ||
             /[\u0000-\u001f]/.test(material.itemName),
-        );
+        ));
       const deliveryDateValue = deliveryDate
         ? new Date(`${deliveryDate}T00:00:00.000Z`)
         : null;
@@ -6422,17 +6605,20 @@ router.post(
       const title =
         requestedTitle ||
         text(data.modelName, 140) ||
-        `${shape || "صالون"} · ${quantity} ${productUnit}`;
+        `${requestedShape || "صالون"} · ${quantity} ${productUnit}`;
       if (
         !workshop ||
-        !specialty ||
+        (isSequentialStageOrder
+          ? !selectedStages
+          : !specialty) ||
         !["normal", "urgent"].includes(priority) ||
         !["open", "direct"].includes(assignmentMode) ||
         (assignmentMode === "direct" && !workerId) ||
         (assignmentMode === "open" && workerId) ||
         !Number.isFinite(quantity) ||
-        quantity < 0.01 ||
-        quantity > 100_000 ||
+        (isSequentialStageOrder
+          ? !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000
+          : quantity < 0.01 || quantity > 100_000) ||
         !Number.isFinite(totalAmount) ||
         totalAmount < 0 ||
         totalAmount > 1_000_000_000 ||
@@ -6440,7 +6626,7 @@ router.post(
         depositAmount < 0 ||
         depositAmount > totalAmount ||
         (workshopModelId !== "" && !isUuid(workshopModelId)) ||
-        !productUnit ||
+        (!isSequentialStageOrder && !productUnit) ||
         hasInvalidMaterialPayload ||
         !validDate
       ) {
@@ -6466,6 +6652,114 @@ router.post(
           .json({ error: "Selected model does not belong to this workshop" });
         return;
       }
+      const [selectedSalon] = selectedModel?.salonId
+        ? await db
+            .select({ name: qworxWorkshopSalons.name })
+            .from(qworxWorkshopSalons)
+            .where(
+              and(
+                eq(qworxWorkshopSalons.id, selectedModel.salonId),
+                eq(qworxWorkshopSalons.workshopId, workshop.id),
+              ),
+            )
+        : [];
+      const salonName = isSequentialStageOrder
+        ? selectedModel
+          ? text(
+              selectedSalon?.name || requestedSalonName || selectedModel.name,
+              120,
+            )
+          : requestedSalonName
+        : "";
+      const typeName = isSequentialStageOrder
+        ? selectedModel
+          ? text(
+              selectedModel.variantName ||
+                selectedModel.typeLabel ||
+                requestedTypeName ||
+                selectedModel.sofaType,
+              120,
+            )
+          : requestedTypeName
+        : "";
+      const orderTitle = isSequentialStageOrder
+        ? `${salonName} · ${typeName}`.slice(0, 140)
+        : title;
+      if (
+        isSequentialStageOrder &&
+        (!salonName || !typeName || !selectedStages?.length)
+      ) {
+        res
+          .status(400)
+          .json({ error: "Choose a salon and type, then select at least one stage" });
+        return;
+      }
+      const stagePrices = isSequentialStageOrder && selectedStages
+        ? await Promise.all(
+            selectedStages.map(async (stage) => ({
+              stage,
+              price: await resolveWorkshopTaskPrices({
+                workshopId: workshop.id,
+                stageKey: stage.key,
+                modelId: selectedModel?.id,
+                units: quantity,
+                allowLegacyZeroDefault: true,
+              }),
+            })),
+          )
+        : [];
+      if (stagePrices.some((entry) => !entry.price)) {
+        res.status(400).json({ error: "Set valid prices for the selected stages" });
+        return;
+      }
+      let stockInventory: Array<{
+        id: string;
+        name: string;
+        category: string;
+        unit: string;
+        quantity: string;
+      }> = [];
+      if (isSequentialStageOrder && selectedModel) {
+        const [modelItems, costs, inventoryRows] = await Promise.all([
+          db
+            .select({
+              materialId: qworxWorkshopModelItems.materialId,
+              quantity: qworxWorkshopModelItems.quantity,
+            })
+            .from(qworxWorkshopModelItems)
+            .where(eq(qworxWorkshopModelItems.modelId, selectedModel.id)),
+          db
+            .select()
+            .from(qworxWorkshopMaterialCosts)
+            .where(eq(qworxWorkshopMaterialCosts.workshopId, workshop.id)),
+          db
+            .select({
+              id: qworxInventoryItems.id,
+              name: qworxInventoryItems.name,
+              category: qworxInventoryItems.category,
+              unit: qworxInventoryItems.unit,
+              quantity: qworxInventoryItems.quantity,
+            })
+            .from(qworxInventoryItems)
+            .where(
+              and(
+                eq(qworxInventoryItems.workshopId, workshop.id),
+                ne(qworxInventoryItems.category, "منتجات جاهزة"),
+              ),
+            ),
+        ]);
+        stockInventory = inventoryRows;
+        materialInputs = deriveWorkshopOrderMaterials({
+          model: selectedModel,
+          modelItems,
+          inventory: inventoryRows,
+          costs,
+          quantity,
+        });
+      }
+      const materialItemIds = materialInputs.flatMap((material) =>
+        material.inventoryItemId ? [material.inventoryItemId] : [],
+      );
       const [worker] = workerId
         ? await db
             .select({ id: qworxProfiles.id, name: qworxProfiles.name })
@@ -6511,7 +6805,7 @@ router.post(
           .insert(qworxWorkshopOrders)
           .values({
             workshopId: workshop.id,
-            title,
+            title: orderTitle,
             source: "direct",
             customerName,
             customerPhone,
@@ -6519,22 +6813,34 @@ router.post(
             totalAmount: totalAmount.toFixed(2),
             depositAmount: depositAmount.toFixed(2),
             workshopModelId: selectedModel?.id ?? null,
-            modelName:
-              selectedModel?.name ?? (text(data.modelName, 140) || title),
-            shape: shape || selectedModel?.sofaType || "",
+            modelName: isSequentialStageOrder
+              ? salonName
+              : selectedModel?.name ?? (text(data.modelName, 140) || title),
+            shape: isSequentialStageOrder
+              ? typeName
+              : requestedShape || selectedModel?.sofaType || "",
             dimensions:
               dimensions ||
               (selectedModel
                 ? `${selectedModel.standardLengthCm}×${selectedModel.standardWidthCm} سم`
                 : ""),
             trackingToken: randomBytes(32).toString("base64url"),
-            specialty,
-            notes,
-            deliveryDate,
+            specialty: isSequentialStageOrder
+              ? selectedStages!.map((stage) => stage.label).join("، ")
+              : specialty,
+            notes: isSequentialStageOrder ? "" : notes,
+            deliveryDate: isSequentialStageOrder ? null : deliveryDate,
             priority,
+            stageKeys: isSequentialStageOrder
+              ? selectedStages!.map((stage) => stage.key)
+              : [],
             assignmentMode,
-            status: assignmentMode === "direct" ? "reserved" : "available",
-            workerId: worker?.id ?? null,
+            status: isSequentialStageOrder
+              ? "available"
+              : assignmentMode === "direct"
+                ? "reserved"
+                : "available",
+            workerId: isSequentialStageOrder ? null : worker?.id ?? null,
             quantity: quantity.toFixed(2),
             productUnit,
           })
@@ -6558,6 +6864,65 @@ router.post(
             }),
           );
         }
+        if (isSequentialStageOrder && selectedStages) {
+          const plan = makeStageTaskPlan(selectedStages);
+          await tx.insert(qworxTasks).values(
+            plan.map((taskPlan) => {
+              const selectedPrice = stagePrices.find(
+                (entry) => entry.stage.key === taskPlan.stageKey,
+              )?.price;
+              const totalPriceCents =
+                selectedPrice?.prices.reduce(
+                  (sum, price) => sum + Math.round(price * 100),
+                  0,
+                ) ?? 0;
+              return {
+                workshopId: workshop.id,
+                title: orderTitle,
+                stage: taskPlan.stageKey,
+                status: taskPlan.status,
+                payDzd: totalPriceCents / 100,
+                workMode: "market",
+                pricingBasis: selectedPrice?.basis ?? "unit",
+                unitNumber: 1,
+                unitCount: quantity,
+                workshopOrderId: created.id,
+                workshopModelId: selectedModel?.id ?? null,
+              };
+            }),
+          );
+          const [readyStage] = selectedStages;
+          const stageMembers = await tx
+            .select({
+              workerId: qworxMemberships.workerId,
+              workshopRoles: qworxMemberships.workshopRoles,
+            })
+            .from(qworxMemberships)
+            .innerJoin(
+              qworxProfiles,
+              eq(qworxProfiles.id, qworxMemberships.workerId),
+            )
+            .where(
+              and(
+                eq(qworxMemberships.workshopId, workshop.id),
+                eq(qworxProfiles.role, "worker"),
+              ),
+            );
+          const recipients = workerIdsForStage(stageMembers, readyStage.key);
+          if (recipients.length) {
+            await tx.insert(qworxNotifications).values(
+              recipients.map((recipientId) => ({
+                recipientUserId: recipientId,
+                recipientRole: "worker",
+                actorName: workshop.name,
+                kind: "workshop_order",
+                title: stageReadyNotificationTitle(),
+                body: `${salonName} · ${typeName} · ${readyStage.label}`,
+                href: "/workshop-market",
+              })),
+            );
+          }
+        }
         await tx.insert(qworxWorkshopOrderEvents).values({
           orderId: created.id,
           workshopId: workshop.id,
@@ -6566,7 +6931,9 @@ router.post(
           status: created.status,
           note: "تم إنشاء طلبية الإنتاج.",
         });
-        const recipientIds = worker
+        const recipientIds = isSequentialStageOrder
+          ? []
+          : worker
           ? [worker.id]
           : (
               await tx
@@ -6596,7 +6963,15 @@ router.post(
             })),
           );
         }
-        return { order: created };
+        const stockShortage = isSequentialStageOrder
+          ? materialInputs.some((material) => {
+              const item = stockInventory.find(
+                (entry) => entry.id === material.inventoryItemId,
+              );
+              return item && Number(item.quantity) < Number(material.quantity);
+            })
+          : false;
+        return { order: created, stockShortage };
       });
       if ("invalidMaterials" in createdOrder) {
         res
@@ -6605,7 +6980,9 @@ router.post(
         return;
       }
       const order = createdOrder.order;
-      result = { order };
+      result = isSequentialStageOrder
+        ? { order, stockShortage: createdOrder.stockShortage }
+        : { order };
     } else if (action === "assignWorkshopOrder") {
       const orderId = text(data.orderId, 36);
       const workerId = text(data.workerId, 120);
@@ -6646,6 +7023,7 @@ router.post(
               eq(qworxWorkshopOrders.workshopId, workshop.id),
               eq(qworxWorkshopOrders.status, "available"),
               isNull(qworxWorkshopOrders.workerId),
+              sql`jsonb_array_length(${qworxWorkshopOrders.stageKeys}) = 0`,
             ),
           )
           .returning();
@@ -6730,6 +7108,7 @@ router.post(
               eq(qworxWorkshopOrders.assignmentMode, "open"),
               eq(qworxWorkshopOrders.status, "available"),
               isNull(qworxWorkshopOrders.workerId),
+              sql`jsonb_array_length(${qworxWorkshopOrders.stageKeys}) = 0`,
             ),
           )
           .returning();
@@ -6802,6 +7181,7 @@ router.post(
             workshopId: qworxWorkshopOrders.workshopId,
             workerId: qworxWorkshopOrders.workerId,
             status: qworxWorkshopOrders.status,
+            stageKeys: qworxWorkshopOrders.stageKeys,
             title: qworxWorkshopOrders.title,
             quantity: qworxWorkshopOrders.quantity,
             productUnit: qworxWorkshopOrders.productUnit,
@@ -6837,8 +7217,9 @@ router.post(
         const isAssignedWorker = !!membership;
         if (!isOwner && !isAssignedWorker) return { forbidden: true as const };
         const allowed =
-          (order.status === "reserved" && nextStatus === "inProgress") ||
-          (order.status === "inProgress" && nextStatus === "completed");
+          order.stageKeys.length === 0 &&
+          ((order.status === "reserved" && nextStatus === "inProgress") ||
+            (order.status === "inProgress" && nextStatus === "completed"));
         if (!allowed) return { conflict: true as const };
 
         const completedQuantity =
@@ -7545,12 +7926,19 @@ router.post(
       const taskId = text(data.taskId, 50);
       const units = Number(data.units ?? 1);
       const [profile] = await db
-        .select({ role: qworxProfiles.role })
+        .select({ role: qworxProfiles.role, name: qworxProfiles.name })
         .from(qworxProfiles)
         .where(eq(qworxProfiles.id, userId));
       const [targetTask] = isUuid(taskId)
         ? await db.select().from(qworxTasks).where(eq(qworxTasks.id, taskId))
         : [];
+      const [stageOrder] = targetTask?.workshopOrderId
+        ? await db
+            .select({ stageKeys: qworxWorkshopOrders.stageKeys })
+            .from(qworxWorkshopOrders)
+            .where(eq(qworxWorkshopOrders.id, targetTask.workshopOrderId))
+        : [];
+      const isSequentialStageOrder = Boolean(stageOrder?.stageKeys?.length);
       const [membership] = targetTask
         ? await db
             .select()
@@ -7584,53 +7972,235 @@ router.post(
           .json({ error: "This stage does not allow market claims" });
         return;
       }
-      const taskBatch = targetTask.batchId
-        ? eq(qworxTasks.batchId, targetTask.batchId)
-        : eq(qworxTasks.id, targetTask.id);
-      const claimed = await db.transaction(async (tx) => {
-        const candidates = await tx
-          .select()
-          .from(qworxTasks)
-          .where(
-            and(
-              taskBatch,
-              eq(qworxTasks.workshopId, targetTask.workshopId),
-              eq(qworxTasks.status, "available"),
-              isNull(qworxTasks.workerId),
-              isNull(qworxTasks.bookedFor),
-            ),
-          )
-          .orderBy(asc(qworxTasks.unitNumber))
-          .limit(units)
-          .for("update");
-        if (candidates.length < units) return [];
-        return tx
-          .update(qworxTasks)
-          .set({
-            workerId: userId,
-            status: "inProgress",
-            bookedFor: currentAlgiersDate(),
-          })
-          .where(
-            and(
-              inArray(
-                qworxTasks.id,
-                candidates.map((candidate) => candidate.id),
-              ),
-              eq(qworxTasks.status, "available"),
-              isNull(qworxTasks.workerId),
-              isNull(qworxTasks.bookedFor),
-            ),
-          )
-          .returning();
-      });
-      if (claimed.length !== units) {
-        res
-          .status(409)
-          .json({ error: "Requested work units are no longer available" });
+      if (!workerCanSeeStage(membership, targetTask.stage)) {
+        res.status(403).json({ error: "This stage is outside your workshop roles" });
         return;
       }
-      result = { tasks: claimed };
+      if (isSequentialStageOrder && units !== 1) {
+        res.status(400).json({ error: "A stage task can only be claimed once" });
+        return;
+      }
+      if (isSequentialStageOrder) {
+        const claimResult = await db.transaction(async (tx) => {
+          const [order] = await tx
+            .select()
+            .from(qworxWorkshopOrders)
+            .where(eq(qworxWorkshopOrders.id, targetTask.workshopOrderId!))
+            .for("update");
+          if (
+            !order ||
+            order.stageKeys[0] !== targetTask.stage ||
+            !["available", "inProgress"].includes(order.status)
+          ) {
+            return { conflict: true as const };
+          }
+          const [candidate] = await tx
+            .select()
+            .from(qworxTasks)
+            .where(
+              and(
+                eq(qworxTasks.id, targetTask.id),
+                eq(qworxTasks.workshopId, targetTask.workshopId),
+                eq(qworxTasks.status, "available"),
+                isNull(qworxTasks.workerId),
+                isNull(qworxTasks.bookedFor),
+              ),
+            )
+            .for("update");
+          if (!candidate) return { conflict: true as const };
+          if (order.status === "available") {
+            const requirements = await tx
+              .select()
+              .from(qworxWorkshopOrderMaterials)
+              .where(eq(qworxWorkshopOrderMaterials.orderId, order.id))
+              .orderBy(asc(qworxWorkshopOrderMaterials.createdAt));
+            const inventoryIds = requirements.flatMap((requirement) =>
+              requirement.inventoryItemId ? [requirement.inventoryItemId] : [],
+            );
+            const stockItems = inventoryIds.length
+              ? await tx
+                  .select()
+                  .from(qworxInventoryItems)
+                  .where(
+                    and(
+                      eq(qworxInventoryItems.workshopId, order.workshopId),
+                      inArray(qworxInventoryItems.id, inventoryIds),
+                    ),
+                  )
+                  .for("update")
+              : [];
+            const insufficientMaterials = requirements.flatMap((requirement) => {
+              if (!requirement.inventoryItemId) return [];
+              const stock = stockItems.find(
+                (item) => item.id === requirement.inventoryItemId,
+              );
+              return Number(stock?.quantity ?? 0) < Number(requirement.quantity)
+                ? [
+                    {
+                      itemName: requirement.itemName,
+                      required: Number(requirement.quantity),
+                      available: Number(stock?.quantity ?? 0),
+                    },
+                  ]
+                : [];
+            });
+            if (insufficientMaterials.length) {
+              return { insufficientMaterials } as const;
+            }
+            for (const requirement of requirements) {
+              if (!requirement.inventoryItemId || requirement.deductedAt) continue;
+              const [updatedStock] = await tx
+                .update(qworxInventoryItems)
+                .set({
+                  quantity: sql`${qworxInventoryItems.quantity} - ${requirement.quantity}`,
+                })
+                .where(
+                  and(
+                    eq(qworxInventoryItems.id, requirement.inventoryItemId),
+                    eq(qworxInventoryItems.workshopId, order.workshopId),
+                    gte(qworxInventoryItems.quantity, requirement.quantity),
+                  ),
+                )
+                .returning();
+              if (!updatedStock) throw new Error("Inventory changed during task claim");
+              const now = new Date();
+              await tx
+                .update(qworxWorkshopOrderMaterials)
+                .set({ deductedAt: now })
+                .where(
+                  and(
+                    eq(qworxWorkshopOrderMaterials.id, requirement.id),
+                    isNull(qworxWorkshopOrderMaterials.deductedAt),
+                  ),
+                );
+              await tx.insert(qworxInventoryMovements).values({
+                workshopId: order.workshopId,
+                itemId: updatedStock.id,
+                kind: "order_consumption",
+                quantity: requirement.quantity,
+                note: `استهلاك مواد الطلبية «${order.title}»`,
+                referenceType: "workshop_order",
+                referenceId: `workshop-order:${order.id}:consumed`,
+              });
+            }
+            await tx
+              .update(qworxWorkshopOrders)
+              .set({ status: "inProgress", updatedAt: new Date() })
+              .where(
+                and(
+                  eq(qworxWorkshopOrders.id, order.id),
+                  eq(qworxWorkshopOrders.status, "available"),
+                ),
+              );
+            await tx.insert(qworxWorkshopOrderEvents).values({
+              orderId: order.id,
+              workshopId: order.workshopId,
+              actorId: userId,
+              actorName: profile?.name ?? "حرفي",
+              status: "inProgress",
+              note: requirements.length
+                ? "بدأ التنفيذ وتم خصم المواد المطلوبة من مخزون الورشة."
+                : "بدأ تنفيذ الطلبية.",
+            });
+          }
+          const [claimedTask] = await tx
+            .update(qworxTasks)
+            .set({
+              workerId: userId,
+              status: "inProgress",
+              bookedFor: currentAlgiersDate(),
+            })
+            .where(
+              and(
+                eq(qworxTasks.id, candidate.id),
+                eq(qworxTasks.status, "available"),
+                isNull(qworxTasks.workerId),
+                isNull(qworxTasks.bookedFor),
+              ),
+            )
+            .returning();
+          return claimedTask
+            ? { task: claimedTask }
+            : { conflict: true as const };
+        });
+        if ("insufficientMaterials" in claimResult) {
+          res.status(409).json({ error: "الطلبية غير متاحة حالياً" });
+          return;
+        }
+        if (!("task" in claimResult) || !claimResult.task) {
+          res.status(409).json({ error: "المرحلة غير جاهزة أو حجزها عامل آخر" });
+          return;
+        }
+        const [orderSummary] = await db
+          .select({
+            modelName: qworxWorkshopOrders.modelName,
+            shape: qworxWorkshopOrders.shape,
+            dimensions: qworxWorkshopOrders.dimensions,
+            priority: qworxWorkshopOrders.priority,
+          })
+          .from(qworxWorkshopOrders)
+          .where(eq(qworxWorkshopOrders.id, targetTask.workshopOrderId!));
+        if (!orderSummary) {
+          res.status(409).json({ error: "الطلبية غير متاحة حالياً" });
+          return;
+        }
+        result = {
+          tasks: [
+            projectWorkerStageTask(
+              claimResult.task,
+              projectStageOrderSummary(orderSummary),
+            ),
+          ],
+        };
+      } else {
+        const taskBatch = targetTask.batchId
+          ? eq(qworxTasks.batchId, targetTask.batchId)
+          : eq(qworxTasks.id, targetTask.id);
+        const claimed = await db.transaction(async (tx) => {
+          const candidates = await tx
+            .select()
+            .from(qworxTasks)
+            .where(
+              and(
+                taskBatch,
+                eq(qworxTasks.workshopId, targetTask.workshopId),
+                eq(qworxTasks.status, "available"),
+                isNull(qworxTasks.workerId),
+                isNull(qworxTasks.bookedFor),
+              ),
+            )
+            .orderBy(asc(qworxTasks.unitNumber))
+            .limit(units)
+            .for("update");
+          if (candidates.length < units) return [];
+          return tx
+            .update(qworxTasks)
+            .set({
+              workerId: userId,
+              status: "inProgress",
+              bookedFor: currentAlgiersDate(),
+            })
+            .where(
+              and(
+                inArray(
+                  qworxTasks.id,
+                  candidates.map((candidate) => candidate.id),
+                ),
+                eq(qworxTasks.status, "available"),
+                isNull(qworxTasks.workerId),
+                isNull(qworxTasks.bookedFor),
+              ),
+            )
+            .returning();
+        });
+        if (claimed.length !== units) {
+          res
+            .status(409)
+            .json({ error: "Requested work units are no longer available" });
+          return;
+        }
+        result = { tasks: claimed };
+      }
     } else if (action === "completeTask") {
       const taskId = text(data.taskId, 50);
       const [profile] = await db
@@ -7668,49 +8238,269 @@ router.post(
         });
         return;
       }
-      const [workshop] = ownedTask
+      const [linkedStageOrder] = ownedTask?.workshopOrderId
         ? await db
+            .select({ stageKeys: qworxWorkshopOrders.stageKeys })
+            .from(qworxWorkshopOrders)
+            .where(eq(qworxWorkshopOrders.id, ownedTask.workshopOrderId))
+        : [];
+      if (linkedStageOrder?.stageKeys?.length) {
+        const completion = await db.transaction(async (tx) => {
+          const [taskToComplete] = await tx
+            .select()
+            .from(qworxTasks)
+            .where(
+              and(
+                eq(qworxTasks.id, taskId),
+                eq(qworxTasks.workerId, userId),
+                eq(qworxTasks.status, "inProgress"),
+              ),
+            )
+            .for("update");
+          if (!taskToComplete?.workshopOrderId) return null;
+          const [order] = await tx
+            .select()
+            .from(qworxWorkshopOrders)
+            .where(eq(qworxWorkshopOrders.id, taskToComplete.workshopOrderId))
+            .for("update");
+          if (
+            !order ||
+            !order.stageKeys.length ||
+            !order.stageKeys.includes(taskToComplete.stage)
+          ) {
+            return null;
+          }
+          const nextStageKey = nextSelectedStageKey(
+            order.stageKeys,
+            taskToComplete.stage,
+          );
+          const [nextTask] = nextStageKey
+            ? await tx
+                .select()
+                .from(qworxTasks)
+                .where(
+                  and(
+                    eq(qworxTasks.workshopOrderId, order.id),
+                    eq(qworxTasks.stage, nextStageKey),
+                    eq(qworxTasks.status, "waiting"),
+                  ),
+                )
+                .for("update")
+            : [];
+          if (nextStageKey && !nextTask) return null;
+          const [workshop] = await tx
             .select()
             .from(qworxWorkshops)
-            .where(eq(qworxWorkshops.id, ownedTask.workshopId))
-        : [];
-      const [task] = await db
-        .update(qworxTasks)
-        .set({ status: "completed", completedAt: new Date() })
-        .where(
-          and(
-            eq(qworxTasks.id, taskId),
-            eq(qworxTasks.workerId, userId),
-            eq(qworxTasks.status, "inProgress"),
-          ),
-        )
-        .returning();
-      if (!task) {
-        res.status(404).json({ error: "Active task not found" });
-        return;
-      }
-      if (workshop) {
-        const [worker] = await db
-          .select()
-          .from(qworxProfiles)
-          .where(eq(qworxProfiles.id, userId));
-        const [ownerProfile] = await db
-          .select({ role: qworxProfiles.role })
-          .from(qworxProfiles)
-          .where(eq(qworxProfiles.id, workshop.ownerId));
-        await db.insert(qworxNotifications).values({
-          recipientUserId: workshop.ownerId,
-          recipientRole:
-            ownerProfile?.role === "sewing" ? "sewing" : "workshopOwner",
-          actorName: worker?.name ?? "حرفي",
-          kind: "task_completed",
-          title: "تحديث في خط الإنتاج",
-          body: `أكمل ${worker?.name ?? "الحرفي"} المرحلة في القطعة «${task.title}».`,
-          href:
-            ownerProfile?.role === "sewing" ? "/sewing" : "/management/orders",
+            .where(eq(qworxWorkshops.id, order.workshopId));
+          if (!workshop) return null;
+          const [worker] = await tx
+            .select({ name: qworxProfiles.name })
+            .from(qworxProfiles)
+            .where(eq(qworxProfiles.id, userId));
+          const [settings] = await tx
+            .select()
+            .from(qworxWorkshopSettings)
+            .where(eq(qworxWorkshopSettings.workshopId, order.workshopId));
+          const stages = getWorkshopStages(settings, true);
+          const completedStageLabel =
+            stages.find((stage) => stage.key === taskToComplete.stage)?.label ??
+            taskToComplete.stage;
+          const nextStageLabel = nextStageKey
+            ? stages.find((stage) => stage.key === nextStageKey)?.label ??
+              nextStageKey
+            : "";
+          const [completedTask] = await tx
+            .update(qworxTasks)
+            .set({ status: "completed", completedAt: new Date() })
+            .where(
+              and(
+                eq(qworxTasks.id, taskToComplete.id),
+                eq(qworxTasks.workerId, userId),
+                eq(qworxTasks.status, "inProgress"),
+              ),
+            )
+            .returning();
+          if (!completedTask) return null;
+          if (nextStageKey && nextTask) {
+            const [readyTask] = await tx
+              .update(qworxTasks)
+              .set({ status: "available" })
+              .where(
+                and(
+                  eq(qworxTasks.id, nextTask.id),
+                  eq(qworxTasks.status, "waiting"),
+                ),
+              )
+              .returning({ id: qworxTasks.id });
+            if (!readyTask) return null;
+            await tx
+              .update(qworxWorkshopOrders)
+              .set({ status: "inProgress", updatedAt: new Date() })
+              .where(eq(qworxWorkshopOrders.id, order.id));
+            const stageMembers = await tx
+              .select({
+                workerId: qworxMemberships.workerId,
+                workshopRoles: qworxMemberships.workshopRoles,
+              })
+              .from(qworxMemberships)
+              .innerJoin(
+                qworxProfiles,
+                eq(qworxProfiles.id, qworxMemberships.workerId),
+              )
+              .where(
+                and(
+                  eq(qworxMemberships.workshopId, order.workshopId),
+                  eq(qworxProfiles.role, "worker"),
+                ),
+              );
+            const recipients = workerIdsForStage(stageMembers, nextStageKey);
+            if (recipients.length) {
+              await tx.insert(qworxNotifications).values(
+                recipients.map((recipientId) => ({
+                  recipientUserId: recipientId,
+                  recipientRole: "worker",
+                  actorName: workshop.name,
+                  kind: "workshop_order",
+                  title: stageReadyNotificationTitle(),
+                  body: `${order.modelName} · ${order.shape} · ${nextStageLabel}`,
+                  href: "/workshop-market",
+                })),
+              );
+            }
+          } else {
+            await tx
+              .select({ id: qworxWorkshops.id })
+              .from(qworxWorkshops)
+              .where(eq(qworxWorkshops.id, order.workshopId))
+              .for("update");
+            const completedQuantity = Number(order.quantity);
+            const [finishedItem] = await tx
+              .select()
+              .from(qworxInventoryItems)
+              .where(
+                and(
+                  eq(qworxInventoryItems.workshopId, order.workshopId),
+                  eq(qworxInventoryItems.name, order.title),
+                  eq(qworxInventoryItems.category, "منتجات جاهزة"),
+                  eq(qworxInventoryItems.unit, order.productUnit),
+                ),
+              )
+              .limit(1)
+              .for("update");
+            const [producedItem] = finishedItem
+              ? await tx
+                  .update(qworxInventoryItems)
+                  .set({
+                    quantity: sql`${qworxInventoryItems.quantity} + ${completedQuantity.toFixed(2)}`,
+                  })
+                  .where(eq(qworxInventoryItems.id, finishedItem.id))
+                  .returning()
+              : await tx
+                  .insert(qworxInventoryItems)
+                  .values({
+                    workshopId: order.workshopId,
+                    name: order.title,
+                    category: "منتجات جاهزة",
+                    quantity: completedQuantity.toFixed(2),
+                    unit: order.productUnit,
+                    minimumQuantity: "0",
+                  })
+                  .returning();
+            await tx.insert(qworxInventoryMovements).values({
+              workshopId: order.workshopId,
+              itemId: producedItem.id,
+              kind: "order_production",
+              quantity: completedQuantity.toFixed(2),
+              note: `إنتاج الطلبية «${order.title}»`,
+              referenceType: "workshop_order",
+              referenceId: `workshop-order:${order.id}:produced`,
+            });
+            await tx
+              .update(qworxWorkshopOrders)
+              .set({
+                status: "completed",
+                producedQuantity: completedQuantity.toFixed(2),
+                updatedAt: new Date(),
+              })
+              .where(eq(qworxWorkshopOrders.id, order.id));
+          }
+          await tx.insert(qworxWorkshopOrderEvents).values({
+            orderId: order.id,
+            workshopId: order.workshopId,
+            actorId: userId,
+            actorName: worker?.name ?? "حرفي",
+            status: nextStageKey ? "inProgress" : "completed",
+            note: `انتهت مرحلة ${completedStageLabel}.`,
+          });
+          await tx.insert(qworxNotifications).values({
+            recipientUserId: workshop.ownerId,
+            recipientRole: "workshopOwner",
+            actorName: worker?.name ?? "حرفي",
+            kind: "task_completed",
+            title: stageOwnerCompletionTitle(completedStageLabel, order.title),
+            body: "تم تسجيل إنجاز المرحلة.",
+            href: "/management/orders",
+          });
+          return {
+            task: completedTask,
+            orderSummary: projectStageOrderSummary(order),
+          };
         });
+        if (!completion) {
+          res.status(409).json({ error: "تعذر تحديث المرحلة. أعد تحميل الصفحة." });
+          return;
+        }
+        result = {
+          task: projectWorkerStageTask(
+            completion.task,
+            completion.orderSummary,
+          ),
+        };
+      } else {
+        const [workshop] = ownedTask
+          ? await db
+              .select()
+              .from(qworxWorkshops)
+              .where(eq(qworxWorkshops.id, ownedTask.workshopId))
+          : [];
+        const [task] = await db
+          .update(qworxTasks)
+          .set({ status: "completed", completedAt: new Date() })
+          .where(
+            and(
+              eq(qworxTasks.id, taskId),
+              eq(qworxTasks.workerId, userId),
+              eq(qworxTasks.status, "inProgress"),
+            ),
+          )
+          .returning();
+        if (!task) {
+          res.status(404).json({ error: "Active task not found" });
+          return;
+        }
+        if (workshop) {
+          const [worker] = await db
+            .select()
+            .from(qworxProfiles)
+            .where(eq(qworxProfiles.id, userId));
+          const [ownerProfile] = await db
+            .select({ role: qworxProfiles.role })
+            .from(qworxProfiles)
+            .where(eq(qworxProfiles.id, workshop.ownerId));
+          await db.insert(qworxNotifications).values({
+            recipientUserId: workshop.ownerId,
+            recipientRole:
+              ownerProfile?.role === "sewing" ? "sewing" : "workshopOwner",
+            actorName: worker?.name ?? "حرفي",
+            kind: "task_completed",
+            title: "تحديث في خط الإنتاج",
+            body: `أكمل ${worker?.name ?? "الحرفي"} المرحلة في القطعة «${task.title}».`,
+            href:
+              ownerProfile?.role === "sewing" ? "/sewing" : "/management/orders",
+          });
+        }
+        result = { task };
       }
-      result = { task };
     } else if (action === "publishPost") {
       const caption = text(data.caption, 1000);
       const mediaUrl = text(data.mediaUrl, 2000) || null;

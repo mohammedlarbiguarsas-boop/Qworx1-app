@@ -95,7 +95,7 @@ export type QworxTask = {
   stage: string;
   workerId: string | null;
   status: string;
-  payDzd: number;
+  payDzd?: number;
   workMode?: "market" | "assigned" | "self_report" | "owner_record" | string;
   pricingBasis?: "unit" | "order" | "manual" | string;
   unitNumber?: number;
@@ -103,9 +103,16 @@ export type QworxTask = {
   workshopOrderId?: string | null;
   workshopModelId?: string | null;
   bookedFor?: string | null;
-  completedAt: string | null;
+  completedAt?: string | null;
   settledAt?: string | null;
   payrollPeriod?: { key: string; start: string; end: string; period: string } | null;
+  orderSummary?: {
+    salonName: string;
+    typeName: string;
+    dimensions: string;
+    priority: "normal" | "urgent";
+    waitingForStage?: string;
+  };
 };
 
 export type QworxWorkshopStage = {
@@ -115,6 +122,14 @@ export type QworxWorkshopStage = {
   active: boolean;
   workMode: "market" | "assigned" | "self_report" | "owner_record";
 };
+
+export const defaultWorkshopStages: QworxWorkshopStage[] = [
+  { key: "carcass", label: "الهيكل", position: 0, active: true, workMode: "market" },
+  { key: "foam", label: "الإسفنج", position: 1, active: true, workMode: "market" },
+  { key: "upholstery", label: "التنجيد", position: 2, active: true, workMode: "market" },
+  { key: "assembly", label: "التركيب", position: 3, active: true, workMode: "market" },
+  { key: "ready", label: "الإنجاز", position: 4, active: true, workMode: "market" },
+];
 
 export type QworxWorkshopSettings = {
   workshopId: string;
@@ -151,6 +166,7 @@ export type QworxWorkshopOrder = {
   notes: string;
   deliveryDate: string | null;
   priority: "normal" | "urgent";
+  stageKeys?: string[];
   assignmentMode: "open" | "direct";
   status: "available" | "reserved" | "inProgress" | "completed" | "cancelled" | "closed";
   workerId: string | null;
@@ -599,6 +615,7 @@ export type QworxState = {
     workshop?: { id: string; name: string; city?: string };
     membership: {
       joinedAt: string;
+      workshopRoles?: string[];
       sewingRoles?: string[];
       canConfirmSewingReceipt?: boolean;
     };

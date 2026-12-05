@@ -68,6 +68,9 @@ export function WorkerMarket() {
   const connectedWorkshops = (state?.relations ?? []).flatMap((relation) =>
     relation.workshop ? [relation.workshop] : [],
   );
+  const hasAnyAssignedStages = (state?.relations ?? []).some(
+    (relation) => (relation.membership.workshopRoles?.length ?? 0) > 0,
+  );
   const availableGroups = useMemo(() => {
     const groups = new Map<string, QworxTask[]>();
     for (const task of state?.availableTasks ?? []) {
@@ -718,15 +721,73 @@ export function WorkerMarket() {
                 <p className="text-sm text-muted-foreground">جارٍ التحميل…</p>
               ) : availableGroups.length ? (
                 availableGroups.map(({ key, rows, sample: task }) => {
+                  if (task.orderSummary) {
+                    const requestedUnits = 1;
+                    return (
+                      <article
+                        key={key}
+                        data-testid={`card-available-task-${task.id}`}
+                        className="rounded-2xl bg-card p-4 shadow-sm"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h2 className="font-bold text-foreground">
+                              {task.orderSummary.salonName} · {task.orderSummary.typeName}
+                            </h2>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              مرحلتك: {taskStageLabel(task)}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                            {task.status === "waiting"
+                              ? `بانتظار مرحلة ${task.orderSummary.waitingForStage ?? "سابقة"}`
+                              : "جاهزة"}
+                          </span>
+                        </div>
+                        {task.orderSummary.dimensions && (
+                          <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-secondary-foreground">
+                            {task.orderSummary.dimensions}
+                          </p>
+                        )}
+                        {task.orderSummary.priority === "urgent" && (
+                          <p className="mt-2 text-xs font-bold text-amber-800">
+                            طلبية مستعجلة
+                          </p>
+                        )}
+                        {task.status === "available" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeTasks.length) {
+                                setWarningClaimUnits(requestedUnits);
+                                setWarningTask(task);
+                              } else {
+                                void claim(task, requestedUnits);
+                              }
+                            }}
+                            disabled={
+                              action.isPending ||
+                              !isWorkerAccount ||
+                              !connectedWorkshops.length
+                            }
+                            data-testid={`button-book-task-${task.id}`}
+                            className="mt-3 min-h-11 w-full rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:opacity-50"
+                          >
+                            احجز المرحلة
+                          </button>
+                        )}
+                      </article>
+                    );
+                  }
                   const requestedUnits = Math.min(
                     rows.length,
                     Math.max(1, Number(claimUnits[key] ?? 1) || 1),
                   );
                   const requestedPay = rows
                     .slice(0, requestedUnits)
-                    .map((row) => row.payDzd);
+                    .map((row) => row.payDzd ?? 0);
                   const selectedPay = sumMoney(requestedPay);
-                  const fullPay = sumMoney(rows.map((row) => row.payDzd));
+                  const fullPay = sumMoney(rows.map((row) => row.payDzd ?? 0));
                   return (
                     <article
                       key={key}
@@ -746,7 +807,7 @@ export function WorkerMarket() {
                       </div>
                       <p className="mt-2 text-xs text-muted-foreground">
                         {task.pricingBasis === "unit"
-                          ? `الأجر لكل قطعة: ${quantityLabel(task.payDzd)} دج`
+                          ? `الأجر لكل قطعة: ${quantityLabel(task.payDzd ?? 0)} دج`
                           : `إجمالي الأجر عند أخذ الكل: ${quantityLabel(fullPay)} دج`}
                       </p>
                       <label className="mt-3 block text-xs font-bold text-muted-foreground">
@@ -792,9 +853,11 @@ export function WorkerMarket() {
                 })
               ) : (
                 <p className="rounded-2xl bg-card p-5 text-center text-sm text-muted-foreground">
-                  {connectedWorkshops.length
-                    ? "لا توجد أعمال معتمدة ومتاحة حالياً."
-                    : "ستظهر الأعمال بعد ربط الورشة عبر QR."}
+                  {connectedWorkshops.length && !hasAnyAssignedStages
+                    ? "لم يحدد صاحب الورشة مراحل عملك بعد"
+                    : connectedWorkshops.length
+                      ? "لا توجد أعمال معتمدة ومتاحة حالياً."
+                      : "ستظهر الأعمال بعد ربط الورشة عبر QR."}
                 </p>
               )}
             </section>
@@ -810,11 +873,23 @@ export function WorkerMarket() {
                   >
                     <span>
                       <strong className="block text-sm">{task.title}</strong>
-                      <span className="text-xs text-muted-foreground">
-                        <Clock3 className="me-1 inline size-3" />
-                        موعد الحجز: {formatWorkDate(task.bookedFor)} · {taskStageLabel(task)} ·{" "}
-                        {quantityLabel(task.payDzd)} دج
-                      </span>
+                      {task.orderSummary ? (
+                        <span className="text-xs text-muted-foreground">
+                          مرحلتك: {taskStageLabel(task)} · قيد التنفيذ
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          <Clock3 className="me-1 inline size-3" />
+                          موعد الحجز: {formatWorkDate(task.bookedFor)} · {taskStageLabel(task)} ·{" "}
+                          {quantityLabel(task.payDzd ?? 0)} دج
+                        </span>
+                      )}
+                      {task.orderSummary && (
+                        <span className="mt-1 block whitespace-pre-wrap text-xs text-muted-foreground">
+                          {task.orderSummary.dimensions}
+                          {task.orderSummary.priority === "urgent" ? " · مستعجلة" : ""}
+                        </span>
+                      )}
                     </span>
                     <button
                       type="button"
@@ -841,12 +916,24 @@ export function WorkerMarket() {
                   >
                     <span>
                       <strong className="block text-sm">{task.title}</strong>
-                      <span className="text-xs text-muted-foreground">
-                        {taskStageLabel(task)} ·{" "}
-                        {task.bookedFor ? `حجز ${formatWorkDate(task.bookedFor)}` : "مكتمل"}
-                        {" · "}
-                        {quantityLabel(task.payDzd)} دج
-                      </span>
+                      {task.orderSummary ? (
+                        <span className="text-xs text-muted-foreground">
+                          مرحلتك: {taskStageLabel(task)} · منجزة
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {taskStageLabel(task)} ·{" "}
+                          {task.bookedFor ? `حجز ${formatWorkDate(task.bookedFor)}` : "مكتمل"}
+                          {" · "}
+                          {quantityLabel(task.payDzd ?? 0)} دج
+                        </span>
+                      )}
+                      {task.orderSummary && (
+                        <span className="mt-1 block whitespace-pre-wrap text-xs text-muted-foreground">
+                          {task.orderSummary.dimensions}
+                          {task.orderSummary.priority === "urgent" ? " · مستعجلة" : ""}
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
                       منجز

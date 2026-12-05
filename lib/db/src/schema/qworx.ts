@@ -58,6 +58,7 @@ export const qworxMemberships = pgTable(
   {
     workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
     workerId: text("worker_id").notNull().references(() => qworxProfiles.id, { onDelete: "cascade" }),
+    workshopRoles: jsonb("workshop_roles").$type<string[]>().notNull().default([]),
     sewingRoles: jsonb("sewing_roles").$type<string[]>().notNull().default([]),
     canConfirmSewingReceipt: boolean("can_confirm_sewing_receipt").notNull().default(false),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
@@ -69,6 +70,7 @@ export const qworxInvites = pgTable("qworx_invites", {
   token: text("token").primaryKey(),
   workshopId: uuid("workshop_id").notNull().references(() => qworxWorkshops.id, { onDelete: "cascade" }),
   workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "cascade" }),
+  workshopRoles: jsonb("workshop_roles").$type<string[]>().notNull().default([]),
   sewingRoles: jsonb("sewing_roles").$type<string[]>().notNull().default([]),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedBy: text("used_by"),

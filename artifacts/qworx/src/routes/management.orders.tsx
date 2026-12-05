@@ -4,42 +4,27 @@ import {
   CalendarDays,
   ClipboardList,
   Copy,
-  Minus,
   Package,
   Plus,
   UserRound,
   X,
   Sofa,
-  CircleAlert,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { QuantityCounter } from "@/components/QuantityCounter";
-import {
-  WorkshopOrderMaterialsEditor,
-  type WorkshopOrderMaterialDraft,
-} from "@/components/WorkshopOrderMaterialsEditor";
 import { PhoneInput, WesternNumericInput } from "@/components/WesternNumericInput";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import {
+  defaultWorkshopStages,
   inventoryUnitLabel,
   useQworxState,
-  type QworxWorkshopMaterialCost,
   type QworxWorkshopModel,
   type QworxWorkshopOrder,
 } from "@/lib/qworx";
-import {
-  normalizeSalonModel,
-  suggestedPieces,
-  type SalonShape,
-} from "@/lib/simple-salon";
-import { salonVariantLabel } from "@/lib/salon-variants";
-import {
-  formatWorkshopOrderDimensions,
-  workshopOrderPiecePresets,
-  type WorkshopOrderPieceDraft,
-} from "@/lib/workshop-order-specifications";
+import { normalizeSalonModel, type SalonShape } from "@/lib/simple-salon";
+import { groupSalonVariants, salonVariantLabel } from "@/lib/salon-variants";
 import { isOpenWorkshopOrderStatus } from "@/lib/workshop-order-status";
 
 export const Route = createFileRoute("/management/orders")({ component: WorkshopOrders });
@@ -62,50 +47,32 @@ const statusTone: Record<QworxWorkshopOrder["status"], string> = {
 };
 const fieldClass =
   "mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground";
-const shapes = ["L", "U", "7 مقاعد", "6 مقاعد", "ميتراج", "طقم كامل", "قطعة مفردة", "مستقيم", "زاوية"];
-const specialties = ["تنجيد", "خياطة", "نجارة", "دهان وتلميع", "قص وتفصيل"];
-function modelInventoryRequirements(
-  model: QworxWorkshopModel,
-  inventory: Array<{ id: string; name: string; unit: string; category: string }>,
-  costs: QworxWorkshopMaterialCost[],
-  multiplier: number,
-): WorkshopOrderMaterialDraft[] {
-  const normalized = normalizeSalonModel(model, inventory, costs);
-  const grouped = new Map<string, WorkshopOrderMaterialDraft>();
-  for (const material of normalized.materials) {
-    const amount = Number(material.quantity) * Math.max(0, multiplier);
-    if (!Number.isFinite(amount) || amount <= 0) continue;
-    const key = material.inventoryItemId
-      ? `inventory:${material.inventoryItemId}`
-      : `free:${material.label.trim().toLocaleLowerCase()}|${material.unit}`;
-    const existing = grouped.get(key);
-    if (existing) {
-      existing.quantity = String(Number(existing.quantity) + amount);
-      continue;
-    }
-    const inventoryItem = inventory.find((item) => item.id === material.inventoryItemId);
-    grouped.set(key, {
-      id: `model-material-${key}`,
-      inventoryItemId: material.inventoryItemId ?? "",
-      itemName: material.label,
-      category: inventoryItem?.category ?? "مواد أخرى",
-      unit: material.unit,
-      quantity: String(amount),
-    });
-  }
-  return [...grouped.values()];
-}
-const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-const salonShape = (shape: string): SalonShape =>
-  shape === "L" ? "L" : shape === "U" ? "U" : "normal";
-const suggestedOrderPieces = (shape: string, seats: number): WorkshopOrderPieceDraft[] =>
-  suggestedPieces(salonShape(shape), seats).map((name) => ({
-    id: uid(),
-    name,
-    length: "",
-  }));
 const numberLabel = (value: string | number) =>
   new Intl.NumberFormat("ar-DZ-u-nu-latn", { maximumFractionDigits: 2 }).format(Number(value) || 0);
+const salonShapeLabels: Record<SalonShape, string> = {
+  normal: "عادي",
+  L: "L",
+  L_madouna: "L بمادونة",
+  U: "U",
+  U_madouna: "U بمادونة",
+};
+const savedModelDimensions = (model: QworxWorkshopModel) => {
+  const normalized = normalizeSalonModel(model);
+  const pieces = normalized.pieces
+    .map((piece) =>
+      piece.lengthCm == null
+        ? piece.name
+        : `${piece.name}: ${numberLabel(piece.lengthCm)} سم`,
+    )
+    .join("، ");
+  return [
+    salonShapeLabels[normalized.shape],
+    `${numberLabel(normalized.seatCount)} مقاعد`,
+    pieces,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
 const dateLabel = (value?: string | null) =>
   value
     ? new Intl.DateTimeFormat("ar-DZ-u-nu-latn", { dateStyle: "medium", timeZone: "Africa/Algiers" }).format(
@@ -128,25 +95,14 @@ function WorkshopOrders() {
   const [customerAddress, setCustomerAddress] = useState("");
   const [totalAmount, setTotalAmount] = useState("");
   const [depositAmount, setDepositAmount] = useState("0");
+  const [salonSelection, setSalonSelection] = useState("");
   const [modelId, setModelId] = useState("");
-  const [modelName, setModelName] = useState("");
-  const [shape, setShape] = useState("مستقيم");
-  const [customShape, setCustomShape] = useState("");
-  const [seatCount, setSeatCount] = useState(7);
-  const [orderPieces, setOrderPieces] = useState<WorkshopOrderPieceDraft[]>(() =>
-    suggestedOrderPieces("مستقيم", 7),
-  );
-  const [piecesCustomized, setPiecesCustomized] = useState(false);
-  const [specialty, setSpecialty] = useState("تنجيد");
-  const [customSpecialty, setCustomSpecialty] = useState("");
-  const [notes, setNotes] = useState("");
-  const [deliveryDate, setDeliveryDate] = useState("");
+  const [salonName, setSalonName] = useState("");
+  const [typeName, setTypeName] = useState("");
+  const [dimensions, setDimensions] = useState("");
   const [priority, setPriority] = useState<"normal" | "urgent">("normal");
-  const [assignmentMode, setAssignmentMode] = useState<"open" | "direct">("open");
-  const [workerId, setWorkerId] = useState("");
   const [quantity, setQuantity] = useState("1");
-  const [productUnit, setProductUnit] = useState("قطعة");
-  const [draftMaterials, setDraftMaterials] = useState<WorkshopOrderMaterialDraft[]>([]);
+  const [stageKeys, setStageKeys] = useState<string[]>([]);
   const [assignmentSelections, setAssignmentSelections] = useState<Record<string, string>>({});
   const [producedQuantities, setProducedQuantities] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -160,95 +116,60 @@ function WorkshopOrders() {
   const orders = state?.workshopOrders ?? [];
   const inventory = (state?.inventory ?? []).filter((item) => item.category !== "منتجات جاهزة");
   const models = state?.workshopModels ?? [];
+  const salons = state?.workshopSalons ?? [];
+  const salonGroups = groupSalonVariants(models, salons).filter(
+    (group) => group.variants.length > 0,
+  );
+  const selectedSalonGroup = salonGroups.find((group) => group.id === salonSelection);
+  const selectedModel = models.find((model) => model.id === modelId);
+  const activeStages =
+    state?.workshopSettings?.find(
+      (item) => item.workshopId === state?.workshop?.id,
+    )?.stages.filter((stage) => stage.active) ?? defaultWorkshopStages;
   const activeCount = (id: string | null) =>
     state?.activeWorkCounts?.find(
       (item) => item.workerId === id && item.workshopId === state?.workshop?.id,
     )?.count ?? 0;
   const remaining = Math.max(0, Number(totalAmount || 0) - Number(depositAmount || 0));
-  const shortages = draftMaterials.filter((material) => {
-    if (!material.inventoryItemId) return false;
-    const item = inventory.find((entry) => entry.id === material.inventoryItemId);
-    return item && Number(item.quantity) < Number(material.quantity || 0);
-  });
   const resetForm = () => {
     setCustomerName("");
     setCustomerPhone("");
     setCustomerAddress("");
     setTotalAmount("");
     setDepositAmount("0");
+    setSalonSelection("");
     setModelId("");
-    setModelName("");
-    setShape("مستقيم");
-    setCustomShape("");
-    setSeatCount(7);
-    setOrderPieces(suggestedOrderPieces("مستقيم", 7));
-    setPiecesCustomized(false);
-    setSpecialty("تنجيد");
-    setCustomSpecialty("");
-    setNotes("");
-    setDeliveryDate("");
+    setSalonName("");
+    setTypeName("");
+    setDimensions("");
     setPriority("normal");
-    setAssignmentMode("open");
-    setWorkerId("");
     setQuantity("1");
-    setProductUnit("قطعة");
-    setDraftMaterials([]);
+    setStageKeys([]);
   };
-  const updateSuggestedOrderPieces = (nextShape: string, nextSeats: number) => {
-    if (piecesCustomized) return;
-    setOrderPieces(suggestedOrderPieces(nextShape, nextSeats));
+  const changeSalon = (value: string) => {
+    setSalonSelection(value);
+    setModelId("");
+    setTypeName("");
+    setDimensions("");
+    const group = salonGroups.find((entry) => entry.id === value);
+    setSalonName(group?.name ?? "");
   };
   const applyModel = (id: string) => {
     setModelId(id);
     const model = models.find((entry) => entry.id === id);
-    if (!model) return;
-    setModelName(
-      `${model.salonName || model.name || "صالون"} · ${salonVariantLabel(model)}`,
-    );
-    const savedType = model.type || ({
-      "7-seat": "seven_seats",
-      "6-seat": "six_seats",
-      L: "corner_l",
-      U: "corner_u",
-    }[model.sofaType] ?? model.sofaType);
-    const modelShape: Record<string, string> = {
-      "7-seat": "7 مقاعد",
-      "6-seat": "6 مقاعد",
-      L: "L",
-      U: "U",
-      seven_seats: "7 مقاعد",
-      six_seats: "6 مقاعد",
-      corner_l: "L",
-      corner_u: "U",
-      other:
-        model.typeLabel === "عادي"
-          ? "مستقيم"
-          : model.typeLabel || model.category || "أخرى",
-    };
-    const shapeValue = modelShape[savedType] ?? modelShape[model.sofaType] ?? model.sofaType;
-    if (shapes.includes(shapeValue)) {
-      setShape(shapeValue);
-      setCustomShape("");
-    } else {
-      setShape("أخرى");
-      setCustomShape(shapeValue);
+    if (!model) {
+      setSalonName("");
+      setTypeName("");
+      setDimensions("");
+      return;
     }
-    const normalized = normalizeSalonModel(model, inventory, state?.materialCosts ?? []);
-    setSeatCount(normalized.seatCount);
-    setOrderPieces(normalized.pieces.map((piece) => ({
-      id: piece.id || uid(),
-      name: piece.name,
-      length: piece.lengthCm == null ? "" : String(piece.lengthCm),
-    })));
-    setPiecesCustomized(true);
-    setDraftMaterials(
-      modelInventoryRequirements(
-        model,
-        inventory,
-        state?.materialCosts ?? [],
-        Number(quantity) || 0,
-      ),
+    const group = salonGroups.find(
+      (entry) => entry.id === (model.salonId || model.id),
     );
+    setSalonSelection(group?.id ?? "");
+    setSalonName(group?.name || model.salonName || model.name || "");
+    setTypeName(salonVariantLabel(model));
+    setDimensions(savedModelDimensions(model));
   };
   const createOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -258,27 +179,20 @@ function WorkshopOrders() {
       setError("أدخل كمية أكبر من صفر.");
       return;
     }
+    if (stageKeys.length === 0) {
+      setError("اختر مرحلة واحدة على الأقل.");
+      return;
+    }
+    if (!salonName.trim() || !typeName.trim()) {
+      setError("اختر صالوناً ونوعه أو اكتب بيانات صالون غير مسجل.");
+      return;
+    }
     if (Number(depositAmount || 0) > Number(totalAmount || 0)) {
       setError("لا يمكن أن يتجاوز العربون المبلغ الإجمالي.");
       return;
     }
-    const materials = draftMaterials
-      .filter((item) => item.itemName.trim() && Number(item.quantity) > 0)
-      .map((draft) => {
-        const item = inventory.find((entry) => entry.id === draft.inventoryItemId)!;
-        return {
-          inventoryItemId: item?.id ?? null,
-          itemName: item?.name ?? draft.itemName.trim(),
-          category: item?.category ?? (draft.category || "مواد أخرى"),
-          unit: item?.unit ?? draft.unit,
-          quantity: Number(draft.quantity),
-          deducted: false,
-        };
-      });
-    const resolvedShape = shape === "أخرى" ? customShape : shape;
-    const orderTitle = modelName.trim() || `${resolvedShape} · ${seatCount} مقاعد`;
     try {
-      await action.mutateAsync({
+      const response = await action.mutateAsync({
         data: {
           action: "createWorkshopOrder",
           data: {
@@ -288,27 +202,24 @@ function WorkshopOrders() {
             totalAmount: Number(totalAmount),
             depositAmount: Number(depositAmount || 0),
             workshopModelId: modelId || null,
-            title: orderTitle,
-            modelName,
-            shape: resolvedShape,
-            dimensions: formatWorkshopOrderDimensions(orderPieces),
+            salonName: salonName.trim(),
+            typeName: typeName.trim(),
+            dimensions: dimensions.trim(),
             quantity: Number(quantity),
-            productUnit,
-            specialty: specialty === "أخرى" ? customSpecialty : specialty,
-            notes,
-            deliveryDate: deliveryDate || null,
             priority,
-            assignmentMode,
-            ...(assignmentMode === "direct" ? { workerId } : {}),
-            materials,
+            stageKeys,
           },
         },
       });
       resetForm();
       setShowForm(false);
-      setNotice("حُفظت الطلبية وأصبحت تفاصيلها متاحة للفريق المحدد.");
+      setNotice(
+        response.result?.["stockShortage"] === true
+          ? "تم إرسال الطلبية للعمال. بعض المواد ناقصة في المخزون."
+          : "تم إرسال الطلبية للعمال.",
+      );
     } catch {
-      setError("تعذر حفظ الطلبية. تحقق من البيانات وارتباط الحرفي بالورشة.");
+      setError("تعذر إرسال الطلبية. تحقق من البيانات ومراحل العمل.");
     }
   };
   const assignOrder = async (orderId: string) => {
@@ -377,9 +288,9 @@ function WorkshopOrders() {
       <header className="mt-5 flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold tracking-wide text-primary">دفتر الورشة</p>
-          <h1 className="mt-1 text-2xl font-extrabold">طلبات الإنتاج</h1>
+          <h1 className="mt-1 text-2xl font-extrabold">سجل الطلبيات</h1>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
-            تفاصيل الزبون والتصنيع والتقدم، في سجل واحد.
+            بيانات الزبون ومراحل تنفيذ كل طلبية.
           </p>
         </div>
         {owner && (
@@ -451,23 +362,147 @@ function WorkshopOrders() {
             </button>
           </div>
           <section className="rounded-2xl border border-border bg-background p-4">
-            <div className="mb-4 flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                1
-              </span>
-              <div>
-                <h3 className="text-sm font-extrabold">الزبون والحساب</h3>
-                <p className="text-[11px] text-muted-foreground">هذه المعلومات للمالك فقط.</p>
+            <h3 className="text-sm font-extrabold">الصالون والنوع</h3>
+            <label className="mt-3 block text-xs font-semibold text-muted-foreground">
+              الصالون
+              <select
+                value={salonSelection}
+                onChange={(event) => changeSalon(event.target.value)}
+                className={fieldClass}
+                data-testid="select-order-salon"
+              >
+                <option value="">اختر صالوناً</option>
+                {salonGroups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+                <option value="custom">صالون غير مسجل</option>
+              </select>
+            </label>
+            {salonSelection === "custom" ? (
+              <div className="mt-3 grid gap-3">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  اسم الصالون
+                  <Input
+                    value={salonName}
+                    onChange={(event) => setSalonName(event.target.value)}
+                    maxLength={120}
+                    className={fieldClass}
+                    data-testid="input-order-salon-name"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-muted-foreground">
+                  النوع
+                  <Input
+                    value={typeName}
+                    onChange={(event) => setTypeName(event.target.value)}
+                    maxLength={120}
+                    className={fieldClass}
+                    data-testid="input-order-type-name"
+                  />
+                </label>
               </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            ) : selectedSalonGroup ? (
+              <label className="mt-3 block text-xs font-semibold text-muted-foreground">
+                النوع
+                <select
+                  value={modelId}
+                  onChange={(event) => applyModel(event.target.value)}
+                  className={fieldClass}
+                  data-testid="select-order-model"
+                >
+                  <option value="">اختر نوعاً</option>
+                  {selectedSalonGroup.variants.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {salonVariantLabel(model)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {selectedModel && (
+              <p className="mt-3 rounded-xl bg-surface p-3 text-xs font-semibold leading-6">
+                {savedModelDimensions(selectedModel)}
+              </p>
+            )}
+            {(salonSelection === "custom" || selectedModel) && (
+              <label className="mt-3 block text-xs font-semibold text-muted-foreground">
+                المقاسات
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  value={dimensions}
+                  onChange={(event) => setDimensions(event.target.value)}
+                  placeholder="اكتب المقاسات أو القطع وأطوالها"
+                  className="mt-1 w-full resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground"
+                  data-testid="input-order-dimensions"
+                />
+              </label>
+            )}
+          </section>
+          <section className="rounded-2xl border border-border bg-background p-4">
+            <h3 className="text-sm font-extrabold">تفاصيل الطلب</h3>
+            <label className="mt-3 flex min-h-12 items-center justify-between rounded-xl border border-border px-3 text-sm font-semibold">
+              الطلبية مستعجلة
+              <input
+                type="checkbox"
+                checked={priority === "urgent"}
+                onChange={(event) =>
+                  setPriority(event.target.checked ? "urgent" : "normal")
+                }
+                data-testid="toggle-order-urgent"
+              />
+            </label>
+            <label className="mt-3 block text-xs font-semibold text-muted-foreground">
+              الكمية
+              <QuantityCounter
+                value={quantity}
+                min={1}
+                step={1}
+                unit="قطعة"
+                ariaLabel="كمية الطلبية"
+                testId="input-order-quantity"
+                inputTestId="input-order-quantity"
+                className="mt-1"
+                onChange={(nextValue) => setQuantity(String(nextValue))}
+              />
+            </label>
+            <fieldset className="mt-4">
+              <legend className="text-xs font-bold">المراحل المطلوبة</legend>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {activeStages.map((stage) => (
+                  <label
+                    key={stage.key}
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-3 text-xs font-semibold"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={stageKeys.includes(stage.key)}
+                      onChange={(event) =>
+                        setStageKeys((current) =>
+                          event.target.checked
+                            ? [...current, stage.key]
+                            : current.filter((key) => key !== stage.key),
+                        )
+                      }
+                    />
+                    {stage.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </section>
+          <section className="rounded-2xl border border-border bg-background p-4">
+            <h3 className="text-sm font-extrabold">بيانات الزبون — لا تظهر للعمال</h3>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-muted-foreground">
                 اسم الزبون
                 <Input
                   required
                   maxLength={100}
                   value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
+                  onChange={(event) => setCustomerName(event.target.value)}
                   className={fieldClass}
                   data-testid="input-order-customer"
                 />
@@ -477,17 +512,17 @@ function WorkshopOrders() {
                 <PhoneInput
                   maxLength={40}
                   value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  onChange={(event) => setCustomerPhone(event.target.value)}
                   className={fieldClass}
                   data-testid="input-order-phone"
                 />
               </label>
               <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">
-                العنوان
+                العنوان مع الولاية
                 <Input
-                  maxLength={180}
+                  maxLength={240}
                   value={customerAddress}
-                  onChange={(e) => setCustomerAddress(e.target.value)}
+                  onChange={(event) => setCustomerAddress(event.target.value)}
                   className={fieldClass}
                   data-testid="input-order-address"
                 />
@@ -500,387 +535,28 @@ function WorkshopOrders() {
                   min="0"
                   step="0.01"
                   value={totalAmount}
-                  onChange={(e) => setTotalAmount(e.target.value)}
+                  onChange={(event) => setTotalAmount(event.target.value)}
                   className={fieldClass}
                   data-testid="input-order-total"
                 />
               </label>
               <label className="text-xs font-semibold text-muted-foreground">
-                العربون (دج)
+                العربون (اختياري)
                 <WesternNumericInput
                   type="number"
                   min="0"
                   step="0.01"
                   value={depositAmount}
-                  onChange={(e) => setDepositAmount(e.target.value)}
+                  onChange={(event) => setDepositAmount(event.target.value)}
                   className={fieldClass}
                   data-testid="input-order-deposit"
                 />
               </label>
-              <div className="sm:col-span-2 flex items-center justify-between rounded-xl bg-primary/5 px-3 py-2.5 text-xs">
-                <span className="font-semibold text-muted-foreground">المتبقي</span>
+              <div className="flex items-center justify-between rounded-xl bg-primary/5 px-3 py-2.5 text-xs sm:col-span-2">
+                <span className="font-semibold text-muted-foreground">الباقي</span>
                 <strong className="text-foreground">{numberLabel(remaining)} دج</strong>
               </div>
             </div>
-          </section>
-          <section className="rounded-2xl border border-border bg-background p-4">
-            <div className="mb-4 flex items-center gap-2">
-              <span className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                2
-              </span>
-              <div>
-                <h3 className="text-sm font-extrabold">مواصفات الإنتاج</h3>
-                <p className="text-[11px] text-muted-foreground">
-                  اختَر موديل الورشة أو أدخل التفاصيل مباشرة.
-                </p>
-              </div>
-            </div>
-            <label className="block text-xs font-semibold text-muted-foreground">
-              موديل محفوظ
-              <select
-                value={modelId}
-                onChange={(e) => applyModel(e.target.value)}
-                className={fieldClass}
-                data-testid="select-order-model"
-              >
-                <option value="">بدون موديل محفوظ</option>
-                {models.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.salonName || model.name || "بلا اسم"} · {salonVariantLabel(model)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-semibold text-muted-foreground">
-                اسم الموديل
-                <input
-                  maxLength={100}
-                  value={modelName}
-                  onChange={(e) => setModelName(e.target.value)}
-                  className={fieldClass}
-                  data-testid="input-order-model-name"
-                />
-              </label>
-              <fieldset>
-                <legend className="text-xs font-semibold text-muted-foreground">الشكل</legend>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {shapes.map((item) => (
-                    <button
-                      type="button"
-                      key={item}
-                      onClick={() => {
-                        setShape(item);
-                        updateSuggestedOrderPieces(item, seatCount);
-                      }}
-                      className={`rounded-full border px-3 py-2 text-xs font-semibold ${shape === item ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
-                      data-testid={`button-shape-${item}`}
-                    >
-                      {item}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShape("أخرى");
-                      updateSuggestedOrderPieces("أخرى", seatCount);
-                    }}
-                    className={`rounded-full border px-3 py-2 text-xs font-semibold ${shape === "أخرى" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
-                  >
-                    أخرى
-                  </button>
-                </div>
-                {shape === "أخرى" && (
-                  <input
-                    required
-                    value={customShape}
-                    onChange={(e) => setCustomShape(e.target.value)}
-                    placeholder="اكتب الشكل"
-                    className={fieldClass}
-                    data-testid="input-custom-shape"
-                  />
-                )}
-              </fieldset>
-              <div className="sm:col-span-2 rounded-xl border border-border p-3" data-testid="order-dimensions-editor">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h4 className="text-sm font-bold">الأبعاد والقطع</h4>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">أدخل أطوال القطع بالسنتيمتر، ويمكنك تعديلها أو تركها فارغة.</p>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs font-semibold">
-                    عدد المقاعد
-                    <QuantityCounter
-                      value={seatCount}
-                      min={1}
-                      max={7}
-                      step={1}
-                      unit="مقاعد"
-                      ariaLabel="عدد المقاعد"
-                      testId="counter-order-seats"
-                      onChange={(next) => {
-                        setSeatCount(next);
-                        updateSuggestedOrderPieces(shape, next);
-                      }}
-                    />
-                  </div>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {workshopOrderPiecePresets.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => {
-                        setPiecesCustomized(true);
-                        setOrderPieces((current) => [
-                          ...current,
-                          { id: uid(), name: preset === "قطعة مخصصة" ? "قطعة جديدة" : preset, length: "" },
-                        ]);
-                      }}
-                      className="min-h-12 rounded-full border border-border bg-surface px-3 text-xs font-bold"
-                      data-testid={`button-add-order-piece-${preset}`}
-                    >
-                      <Plus className="me-1 inline size-3.5" />{preset}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-3 space-y-2">
-                  {orderPieces.map((piece, index) => (
-                    <div
-                      key={piece.id}
-                      className="grid grid-cols-[minmax(0,1fr)_minmax(100px,0.7fr)_40px] items-end gap-2 rounded-xl border border-border bg-card p-2"
-                      data-testid={`row-order-piece-${index}`}
-                    >
-                      <label className="text-xs font-semibold text-muted-foreground">
-                        اسم القطعة
-                        <input
-                          value={piece.name}
-                          onChange={(event) => {
-                            const name = event.currentTarget.value;
-                            setPiecesCustomized(true);
-                            setOrderPieces((current) => current.map((entry) =>
-                              entry.id === piece.id ? { ...entry, name } : entry,
-                            ));
-                          }}
-                          maxLength={50}
-                          className="mt-1 h-12 w-full rounded-lg border border-border bg-background px-2 text-sm text-foreground"
-                          data-testid={`input-order-piece-name-${index}`}
-                        />
-                      </label>
-                      <label className="text-xs font-semibold text-muted-foreground">
-                        الطول · سم
-                        <WesternNumericInput
-                          value={piece.length}
-                          onChange={(event) => {
-                            const length = event.currentTarget.value;
-                            setPiecesCustomized(true);
-                            setOrderPieces((current) => current.map((entry) =>
-                              entry.id === piece.id ? { ...entry, length } : entry,
-                            ));
-                          }}
-                          min="1"
-                          step="any"
-                          className="mt-1 h-12 w-full rounded-lg border border-border bg-background px-2 text-center text-sm tabular-nums text-foreground"
-                          data-testid={`input-order-piece-length-${index}`}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        aria-label={`حذف ${piece.name}`}
-                        onClick={() => {
-                          setPiecesCustomized(true);
-                          setOrderPieces((current) => current.filter((entry) => entry.id !== piece.id));
-                        }}
-                        className="mb-0.5 flex size-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface"
-                        data-testid={`button-remove-order-piece-${index}`}
-                      >
-                        <Minus className="size-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <fieldset>
-                <legend className="text-xs font-semibold text-muted-foreground">التخصص</legend>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {specialties.map((item) => (
-                    <button
-                      type="button"
-                      key={item}
-                      onClick={() => setSpecialty(item)}
-                      className={`rounded-full border px-3 py-2 text-xs font-semibold ${specialty === item ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
-                      data-testid={`button-specialty-${item}`}
-                    >
-                      {item}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setSpecialty("أخرى")}
-                    className={`rounded-full border px-3 py-2 text-xs font-semibold ${specialty === "أخرى" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}
-                  >
-                    أخرى
-                  </button>
-                </div>
-                {specialty === "أخرى" && (
-                  <input
-                    required
-                    value={customSpecialty}
-                    onChange={(e) => setCustomSpecialty(e.target.value)}
-                    placeholder="اكتب التخصص"
-                    className={fieldClass}
-                    data-testid="input-custom-specialty"
-                  />
-                )}
-              </fieldset>
-              <label className="text-xs font-semibold text-muted-foreground">
-                موعد التسليم
-                <input
-                  type="date"
-                  value={deliveryDate}
-                  onChange={(e) => setDeliveryDate(e.target.value)}
-                  className={fieldClass}
-                  data-testid="input-order-delivery"
-                />
-              </label>
-              <label className="text-xs font-semibold text-muted-foreground">
-                الأولوية
-                <select
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value as typeof priority)}
-                  className={fieldClass}
-                  data-testid="select-order-priority"
-                >
-                  <option value="normal">عادية</option>
-                  <option value="urgent">مستعجلة</option>
-                </select>
-              </label>
-              <label className="text-xs font-semibold text-muted-foreground">
-                الكمية
-                <QuantityCounter
-                  value={quantity}
-                  min={0}
-                  step={1}
-                  unit={productUnit}
-                  ariaLabel="كمية الطلبية"
-                  testId="input-order-quantity"
-                  inputTestId="input-order-quantity"
-                  className="mt-1"
-                  onChange={(nextValue) => {
-                    const nextQuantity = String(nextValue);
-                    setQuantity(nextQuantity);
-                    const model = models.find((entry) => entry.id === modelId);
-                    if (model) {
-                      setDraftMaterials(
-                          modelInventoryRequirements(
-                           model,
-                           inventory,
-                           state?.materialCosts ?? [],
-                          Number(nextQuantity) || 0,
-                        ),
-                      );
-                    }
-                  }}
-                />
-              </label>
-              <label className="text-xs font-semibold text-muted-foreground">
-                وحدة المنتج
-                <input
-                  required
-                  maxLength={24}
-                  value={productUnit}
-                  onChange={(e) => setProductUnit(e.target.value)}
-                  className={fieldClass}
-                  data-testid="input-order-unit"
-                />
-              </label>
-            </div>
-            <WorkshopOrderMaterialsEditor materials={draftMaterials} inventory={inventory} onChange={setDraftMaterials} />
-            <section>
-              {shortages.length > 0 && (
-                <p
-                  role="status"
-                  className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900"
-                  data-testid="status-stock-shortage"
-                >
-                  <CircleAlert className="mt-0.5 size-4 shrink-0" />
-                  بعض المواد أقل من الكمية المطلوبة. راجع المتوفر قبل بدء التنفيذ.
-                </p>
-              )}
-              {draftMaterials.length > 0 && (
-                <ul className="mt-3 space-y-1.5">
-                {draftMaterials.map((material, index) => {
-                    if (!material.inventoryItemId) return null;
-                    const item = inventory.find((entry) => entry.id === material.inventoryItemId);
-                    if (!item) return null;
-                    const short = Number(item.quantity) < Number(material.quantity || 0);
-                    return (
-                      <li
-                        key={`${item.id}-${index}`}
-                        className={`flex justify-between gap-2 rounded-lg px-3 py-2 text-[11px] ${short ? "bg-amber-50 text-amber-900" : "bg-surface text-muted-foreground"}`}
-                      >
-                        <span>
-                          {item.name} · مطلوب {numberLabel(material.quantity)}{" "}
-                          {inventoryUnitLabel(item.unit)}
-                        </span>
-                        <span>
-                          المتوفر {numberLabel(item.quantity)} {inventoryUnitLabel(item.unit)}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-            <label className="mt-4 block text-xs font-semibold text-muted-foreground">
-              ملاحظات التنفيذ · تظهر للحرفيين
-              <textarea
-                maxLength={500}
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="تفاصيل العمل فقط، دون بيانات الزبون"
-                className="mt-1 w-full resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
-                data-testid="input-order-notes"
-              />
-            </label>
-            <fieldset className="mt-4 space-y-2">
-              <legend className="text-xs font-bold">توزيع الطلبية</legend>
-              <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs">
-                <input
-                  type="radio"
-                  checked={assignmentMode === "open"}
-                  onChange={() => {
-                    setAssignmentMode("open");
-                    setWorkerId("");
-                  }}
-                />
-                إتاحتها لحجز حرفي مرتبط
-              </label>
-              <label className="flex items-center gap-2 rounded-xl border border-border p-3 text-xs">
-                <input
-                  type="radio"
-                  checked={assignmentMode === "direct"}
-                  onChange={() => setAssignmentMode("direct")}
-                />
-                إسناد مباشر إلى حرفي
-              </label>
-            </fieldset>
-            {assignmentMode === "direct" && (
-              <select
-                required
-                value={workerId}
-                onChange={(e) => setWorkerId(e.target.value)}
-                className={fieldClass}
-                data-testid="select-order-worker"
-              >
-                <option value="">اختر حرفياً مرتبطاً</option>
-                {workers.map((worker) => (
-                  <option key={worker.id} value={worker.id}>
-                    {worker.name} · {activeCount(worker.id)} نشطة
-                  </option>
-                ))}
-              </select>
-            )}
           </section>
           {error && (
             <p
@@ -904,11 +580,11 @@ function WorkshopOrders() {
               إلغاء
             </button>
             <button
-              disabled={action.isPending || (assignmentMode === "direct" && !workers.length)}
+              disabled={action.isPending}
               className="rounded-xl bg-foreground py-3 text-sm font-bold text-background disabled:opacity-50"
               data-testid="button-submit-order"
             >
-              {action.isPending ? "جارٍ الحفظ…" : "حفظ الطلبية"}
+              {action.isPending ? "جارٍ الإرسال…" : "أرسل للعمال"}
             </button>
           </div>
         </form>
@@ -932,7 +608,7 @@ function WorkshopOrders() {
       )}
       <section className="mt-6 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-extrabold">الطلبيات</h2>
+          <h2 className="text-sm font-extrabold">سجل الطلبيات</h2>
           {!isLoading && <span className="text-[11px] text-muted-foreground">تتحدث تلقائياً</span>}
         </div>
         <p className="text-[11px] text-muted-foreground" data-testid="text-workshop-order-counts">
@@ -962,6 +638,29 @@ function WorkshopOrders() {
             const events = [...(order.events ?? [])].sort(
               (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
             );
+            const orderStageTasks = (order.stageKeys ?? []).map((stageKey, index) => {
+              const task = (state?.tasks ?? []).find(
+                (entry) =>
+                  entry.workshopOrderId === order.id && entry.stage === stageKey,
+              );
+              const stageLabel =
+                activeStages.find((stage) => stage.key === stageKey)?.label ?? stageKey;
+              const previousKey = (order.stageKeys ?? [])[index - 1];
+              const previousLabel =
+                activeStages.find((stage) => stage.key === previousKey)?.label ??
+                previousKey;
+              const status =
+                task?.status === "available"
+                  ? "جاهزة"
+                  : task?.status === "waiting"
+                    ? `بانتظار مرحلة ${previousLabel ?? "سابقة"}`
+                    : task?.status === "inProgress"
+                      ? "قيد التنفيذ"
+                      : task?.status === "completed"
+                        ? "منجزة"
+                        : "لم تبدأ";
+              return { stageKey, stageLabel, status };
+            });
             return (
               <article
                 key={order.id}
@@ -972,7 +671,8 @@ function WorkshopOrders() {
                   <div className="min-w-0">
                     <h3 className="font-bold">{order.title}</h3>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {order.modelName || "موديل غير محدد"} · {order.specialty}
+                      {order.modelName || "صالون غير محدد"} · {order.shape || "نوع غير محدد"}
+                      {!order.stageKeys?.length ? ` · ${order.specialty}` : ""}
                     </p>
                   </div>
                   <span
@@ -984,10 +684,28 @@ function WorkshopOrders() {
                       : ""}
                   </span>
                 </div>
+                {orderStageTasks.length > 0 && (
+                  <ul
+                    className="mt-3 space-y-1.5 rounded-xl bg-surface p-3"
+                    data-testid={`stages-order-${order.id}`}
+                  >
+                    {orderStageTasks.map((stage) => (
+                      <li
+                        key={stage.stageKey}
+                        className="flex items-center justify-between gap-3 text-xs"
+                      >
+                        <span className="font-semibold">{stage.stageLabel}</span>
+                        <span className="text-muted-foreground">{stage.status}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <CalendarDays className="size-3.5" /> التسليم: {dateLabel(order.deliveryDate)}
-                  </span>
+                  {!order.stageKeys?.length && (
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarDays className="size-3.5" /> التسليم: {dateLabel(order.deliveryDate)}
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1">
                     <Package className="size-3.5" /> {numberLabel(order.quantity)}{" "}
                     {order.productUnit || "قطعة"}
@@ -1018,7 +736,7 @@ function WorkshopOrders() {
                       {numberLabel(
                         Number(order.totalAmount || 0) - Number(order.depositAmount || 0),
                       )}{" "}
-                      دج
+                      دج · أُنشئت {timestampLabel(order.createdAt)}
                     </p>
                     {order.trackingToken && (
                       <button
@@ -1040,7 +758,7 @@ function WorkshopOrders() {
                     {order.dimensions ? ` · ${order.dimensions}` : ""}
                   </p>
                 )}
-                {order.status === "inProgress" && (
+                {!order.stageKeys?.length && order.status === "inProgress" && (
                   <label className="mt-3 block text-xs font-semibold text-muted-foreground">
                     الكمية المنجزة
                     <QuantityCounter
@@ -1066,6 +784,7 @@ function WorkshopOrders() {
                     {order.notes}
                   </p>
                 )}
+                {!order.stageKeys?.length && (
                 <section className="mt-4 border-t border-border pt-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold">المواد المطلوبة</h4>
@@ -1118,6 +837,7 @@ function WorkshopOrders() {
                     </p>
                   )}
                 </section>
+                )}
                 {events.length > 0 && (
                   <details className="mt-3 border-t border-border pt-3">
                     <summary className="cursor-pointer list-none text-xs font-bold">
@@ -1147,7 +867,7 @@ function WorkshopOrders() {
                     </ol>
                   </details>
                 )}
-                {owner && order.status === "available" && workers.length > 0 && (
+                {owner && !order.stageKeys?.length && order.status === "available" && workers.length > 0 && (
                   <div className="mt-3 flex gap-2">
                     <select
                       value={assignmentSelections[order.id] ?? ""}
@@ -1179,7 +899,7 @@ function WorkshopOrders() {
                     </button>
                   </div>
                 )}
-                {owner && (order.status === "reserved" || order.status === "inProgress") && (
+                {owner && !order.stageKeys?.length && (order.status === "reserved" || order.status === "inProgress") && (
                   <button
                     type="button"
                     onClick={() => void advanceOrder(order)}

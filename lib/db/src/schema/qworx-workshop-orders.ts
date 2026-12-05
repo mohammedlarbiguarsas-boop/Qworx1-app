@@ -1,6 +1,7 @@
 import {
   date,
   index,
+  jsonb,
   numeric,
   pgTable,
   text,
@@ -34,6 +35,7 @@ export const qworxWorkshopOrders = pgTable(
     notes: text("notes").notNull().default(""),
     deliveryDate: date("delivery_date", { mode: "string" }),
     priority: text("priority").notNull().default("normal"),
+    stageKeys: jsonb("stage_keys").$type<string[]>().notNull().default([]),
     assignmentMode: text("assignment_mode").notNull().default("open"),
     status: text("status").notNull().default("available"),
     workerId: text("worker_id").references(() => qworxProfiles.id, { onDelete: "set null" }),

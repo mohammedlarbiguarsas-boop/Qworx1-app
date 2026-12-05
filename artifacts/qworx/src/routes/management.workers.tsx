@@ -6,17 +6,13 @@ import { WesternNumericInput } from "@/components/WesternNumericInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
-import { useQworxState, type QworxWorkshopStage } from "@/lib/qworx";
+import {
+  defaultWorkshopStages,
+  useQworxState,
+  type QworxWorkshopStage,
+} from "@/lib/qworx";
 
 export const Route = createFileRoute("/management/workers")({ component: WorkerAccounts });
-
-const legacyStages: QworxWorkshopStage[] = [
-  { key: "carcass", label: "الهيكل", position: 0, active: true, workMode: "market" },
-  { key: "foam", label: "الإسفنج", position: 1, active: true, workMode: "market" },
-  { key: "upholstery", label: "التنجيد", position: 2, active: true, workMode: "market" },
-  { key: "assembly", label: "التركيب", position: 3, active: true, workMode: "market" },
-  { key: "ready", label: "الإنجاز", position: 4, active: true, workMode: "market" },
-];
 
 const formatMoney = (amount: number) =>
   `${new Intl.NumberFormat("ar-DZ-u-nu-latn", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount)} دج`;
@@ -48,12 +44,15 @@ function WorkerAccounts() {
   const [availablePriceEdits, setAvailablePriceEdits] = useState<Record<string, string>>({});
   const [workMessage, setWorkMessage] = useState("");
   const [workError, setWorkError] = useState("");
+  const [workerRolesDraft, setWorkerRolesDraft] = useState<Record<string, string[]>>({});
+  const [rolesMessage, setRolesMessage] = useState("");
+  const [rolesError, setRolesError] = useState("");
   const workers = (state?.relations ?? []).flatMap((item) => (item.profile ? [item.profile] : []));
   const isSewingOwner = state?.profile?.role === "sewing";
   const entries = (state?.payroll ?? []).filter((task) => task.workerId === selectedWorker);
-  const total = sumMoney(entries.map((entry) => entry.payDzd));
+  const total = sumMoney(entries.map((entry) => entry.payDzd ?? 0));
   const settings = state?.workshopSettings?.find((item) => item.workshopId === state?.workshop?.id);
-  const stages = (settings?.stages ?? (isSewingOwner ? [] : legacyStages)).filter(
+  const stages = (settings?.stages ?? (isSewingOwner ? [] : defaultWorkshopStages)).filter(
     (stage) => stage.active,
   );
   const selectedStage = stages.find((stage) => stage.key === workStage) ?? stages[0];
@@ -74,6 +73,20 @@ function WorkerAccounts() {
     (!selectedPriceBasis && (isSewingOwner || Boolean(settings)));
   const taskStageLabel = (task: (typeof availableOwnerTasks)[number]) =>
     settings?.stages.find((stage) => stage.key === task.stage)?.label ?? task.stage;
+  const workersWithoutStages = !isSewingOwner
+    ? (state?.relations ?? []).filter(
+        (relation) =>
+          relation.profile && !(relation.membership.workshopRoles?.length ?? 0),
+      )
+    : [];
+  const selectedWorkerMembership = (state?.relations ?? []).find(
+    (relation) => relation.profile?.id === selectedWorker,
+  )?.membership;
+  const selectedWorkerRoles = selectedWorker
+    ? workerRolesDraft[selectedWorker] ??
+      selectedWorkerMembership?.workshopRoles ??
+      []
+    : [];
   const periodGroups = useMemo(() => {
     const groups = new Map<string, typeof entries>();
     for (const task of entries) {
@@ -88,7 +101,7 @@ function WorkerAccounts() {
     const selectedTotal = periodKey
       ? sumMoney(entries
           .filter((task) => task.payrollPeriod?.key === periodKey)
-          .map((task) => task.payDzd))
+          .map((task) => task.payDzd ?? 0))
       : total;
     if (selectedTotal <= 0) return;
     const periodName = periodKey
@@ -168,6 +181,31 @@ function WorkerAccounts() {
         : mode === "owner_record"
           ? "المالك يسجل الإنجاز"
           : "سوق العمل";
+
+  const saveWorkerRoles = async () => {
+    if (!selectedWorker) return;
+    setRolesError("");
+    setRolesMessage("");
+    try {
+      await action.mutateAsync({
+        data: {
+          action: "setWorkshopWorkerRoles",
+          data: {
+            workerId: selectedWorker,
+            workshopRoles: selectedWorkerRoles,
+          },
+        },
+      });
+      setWorkerRolesDraft((current) => {
+        const next = { ...current };
+        delete next[selectedWorker];
+        return next;
+      });
+      setRolesMessage("تم حفظ مراحل العامل.");
+    } catch {
+      setRolesError("تعذر حفظ مراحل العامل. حاول مجدداً.");
+    }
+  };
 
   const editTaskPrice = async (taskId: string) => {
     const payDzd = Number(availablePriceEdits[taskId]);
@@ -388,7 +426,7 @@ function WorkerAccounts() {
                     {taskStageLabel(task)} · القطعة {task.unitNumber ?? 1} من {task.unitCount ?? 1}
                   </p>
                 </div>
-                <span className="text-xs font-bold">{formatMoney(task.payDzd)}</span>
+                <span className="text-xs font-bold">{formatMoney(task.payDzd ?? 0)}</span>
               </div>
               <div className="mt-3 flex gap-2">
                 <WesternNumericInput
@@ -396,7 +434,7 @@ function WorkerAccounts() {
                   inputMode="decimal"
                   min="0"
                   step="any"
-                  value={availablePriceEdits[task.id] ?? String(task.payDzd)}
+                  value={availablePriceEdits[task.id] ?? String(task.payDzd ?? 0)}
                   onChange={(event) =>
                     setAvailablePriceEdits((previous) => ({
                       ...previous,
@@ -425,6 +463,40 @@ function WorkerAccounts() {
               </div>
             </article>
           ))}
+        </section>
+      )}
+
+      {workersWithoutStages.length > 0 && (
+        <section
+          className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4"
+          data-testid="workers-without-stages-warning"
+        >
+          <p className="text-sm font-bold text-amber-950">
+            هؤلاء العمال لا يرون أي عمل حتى تحدد مراحلهم
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {workersWithoutStages.map(({ profile }) =>
+              profile ? (
+                <button
+                  key={profile.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedWorker(profile.id);
+                    window.setTimeout(
+                      () =>
+                        document
+                          .getElementById("worker-stage-settings")
+                          ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+                      0,
+                    );
+                  }}
+                  className="min-h-10 rounded-lg bg-white px-3 text-xs font-bold text-amber-950"
+                >
+                  تحديد مراحل {profile.name}
+                </button>
+              ) : null,
+            )}
+          </div>
         </section>
       )}
 
@@ -469,6 +541,60 @@ function WorkerAccounts() {
 
       {selectedWorker && (
         <section className="mt-5 space-y-4">
+          {!isSewingOwner && (
+            <section
+              id="worker-stage-settings"
+              className="rounded-2xl border border-border bg-card p-4"
+              data-testid="worker-stage-settings"
+            >
+              <h2 className="font-bold">
+                مراحل عمل {workers.find((worker) => worker.id === selectedWorker)?.name}
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                لن تظهر لهذا العامل إلا الأعمال في المراحل المحددة.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {stages.map((stage) => (
+                  <label
+                    key={stage.key}
+                    className="flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedWorkerRoles.includes(stage.key)}
+                      onChange={(event) =>
+                        setWorkerRolesDraft((current) => ({
+                          ...current,
+                          [selectedWorker]: event.target.checked
+                            ? [...selectedWorkerRoles, stage.key]
+                            : selectedWorkerRoles.filter((key) => key !== stage.key),
+                        }))
+                      }
+                    />
+                    {stage.label}
+                  </label>
+                ))}
+              </div>
+              {rolesError && (
+                <p role="alert" className="mt-3 text-xs text-destructive">
+                  {rolesError}
+                </p>
+              )}
+              {rolesMessage && (
+                <p role="status" className="mt-3 text-xs text-emerald-700">
+                  {rolesMessage}
+                </p>
+              )}
+              <Button
+                type="button"
+                onClick={() => void saveWorkerRoles()}
+                disabled={action.isPending}
+                className="mt-3 min-h-11 w-full"
+              >
+                حفظ مراحل العامل
+              </Button>
+            </section>
+          )}
           <header className="flex items-center gap-3 rounded-2xl bg-card p-4">
             <Wallet className="size-5 text-primary" />
             <div>
@@ -482,7 +608,7 @@ function WorkerAccounts() {
           </header>
           {periodGroups.length ? (
             periodGroups.map(([periodKey, tasks]) => {
-              const periodTotal = sumMoney(tasks.map((task) => task.payDzd));
+              const periodTotal = sumMoney(tasks.map((task) => task.payDzd ?? 0));
               const period = tasks[0]?.payrollPeriod;
               return (
                 <section key={periodKey} className="overflow-hidden rounded-2xl bg-card shadow-sm">
@@ -529,7 +655,7 @@ function WorkerAccounts() {
                               {task.title} · {taskStageLabel(task)}
                             </td>
                             <td className="whitespace-nowrap px-3 py-3">
-                              {formatMoney(task.payDzd)}
+                              {formatMoney(task.payDzd ?? 0)}
                             </td>
                           </tr>
                         ))}

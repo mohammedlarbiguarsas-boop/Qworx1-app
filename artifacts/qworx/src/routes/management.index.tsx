@@ -11,11 +11,11 @@ import {
   X,
   WalletCards,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
 import { useI18n } from "@/lib/i18n";
-import { useQworxState } from "@/lib/qworx";
+import { defaultWorkshopStages, useQworxState } from "@/lib/qworx";
 
 export const Route = createFileRoute("/management/")({ component: ManagementDashboard });
 
@@ -27,13 +27,34 @@ function ManagementDashboard() {
   const [inviteCopyNotice, setInviteCopyNotice] = useState("");
   const [inviteError, setInviteError] = useState("");
   const [inviteWorkerId, setInviteWorkerId] = useState("");
+  const [inviteWorkshopRoles, setInviteWorkshopRoles] = useState<string[]>([]);
+  const [inviteRolesInitialized, setInviteRolesInitialized] = useState(false);
   const [workshopCodeNotice, setWorkshopCodeNotice] = useState("");
+  const ownerStages = useMemo(
+    () =>
+      state?.workshopSettings?.find(
+        (item) => item.workshopId === state?.workshop?.id,
+      )?.stages.filter((stage) => stage.active) ?? defaultWorkshopStages,
+    [state?.workshop?.id, state?.workshopSettings],
+  );
+  useEffect(() => {
+    if (state?.workshop?.id && !inviteRolesInitialized) {
+      setInviteWorkshopRoles(ownerStages.map((stage) => stage.key));
+      setInviteRolesInitialized(true);
+    }
+  }, [inviteRolesInitialized, ownerStages, state?.workshop?.id]);
   const createInvite = async () => {
     setInviteError("");
     setInviteCopyNotice("");
     try {
       const response = await action.mutateAsync({
-        data: { action: "createInvite", data: inviteWorkerId ? { workerId: inviteWorkerId } : {} },
+        data: {
+          action: "createInvite",
+          data: {
+            ...(inviteWorkerId ? { workerId: inviteWorkerId } : {}),
+            workshopRoles: inviteWorkshopRoles,
+          },
+        },
       });
       const token = response.result?.["token"];
       if (typeof token === "string") {
@@ -269,6 +290,32 @@ function ManagementDashboard() {
             ))}
           </select>
         </label>
+        <fieldset className="mt-3 rounded-xl border border-border p-3">
+          <legend className="px-1 text-xs font-bold text-foreground">
+            مراحل عمل العامل
+          </legend>
+          <div className="grid grid-cols-2 gap-2">
+            {ownerStages.map((stage) => (
+              <label
+                key={stage.key}
+                className="flex min-h-11 items-center gap-2 rounded-lg bg-background px-3 text-xs font-semibold"
+              >
+                <input
+                  type="checkbox"
+                  checked={inviteWorkshopRoles.includes(stage.key)}
+                  onChange={(event) =>
+                    setInviteWorkshopRoles((current) =>
+                      event.target.checked
+                        ? [...current, stage.key]
+                        : current.filter((key) => key !== stage.key),
+                    )
+                  }
+                />
+                {stage.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <button
           type="button"
           onClick={createInvite}

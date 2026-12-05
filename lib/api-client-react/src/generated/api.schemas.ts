@@ -77,6 +77,7 @@ export const QworxActionAction = {
   assignWorkshopOrder: 'assignWorkshopOrder',
   bookWorkshopOrder: 'bookWorkshopOrder',
   updateWorkshopOrderStatus: 'updateWorkshopOrderStatus',
+  setWorkshopWorkerRoles: 'setWorkshopWorkerRoles',
   saveSewingModel: 'saveSewingModel',
   deleteSewingModel: 'deleteSewingModel',
   linkSewingWorkshop: 'linkSewingWorkshop',
