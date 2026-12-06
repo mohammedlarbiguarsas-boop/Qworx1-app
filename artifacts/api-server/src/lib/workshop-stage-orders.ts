@@ -53,6 +53,35 @@ export function nextSelectedStageKey(
   return currentIndex >= 0 ? selectedStageKeys[currentIndex + 1] ?? null : null;
 }
 
+export function canClaimSelectedStageTask(input: {
+  selectedStageKeys: string[];
+  targetStageKey: string;
+  taskStatus: string;
+  workerId: string | null;
+  bookedFor: unknown;
+  workerRoles: unknown;
+  priorStageStatuses: Array<{ stageKey: string; status: string }>;
+}): boolean {
+  const targetIndex = input.selectedStageKeys.indexOf(input.targetStageKey);
+  if (
+    targetIndex < 0 ||
+    input.taskStatus !== "available" ||
+    input.workerId !== null ||
+    input.bookedFor !== null ||
+    !Array.isArray(input.workerRoles) ||
+    !input.workerRoles.includes(input.targetStageKey)
+  ) {
+    return false;
+  }
+
+  return input.selectedStageKeys.slice(0, targetIndex).every((stageKey) => {
+    const statuses = input.priorStageStatuses
+      .filter((prior) => prior.stageKey === stageKey)
+      .map((prior) => prior.status);
+    return statuses.length > 0 && statuses.every((status) => status === "completed");
+  });
+}
+
 export function workerCanSeeStage(
   membership: WorkerStageMembership | null | undefined,
   stageKey: string,

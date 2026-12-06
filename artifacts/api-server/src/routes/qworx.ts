@@ -105,6 +105,7 @@ import { normalizeSewingOrderInput } from "../lib/sewing-order-input";
 import { normalizeWorkshopOrderMaterials } from "../lib/workshop-order-materials";
 import {
   makeStageTaskPlan,
+  canClaimSelectedStageTask,
   nextSelectedStageKey,
   projectStageOrderSummary,
   projectWorkerStageTask,
@@ -7989,7 +7990,7 @@ router.post(
             .for("update");
           if (
             !order ||
-            order.stageKeys[0] !== targetTask.stage ||
+            !order.stageKeys.includes(targetTask.stage) ||
             !["available", "inProgress"].includes(order.status)
           ) {
             return { conflict: true as const };
@@ -8008,6 +8009,38 @@ router.post(
             )
             .for("update");
           if (!candidate) return { conflict: true as const };
+          const targetStageIndex = order.stageKeys.indexOf(targetTask.stage);
+          const priorStageKeys = order.stageKeys.slice(0, targetStageIndex);
+          const priorStageTasks = priorStageKeys.length
+            ? await tx
+                .select({
+                  stage: qworxTasks.stage,
+                  status: qworxTasks.status,
+                })
+                .from(qworxTasks)
+                .where(
+                  and(
+                    eq(qworxTasks.workshopOrderId, order.id),
+                    inArray(qworxTasks.stage, priorStageKeys),
+                  ),
+                )
+            : [];
+          if (
+            !canClaimSelectedStageTask({
+              selectedStageKeys: order.stageKeys,
+              targetStageKey: targetTask.stage,
+              taskStatus: candidate.status,
+              workerId: candidate.workerId,
+              bookedFor: candidate.bookedFor,
+              workerRoles: membership.workshopRoles,
+              priorStageStatuses: priorStageTasks.map((task) => ({
+                stageKey: task.stage,
+                status: task.status,
+              })),
+            })
+          ) {
+            return { conflict: true as const };
+          }
           if (order.status === "available") {
             const requirements = await tx
               .select()
